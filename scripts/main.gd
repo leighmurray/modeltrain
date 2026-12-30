@@ -95,7 +95,12 @@ func _build_light() -> void:
 	env.glow_intensity = 0.35
 	env.glow_bloom = 0.02
 	env.glow_hdr_threshold = 1.4
-	if not web:
+	if web:
+		# The browser renderer has no bounced light, so open the lens up instead.
+		env.tonemap_exposure = 1.55
+		env.ambient_light_sky_contribution = 0.75
+		env.ambient_light_color = Color("c9d0d6")
+	else:
 		env.ssao_enabled = true
 		env.ssao_radius = 1.6
 		env.ssao_intensity = 2.6
@@ -119,7 +124,8 @@ func _build_light() -> void:
 	cam.near = 0.4
 	cam.far = 1400.0
 	cam.fov = 32.0
-	cam.attributes = attrs
+	if not web:  # browsers get no depth of field
+		cam.attributes = attrs
 	add_child(cam)
 	cam.make_current()
 	sun = DirectionalLight3D.new()
@@ -153,6 +159,10 @@ func _apply_evening() -> void:
 	sun.light_energy = lerpf(2.3, 0.32, k)
 	sun.light_color = Color("fff0d9").lerp(Color("8ea9ff"), k)
 	surf.set_night(k)
+	if web:
+		env.ambient_light_energy = lerpf(1.35, 0.35, k)
+		for leaf in ["Leaves", "Conifer", "Grass"]:
+			surf.get_material(leaf).set_shader_parameter("lift", lerpf(0.45, 0.03, k))
 	for l in night_lights:
 		l[0].visible = k > 0.02
 		l[0].light_energy = l[1] * k * 2.4
