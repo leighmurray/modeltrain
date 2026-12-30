@@ -1,0 +1,142 @@
+extends RefCounted
+## Turns the material names used in Blender into weathered PBR materials.
+
+const TEX := "res://assets/textures/"
+const SURFACE := preload("res://shaders/surface.gdshader")
+const FOLIAGE := preload("res://shaders/foliage.gdshader")
+
+# name: [colour, roughness, metallic, {extra shader settings}]. "map" names a texture set,
+# "tile" its size in centimetres.
+const TABLE := {
+	"Paint": ["1c3d2a", 0.34, 0.0, {"clearcoat": 0.55, "grime": 0.30, "dust": 0.42, "dust_top": 2.6, "scratches": 0.10}],
+	"Lining": ["d9b45a", 0.4, 0.0, {"grime": 0.3}], "LiningRed": ["8e2218", 0.4, 0.0, {"grime": 0.3}],
+	"Groove": ["0b0b0b", 0.9, 0.0, {}],
+	"SmokeboxBlack": ["161617", 0.62, 0.0, {"grime": 0.35, "rust": 0.10, "dust": 0.15}],
+	"Black": ["17171a", 0.55, 0.0, {"grime": 0.3, "dust": 0.75, "dust_top": 2.1, "rust": 0.08}],
+	"RoofBlack": ["1b1b1d", 0.72, 0.0, {"grime": 0.4, "dust": 0.25}],
+	"RoofGrey": ["55585a", 0.78, 0.0, {"grime": 0.75, "dust": 0.1}],
+	"Red": ["8c1a12", 0.45, 0.0, {"grime": 0.4, "dust": 0.35, "clearcoat": 0.2}],
+	"PlateRed": ["7d1710", 0.4, 0.0, {"grime": 0.2}], "PlateBlue": ["1d3f73", 0.4, 0.0, {}],
+	"Brass": ["d1a04a", 0.24, 1.0, {"grime": 0.25}], "Copper": ["b0653f", 0.3, 1.0, {"grime": 0.4}],
+	"Steel": ["a9abae", 0.27, 1.0, {"grime": 0.42, "scratches": 0.4}],
+	"Tyre": ["6f6d6a", 0.34, 1.0, {"grime": 0.7, "dust": 0.25, "scratches": 0.2}],
+	"Wheel": ["1a1a1c", 0.7, 0.0, {"grime": 0.3, "dust": 0.8, "dust_top": 3.0, "rust": 0.15}],
+	"WheelPaint": ["1a3827", 0.5, 0.0, {"grime": 0.4, "dust": 0.45, "dust_top": 2.0}],
+	"Iron": ["232326", 0.7, 0.1, {"grime": 0.4, "rust": 0.22}],
+	"IronPaint": ["1f4436", 0.45, 0.0, {"grime": 0.3, "clearcoat": 0.2}],
+	"Rubber": ["101011", 0.85, 0.0, {}],
+	"LampBody": ["d8d3c6", 0.5, 0.0, {"grime": 0.45}],
+	"Coal": ["2a2a2e", 0.32, 0.0, {"map": "coal", "tile": 1.4, "specular": 0.6}],
+	"CoalHeap": ["1c1c1f", 0.6, 0.0, {"map": "coal", "tile": 1.4}],
+	"Teak": ["6b4426", 0.5, 0.0, {"map": "wood", "tile": 6.0, "clearcoat": 0.3}],
+	"Wood": ["b09a7c", 0.8, 0.0, {"map": "wood", "tile": 5.0, "grime": 0.35}],
+	"WoodGrey": ["a39c90", 0.85, 0.0, {"map": "wood", "tile": 5.0, "grime": 0.4}],
+	"Varnish": ["c98a55", 0.36, 0.0, {"map": "wood", "tile": 60.0, "clearcoat": 0.5, "normal_depth": 0.4, "grime": 0.05}],
+	"WagonGrey": ["9a9c98", 0.75, 0.0, {"map": "wood", "tile": 5.0, "grime": 0.55, "dust": 0.35, "dust_top": 2.6, "rust": 0.06}],
+	"VanBrown": ["8a4a36", 0.72, 0.0, {"map": "wood", "tile": 5.0, "grime": 0.45, "dust": 0.35, "dust_top": 2.6}],
+	"Seat": ["4a1b22", 0.95, 0.0, {}], "Leather": ["5a3520", 0.5, 0.0, {}], "Trunk": ["243040", 0.6, 0.0, {}],
+	"White": ["d3cdbf", 0.55, 0.0, {"grime": 0.4}], "Cream": ["c9b98e", 0.6, 0.0, {"grime": 0.4}],
+	"DoorPaint": ["1f4436", 0.4, 0.0, {"clearcoat": 0.3, "grime": 0.3}],
+	"Brick": ["d8d2cc", 0.9, 0.0, {"map": "brick", "tile": 5.0, "grime": 0.45, "dust": 0.2, "dust_top": 2.5}],
+	"StoneWall": ["d6cfc0", 0.9, 0.0, {"map": "stone", "tile": 6.0, "grime": 0.35}],
+	"Stone": ["c4bcac", 0.9, 0.0, {"map": "stone", "tile": 7.0, "grime": 0.5}],
+	"Flag": ["9a9284", 0.88, 0.0, {"grime": 0.5}],
+	"Asphalt": ["4c4a48", 0.92, 0.0, {"map": "ground", "tile": 6.0, "normal_depth": 0.5, "grime": 0.3}],
+	"Slate": ["c9ced4", 0.65, 0.0, {"map": "slate", "tile": 5.0, "grime": 0.4}],
+	"Terracotta": ["9a4f31", 0.85, 0.0, {"grime": 0.5}], "Porcelain": ["e4e2da", 0.15, 0.0, {}],
+	"Sleeper": ["7d6b5c", 0.9, 0.0, {"map": "wood", "tile": 4.0, "grime": 0.55, "normal_depth": 1.6}],
+	"RailSide": ["38241a", 0.9, 0.0, {"grime": 0.6, "rust": 0.22}],
+	"RailHead": ["b9babd", 0.18, 1.0, {"grime": 0.12, "scratches": 0.5}],
+	"Ballast": ["6d675f", 0.95, 0.0, {"map": "ground", "tile": 4.0, "grime": 0.4}],
+	"BallastStone": ["ffffff", 0.92, 0.0, {"grime": 0.15}],
+	"Bore": ["0b0a09", 1.0, 0.0, {}], "Fascia": ["26352c", 0.6, 0.0, {"grime": 0.15}],
+	"Skin": ["b98463", 0.7, 0.0, {}], "CoatNavy": ["1b2438", 0.9, 0.0, {}], "CoatTan": ["8a6d47", 0.9, 0.0, {}],
+	"CoatGrey": ["3f4044", 0.9, 0.0, {}], "CoatRed": ["7e2326", 0.9, 0.0, {}],
+	"Interior": ["14110e", 0.9, 0.0, {"glow": Color("ffb765"), "night": 1.6}],
+	"Lamp": ["f3e6c4", 0.3, 0.0, {"glow": Color("ffc67d"), "night": 7.0}],
+	"LampRed": ["6e0f0a", 0.2, 0.0, {"glow": Color("ff2a12"), "night": 5.0}],
+}
+
+var cache := {}
+var night_glow: Array = []  # [material, energy] pairs that light up in the evening
+var noise: Texture2D = load(TEX + "noise.png")
+
+
+func tex(name: String) -> Texture2D:
+	return load(TEX + name + ".webp")
+
+
+func get_material(name: String, colour := "") -> Material:
+	var key := name + colour
+	if cache.has(key):
+		return cache[key]
+	var m: Material
+	if name == "Glass" or name == "CanopyGlass":
+		m = StandardMaterial3D.new()
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(0.10, 0.12, 0.12, 0.28) if name == "Glass" else Color(0.45, 0.5, 0.48, 0.42)
+		m.roughness = 0.04 if name == "Glass" else 0.3
+		m.metallic_specular = 0.9
+	elif name in ["Leaves", "Conifer", "Grass"]:
+		m = ShaderMaterial.new()
+		m.shader = FOLIAGE
+		m.set_shader_parameter("noise_map", noise)
+		if name != "Grass":
+			m.set_shader_parameter("tint", Vector3(0.115, 0.165, 0.042) if name == "Leaves" else Vector3(0.045, 0.085, 0.040))
+			m.set_shader_parameter("gradient_height", 9.0)
+			m.set_shader_parameter("root_shade", 0.55)
+			m.set_shader_parameter("up_bias", 0.35)
+	else:
+		if name == "Bark":
+			m = _surface("Bark", ["6d5a49", 0.95, 0.0, {"map": "wood", "tile": 3.0}], colour)
+		else:
+			if not TABLE.has(name):
+				push_warning("No surface called " + name)
+			m = _surface(name, TABLE.get(name, ["ff00ff", 0.5, 0.0, {}]), colour)
+	cache[key] = m
+	return m
+
+
+func _surface(_name: String, row: Array, colour: String) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = SURFACE
+	m.set_shader_parameter("tint", Color(colour if colour != "" else row[0]))
+	m.set_shader_parameter("roughness", row[1])
+	m.set_shader_parameter("metallic", row[2])
+	m.set_shader_parameter("noise_map", noise)
+	for k in row[3]:
+		var v = row[3][k]
+		if k == "map":
+			m.set_shader_parameter("textured", true)
+			m.set_shader_parameter("albedo_map", tex(v + "_albedo"))
+			m.set_shader_parameter("normal_map", tex(v + "_normal"))
+			m.set_shader_parameter("orm_map", tex(v + "_orm"))
+		elif k == "tile":
+			m.set_shader_parameter("uv_scale", 1.0 / v)
+		elif k == "night":
+			night_glow.append([m, v])
+		else:
+			m.set_shader_parameter(k, v)
+	return m
+
+
+## Replace the plain imported materials below `root`; `liveries` maps a name to a colour.
+func dress(root: Node, liveries := {}) -> void:
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var src: Material = mi.mesh.surface_get_material(i)
+			var name: String = src.resource_name if src else "Black"
+			mi.set_surface_override_material(i, get_material(name, liveries.get(name, "")))
+			if name in ["Glass", "CanopyGlass"] and mi.mesh.get_surface_count() == 1:
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func dress_mesh(mesh: Mesh) -> Mesh:
+	for i in mesh.get_surface_count():
+		mesh.surface_set_material(i, get_material(mesh.surface_get_material(i).resource_name))
+	return mesh
+
+
+func set_night(k: float) -> void:
+	for pair in night_glow:
+		pair[0].set_shader_parameter("glow_energy", pair[1] * k)

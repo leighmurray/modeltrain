@@ -1,0 +1,86 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: "4.7"
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot and its export templates
+        id: godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-web-windows-linux-v1
+
+      - name: Download Godot
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          base=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
+          mkdir -p ~/godot
+          curl -fsSL -o /tmp/godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          curl -fsSL -o /tmp/templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          mv /tmp/godot/Godot_v* ~/godot/godot
+          dir=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p "$dir"
+          unzip -q -j /tmp/templates.tpz 'templates/version.txt' 'templates/web_nothreads_release.zip' \
+            'templates/windows_release_x86_64.exe' 'templates/linux_release.x86_64' -d "$dir"
+
+      - name: Import assets and run the checks
+        run: |
+          ~/godot/godot --headless --path . --import
+          ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd
+
+      - name: Export
+        run: |
+          mkdir -p build/web build/windows build/linux
+          ~/godot/godot --headless --path . --export-release "Web" build/web/index.html
+          ~/godot/godot --headless --path . --export-release "Windows" build/windows/modeltrain.exe
+          ~/godot/godot --headless --path . --export-release "Linux" build/linux/modeltrain.x86_64
+          test -s build/web/index.wasm && test -s build/web/index.pck
+          test -s build/windows/modeltrain.exe && test -s build/linux/modeltrain.x86_64
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: modeltrain-windows
+          path: build/windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: modeltrain-linux
+          path: build/linux
+
+  # Puts the web build on GitHub Pages (Settings > Pages > Source: GitHub Actions).
+  deploy:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.event_name != 'pull_request'
+    needs: export
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
