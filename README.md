@@ -5,7 +5,7 @@ A realistic HO-scale (1:87) model railway in Godot 4.7, modelled in Blender. One
 ## Play
 
 - **Browser:** every push to `master` publishes a build to GitHub Pages (Settings > Pages > Source: GitHub Actions).
-- **Desktop:** download `modeltrain-windows` or `modeltrain-linux` from the latest run under Actions. This is the full-quality version, with global illumination, screen-space reflections and depth of field. Browsers can't run Godot's high-end renderer.
+- **Desktop:** builds are paused while a report of the Windows version relaunching itself on closing is investigated.
 
 | Key | |
 | --- | --- |

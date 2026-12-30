@@ -25,7 +25,7 @@ jobs:
           path: |
             ~/godot
             ~/.local/share/godot/export_templates
-          key: godot-${{ env.GODOT_VERSION }}-web-windows-linux-v1
+          key: godot-${{ env.GODOT_VERSION }}-web-v2
 
       - name: Download Godot
         if: steps.godot.outputs.cache-hit != 'true'
@@ -39,8 +39,7 @@ jobs:
           mv /tmp/godot/Godot_v* ~/godot/godot
           dir=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
           mkdir -p "$dir"
-          unzip -q -j /tmp/templates.tpz 'templates/version.txt' 'templates/web_nothreads_release.zip' \
-            'templates/windows_release_x86_64.exe' 'templates/linux_release.x86_64' -d "$dir"
+          unzip -q -j /tmp/templates.tpz 'templates/version.txt' 'templates/web_nothreads_release.zip' -d "$dir"
 
       - name: Import assets and run the checks
         run: |
@@ -49,24 +48,13 @@ jobs:
 
       - name: Export
         run: |
-          mkdir -p build/web build/windows build/linux
+          mkdir -p build/web
           ~/godot/godot --headless --path . --export-release "Web" build/web/index.html
-          ~/godot/godot --headless --path . --export-release "Windows" build/windows/modeltrain.exe
-          ~/godot/godot --headless --path . --export-release "Linux" build/linux/modeltrain.x86_64
           test -s build/web/index.wasm && test -s build/web/index.pck
-          test -s build/windows/modeltrain.exe && test -s build/linux/modeltrain.x86_64
 
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/web
-      - uses: actions/upload-artifact@v4
-        with:
-          name: modeltrain-windows
-          path: build/windows
-      - uses: actions/upload-artifact@v4
-        with:
-          name: modeltrain-linux
-          path: build/linux
 
   # Puts the web build on GitHub Pages (Settings > Pages > Source: GitHub Actions).
   deploy:
