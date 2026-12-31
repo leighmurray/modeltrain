@@ -530,6 +530,32 @@ func _guard(m, ids: Dictionary) -> void:
 	j.waiting = {}
 
 
+## A crew with wagons on does the jobs without being told.
+func _carrying(m, ids: Dictionary) -> void:
+	lay(m, [[passenger, 0, 1, 90.0], [goods, 3, 1, 70.0]])
+	var j = m.jobs
+	j.reset()
+	m.crew.forget()
+	m.guards.reset()
+	j.next_call = 9999.0
+	j.next_person = 9999.0
+	j.calls = [{"id": 91, "cargo": "coal", "from": ids.colliery, "to": ids.merchant, "n": 2, "loaded": 0, "done": 0}]
+	goods[0].crew = true
+	var most := 0
+	var took := 0
+	for i in 60 * 240:
+		m.crew.run(DT)
+		m.railway.step(DT)
+		m._pose_all()
+		j.run(DT)
+		most = maxi(most, goods.filter(func(v): return not v.load.is_empty()).size())
+		if j.calls.is_empty():
+			took = i / 60
+			break
+	ok(took > 0 and most == 2 and j.delivered == 2 and not m.railway.is_wrecked(), "a goods crew fetches two wagons of coal together and delivers them (%d s)" % took)
+	goods[0].crew = false
+
+
 ## Two crews left to themselves must never bring the railway to a stand.
 func _meetings(m) -> void:
 	var a = passenger[0]
@@ -642,6 +668,7 @@ func _working(m) -> void:
 	ok(blown == 1 and not early, "and never leaves before the guard has whistled and is back aboard")
 	ok(top < 13.0 and j.carried > 3, "at a sensible speed, carrying %d people" % j.carried)
 	_meetings(m)
+	_carrying(m, ids)
 	# and stops for a train in the way
 	lay(m, [[passenger, 5, 1, 80.0], [goods, 5, 1, 200.0]])
 	passenger[0].crew = true

@@ -45,7 +45,8 @@ Under **Trains** is a catalogue of engines, coaches and wagons to put on the tra
 numbered. All of it is free to use.
 
 An engine can be left to its crew (P, or the **You drive** plate). They keep a steady pace, stop at stations, set
-their own points, go round a train that is in the way, and take turns with one coming the other way. Touch any control to take over. The light plate also has a running clock, with dawn, dusk and night.
+their own points, go round a train that is in the way, and take turns with one coming the other way. With
+wagons on, they work through the jobs on the board by themselves. Touch any control to take over. The light plate also has a running clock, with dawn, dusk and night.
 
 ## Building
 

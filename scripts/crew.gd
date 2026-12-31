@@ -149,7 +149,8 @@ func _choose(t, front: bool) -> Dictionary:
 					var n: int = t.cars.find(j[0])
 					var want: float = here + (t.origins[n] if st[1] else t.length - t.origins[n])
 					var d := minf(want, w.dead - 3.4)
-					if want - d > Scenery.KINDS[j[1].kind].reach - 1.0 or d > wall or d < 0.0:
+					# as near as the buffers allow, so long as the engine at least is alongside
+					if want - d > Scenery.KINDS[j[1].kind].reach + game.jobs.ALONG - 1.0 or d - here > t.length + 4.0 or d < here - 4.0 or d > wall or d < 0.0:
 						continue
 					if st[2] + d < least:
 						least = st[2] + d
@@ -183,15 +184,21 @@ func _work(e, t, s: Dictionary, front: bool, delta: float) -> bool:
 	if not s.task.is_empty():               # alongside the dock
 		s.task.time += delta
 		var v = s.task.wagon
-		if t.speed == 0.0 and v in t.cars and v.load.is_empty() == s.task.empty and s.task.time < 9.0:
+		if absf(t.speed) < 0.05 and v in t.cars and v.load.is_empty() == s.task.empty and s.task.time < 9.0:
 			return true
-		s.rest = 0.6 if s.task.time < 9.0 else 12.0
+		s.rest = 0.0 if s.task.time < 9.0 else 12.0
 		s.task = {}
 		s.trip = []
 		s.may = []
 	if s.trip.is_empty():
 		if s.rest > 0.0:
 			return false
+		s.rest = 0.5
+		if absf(t.speed) < 0.05:              # there may be something to do right here
+			for a in _errands(t):
+				if game.jobs.dock(a[0], a[1]):
+					s.task = {"wagon": a[0], "empty": a[0].load.is_empty(), "time": 0.0}
+					return true
 		s.rest = 3.0
 		var c := _choose(t, front)
 		if c.is_empty():
@@ -288,11 +295,11 @@ func _explore(found: Array, so_far: Dictionary, edge: int, x: float, out: int, g
 		return
 	so_far.hops.append([edge, x, out, gone])
 	gone += game.plan.edges[edge].len - x if out > 0 else x
-	if gone >= HORIZON:
-		found.append(so_far)
-		return
 	var end := Vector2i(edge, 1 if out > 0 else 0)
 	var tos: Array = game.plan.links[end]
+	if gone >= HORIZON and not tos.is_empty():
+		found.append(so_far)
+		return
 	if tos.is_empty():
 		so_far.dead = gone
 		found.append(so_far)

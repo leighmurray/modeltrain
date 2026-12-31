@@ -3,6 +3,7 @@ extends Node3D
 
 const Scenery = preload("res://scripts/scenery.gd")
 const Vehicle = preload("res://scripts/vehicle.gd")
+const ALONG := 18.0           # how far past the dock a wagon of a standing train may be
 const CARGO := {"coal": "coal", "milk": "milk", "parcels": "parcels"}
 const CROWD := 10
 
@@ -87,6 +88,16 @@ func at(v, i: Dictionary) -> bool:
 	var p: Vector3 = v.body.global_position
 	var q: Vector2 = game.scenery.local(i, Vector2(p.x, p.z))
 	return absf(q.x) < Scenery.KINDS[i.kind].reach + 0.5 and q.y > 0.0 and q.y < 4.0
+
+
+## Can this wagon be loaded or emptied here? It need not be right at the door: if its train is
+## standing at the dock, the men will walk along to it.
+func dock(v, i: Dictionary) -> bool:
+	if at(v, i):
+		return true
+	var p: Vector3 = v.body.global_position
+	var q: Vector2 = game.scenery.local(i, Vector2(p.x, p.z))
+	return v.train != null and absf(q.x) < Scenery.KINDS[i.kind].reach + ALONG and q.y > -1.0 and q.y < 5.0 and v.train.cars.any(func(c): return at(c, i))
 
 
 ## The kind of wagon a cargo travels in.
@@ -243,7 +254,7 @@ func _board(v, delta: float) -> void:
 
 func _load(v, delta: float) -> void:
 	for i in places("goods"):
-		if not at(v, i):
+		if not dock(v, i):
 			continue
 		var job := {}
 		var unloading := false
@@ -258,9 +269,9 @@ func _load(v, delta: float) -> void:
 				if c.id == v.load.get("job", -1):
 					job = c
 			if not job.is_empty() and job.to != i.id:
-				return
+				continue
 		if job.is_empty() and not unloading:
-			return
+			continue
 		working[v] = working.get(v, 0.0) + delta
 		if working[v] < 1.8:
 			return
@@ -335,7 +346,7 @@ func wanted() -> Dictionary:
 ## Is the right wagon standing where the porter wants it?
 func _ready_at(i: Dictionary, want: Array) -> bool:
 	for v in game.railway.vehicles:
-		if v.wrecked or v.speed != 0.0 or v.spec.get("carries", "") != want[1] or not at(v, i):
+		if v.wrecked or v.speed != 0.0 or v.spec.get("carries", "") != want[1] or not dock(v, i):
 			continue
 		if want[0] == "load" and v.load.is_empty() or want[0] == "bring" and v.load.get("job", -1) == want[2]:
 			return true
