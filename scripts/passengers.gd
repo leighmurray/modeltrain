@@ -131,8 +131,12 @@ func run(delta: float) -> void:
 		if not v in game.railway.vehicles:
 			doors.erase(v)
 			continue
-		for d in doors[v].values():
+		for key in doors[v]:
+			var d: Dictionary = doors[v][key]
 			d.held -= delta
+			# once open it stays open until the last of those making for it is through
+			if d.open > 0.0 and folk.any(func(p): return p.v == v and "Door%d%s" % [p.door, "R" if p.side > 0.0 else "L"] == key and (p.state == "coming" and not p.aboard or p.state == "going" and p.aboard)):
+				d.held = 0.9
 			var was: float = d.open
 			d.open = move_toward(d.open, 1.0 if d.held > 0.0 else 0.0, delta * (2.6 if d.held > 0.0 else 3.2))
 			if d.node and d.open != was:

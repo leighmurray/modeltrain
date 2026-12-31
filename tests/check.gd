@@ -456,12 +456,17 @@ func _seats(m, ids: Dictionary) -> void:
 	j.waiting = {ids.station: {ids.halt: 5}}
 	var opened := 0.0
 	var through := true
+	var slams := {}
+	var was := {}
 	for i in 60 * 25:
 		j.run(DT)
 		f.run(DT)
 		for v in f.doors:
 			for d in f.doors[v].values():
 				opened = maxf(opened, d.open)
+				if d.open == 0.0 and was.get(d.node, 0.0) > 0.0:
+					slams[d.node] = slams.get(d.node, 0) + 1
+				was[d.node] = d.open
 		for p in f.folk:
 			# anyone in the wall of the coach must be in an open doorway
 			var at: Vector3 = p.v.body.to_local(p.node.global_position)
@@ -474,6 +479,7 @@ func _seats(m, ids: Dictionary) -> void:
 	ok(sat.size() == 5 and places.size() == 5, "five passengers board and each has a seat of their own")
 	ok(opened == 1.0 and through, "and nobody goes in except by an open door")
 	ok(f.doors.values().all(func(c): return c.values().all(func(d): return d.open == 0.0 and d.node != null)), "the doors are shut after them")
+	ok(slams.values().all(func(n): return n == 1), "each only once")
 	passenger[1].riders = {ids.station: 1, ids.halt: 2}
 	passenger[2].riders = {}
 	f.run(DT)

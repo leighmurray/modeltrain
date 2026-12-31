@@ -308,11 +308,14 @@ def controls():
     for i, (a, b) in enumerate(((9.95, 10.38), (10.40, 10.85), (2.10, 2.62))):
         save(f"spade_{i}", take(shovel, a, b, .85, 110, None, 1.5, .18), .6)
     save("digging", loop(take(shovel, 9.0, 12.0, .85, 110, None, 1.5, .1), .5), .5)
-    # a carriage door: the latch, and the slam of a heavy wooden frame
-    slam = take(card, 19.38, 20.1, .55, 45, 2600, 1.5, .25)
-    t = np.arange(int(.4 * SR)) / SR
-    thud = np.sin(2 * np.pi * (105 * t - 70 * t ** 2)) * np.exp(-t * 17)
-    save("door", valley(lay([(0, slam, .8), (.0, thud, .6), (.05, take(clock, 9.50, 9.75, .8, 160, 5200, 1.7, .12), .5)], .8), .4, .14), .75)
+    # a carriage door: a dull, padded thud of wood meeting its frame, and the latch dropping home
+    n = int(.32 * SR)
+    t = np.arange(n) / SR
+    wood = sum(a * np.sin(2 * np.pi * f * t + k) * np.exp(-t * d) for k, (f, a, d) in enumerate(((118, 1, 26), (187, .6, 34), (296, .35, 46), (430, .18, 60))))
+    puff = band(rng.standard_normal(n), 90, 900) * np.exp(-t * 48)
+    thud = (wood / np.abs(wood).max() + .8 * puff / np.abs(puff).max()) * np.clip(t / .003, 0, 1) * np.clip((.32 - t) / .08, 0, 1)
+    latch = take(clock, 10.90, 11.08, .95, 400, 6000, 2.0, .06)
+    save("door", valley(lay([(0, thud, 1), (.035, latch, .22)], .5), .25, .08), .7)
     save("pry", take(shovel, 17.72, 18.3, .8, 100, 7000, 1.6, .3), .55)
     # a turntable: iron wheels grinding round a rail, with the bridge creaking over them
     n = int(5.6 * SR)

@@ -333,7 +333,7 @@ func dig(on: bool) -> void:
 ## Loading or emptying a wagon.
 ## A carriage door slamming.
 func door(at: Vector3, near: float) -> void:
-	_play("door", near - 13.0, randf_range(0.93, 1.06), at)
+	_play("door", near - 20.0, randf_range(0.93, 1.06), at)
 
 
 ## The guard's whistle: the pea kind, sharp and warbling.
