@@ -368,7 +368,7 @@ func _clear_trains() -> void:
 	engines.clear()
 	sounds.forget()
 	plume.forget()
-	crew.state.clear()
+	crew.forget()
 	hook = []
 	current = 0
 
@@ -925,6 +925,18 @@ func choose(i: int) -> void:
 	current = i
 	if crew_button:
 		_name_plates()
+
+
+## A crew changing points for itself. False if a train is on them.
+func set_points(end: Vector2i, to: int) -> bool:
+	var at := plan.end_pos(end)
+	for t in railway.trains:
+		for p in t.samples():
+			if p.distance_to(at) < 3.0:
+				return false
+	plan.points[end] = to
+	sounds.points(Vector3(at.x, 0.5, at.y), near(Vector3(at.x, 0.5, at.y)))
+	return true
 
 
 func throw_points(end: Vector2i) -> void:

@@ -331,6 +331,11 @@ func dig(on: bool) -> void:
 
 
 ## Loading or emptying a wagon.
+## Points moving, out on the line.
+func points(at: Vector3, near: float) -> void:
+	_play("clunk", near - 16.0, randf_range(0.95, 1.05), at)
+
+
 ## A carriage door slamming.
 func door(at: Vector3, near: float) -> void:
 	_play("door", near - 20.0, randf_range(0.93, 1.06), at)

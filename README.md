@@ -43,8 +43,8 @@ it. More can be built, and any track laid up to the edge will be joined to it.
 Under **Trains** is a catalogue of engines, coaches and wagons to put on the track, and everything there can be painted and
 numbered. All of it is free to use.
 
-An engine can be left to its crew (P, or the **You drive** plate). They keep a steady pace, stop at stations and wait behind
-other trains. Touch any control to take over. The light plate also has a running clock, with dawn, dusk and night.
+An engine can be left to its crew (P, or the **You drive** plate). They keep a steady pace, stop at stations, set
+their own points, go round a train that is in the way, and take turns with one coming the other way. Touch any control to take over. The light plate also has a running clock, with dawn, dusk and night.
 
 ## Building
 

@@ -530,6 +530,40 @@ func _guard(m, ids: Dictionary) -> void:
 	j.waiting = {}
 
 
+## Two crews left to themselves must never bring the railway to a stand.
+func _meetings(m) -> void:
+	var a = passenger[0]
+	var b = goods[0]
+	for row in [["meeting nose to nose on the single line, one backs away", 5, 60.0, 5, 180.0, true, 1],
+			["meeting at the loop, they pass", 0, 100.0, 2, 15.0, true, 0],
+			["a train standing at the platform is passed by the loop", 5, 60.0, 0, 80.0, false, 0]]:
+		lay(m, [])
+		m.jobs.reset()
+		m.crew.forget()
+		m.railway.trains.append(Train.new(m.plan, passenger, row[1], 1, row[2]))
+		m.railway.trains.append(Train.new(m.plan, goods, row[3], -1 if row[3] == 2 else 1, row[4] + (55.0 if row[3] == 2 else 0.0)))
+		for e in [a, b]:
+			e.brake = 0.0
+			e.regulator = 0.0
+			e.reverser = 1.0
+		b.reverser = -1.0 if row[3] == 5 else 1.0
+		a.crew = true
+		b.crew = row[5]
+		var gone := {a: 0.0, b: 0.0}
+		var stood := {a: 0.0, b: 0.0}
+		var longest := 0.0
+		for i in 60 * 120:
+			m.crew.run(DT)
+			m.railway.step(DT)
+			for e in gone:
+				if e.crew:
+					gone[e] += absf(e.speed) * DT
+					stood[e] = stood[e] + DT if absf(e.speed) < 0.05 else 0.0
+					longest = maxf(longest, stood[e])
+		ok(not m.railway.is_wrecked() and m.railway.trains.size() == 2 and gone[a] > 400.0 and (gone[b] > 250.0 or not row[5]) and longest < 75.0, "%s (%d and %d cm, longest wait %d s)" % [row[0], gone[a], gone[b], longest])
+	b.crew = false
+
+
 ## Passengers, goods, a crew that drives itself, and the shop.
 func _working(m) -> void:
 	var j = m.jobs
@@ -580,7 +614,7 @@ func _working(m) -> void:
 		m.plan.points[p] = maxi(0, m.plan.links[p].find(Vector2i(0, 0)))   # by way of the platform
 	passenger[0].crew = true
 	j.reset()
-	m.crew.state.clear()
+	m.crew.forget()
 	var called := {}
 	var blown := 0
 	var early := false
@@ -603,10 +637,11 @@ func _working(m) -> void:
 	ok(called.size() == 2 and not m.railway.is_wrecked(), "a crew drives round and calls at both stations")
 	ok(blown == 1 and not early, "and never leaves before the guard has whistled and is back aboard")
 	ok(top < 13.0 and j.carried > 3, "at a sensible speed, carrying %d people" % j.carried)
+	_meetings(m)
 	# and stops for a train in the way
 	lay(m, [[passenger, 5, 1, 80.0], [goods, 5, 1, 200.0]])
 	passenger[0].crew = true
-	m.crew.state.clear()
+	m.crew.forget()
 	var least := INF
 	for i in 60 * 45:
 		m.crew.run(DT)
