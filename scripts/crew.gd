@@ -6,7 +6,8 @@ extends RefCounted
 ## the one with more room behind it backs away.
 ##
 ## With wagons on, they work the jobs on the board. A trip is a list of legs: run until the leading
-## end is at a certain spot, then go back the other way, and so on to the loading dock.
+## end is at a certain spot, then go back the other way, and so on to the loading dock. Only one
+## train at a time may do this, the one that has waited longest; the rest keep out of its way.
 
 const Scenery = preload("res://scripts/scenery.gd")
 const PACE := 11.0
@@ -16,6 +17,8 @@ const CLEAR := 3.4            # nearer than this, trains on neighbouring tracks 
 
 var game
 var wait := 0.0
+var shunter = null           # the engine with the signalman's leave to shunt; one at a time, in turn
+var leave := 0.0             # how long it has had it
 var state := {}               # engine -> what its crew have in mind
 var on := {}                  # edge -> what is standing on it or too near it
 var spots := {}               # edge -> points along it, two centimetres apart, and the box they fill
@@ -54,6 +57,8 @@ func run(delta: float) -> void:
 	for e in state.keys():
 		if not e in game.engines or e.train == null or not e.crew:
 			state.erase(e)
+		elif state[e].wish > 0.0 and _errands(e.train).is_empty():
+			state[e].wish = 0.0
 	for t in game.railway.trains:
 		if t.held:
 			continue
@@ -68,6 +73,7 @@ func run(delta: float) -> void:
 ## Distance along the route from one spot to another, or INF if it is not reached.
 func forget() -> void:
 	state.clear()
+	shunter = null
 	fresh = 0.0
 
 
@@ -113,8 +119,31 @@ func _errands(t) -> Array:
 	return out
 
 
+## Is the siding at the end of this way already somebody's? Two trains cannot pass in one, so the
+## second must not follow the first in, but come back later. Gives the train, or null.
+func _taken(way: Dictionary, d: float, t):
+	if way.dead >= HORIZON:
+		return null
+	var mouth := 0.0
+	for p in way.picks:
+		if p[2] < d:
+			mouth = p[2]
+	for h in way.hops:
+		if h[3] > mouth - 0.1 and h[3] < d:
+			for o in game.railway.trains:
+				if o != t and o.segs.any(func(q): return q[0] == h[0]):
+					return o
+	var edge: int = _spot(way, d)[0]
+	for e in state:
+		if e.train == null or e.train == t or state[e].trip.is_empty() or state[e].trip[-1].is_empty():
+			continue
+		if state[e].trip[-1][0] == edge:
+			return e.train                        # on its way there already
+	return null
+
+
 ## The shortest way to do any of them, allowing for running past points and setting back.
-func _choose(t, front: bool) -> Dictionary:
+func _choose(t, front: bool, s: Dictionary) -> Dictionary:
 	var spots_for := {}
 	var jobs := []
 	for a in _errands(t):
@@ -124,6 +153,7 @@ func _choose(t, front: bool) -> Dictionary:
 			spots_for[i.id] = game.plan.nearest(p, 2.5)
 		if not spots_for[i.id].is_empty():
 			jobs.append([a[0], i, spots_for[i.id]])
+	s.why = []
 	if jobs.is_empty():
 		return {}
 	var a: Array = t.end_at(front)
@@ -133,6 +163,7 @@ func _choose(t, front: bool) -> Dictionary:
 	var seen := {}
 	var best := {}
 	var least := INF
+	s.why = [jobs[0][1], null]
 	for depth in 3:
 		var after := []
 		for st in starts:
@@ -150,10 +181,21 @@ func _choose(t, front: bool) -> Dictionary:
 					var want: float = here + (t.origins[n] if st[1] else t.length - t.origins[n])
 					var d := minf(want, w.dead - 3.4)
 					# as near as the buffers allow, so long as the engine at least is alongside
-					if want - d > Scenery.KINDS[j[1].kind].reach + game.jobs.ALONG - 1.0 or d - here > t.length + 4.0 or d < here - 4.0 or d > wall or d < 0.0:
+					if want - d > Scenery.KINDS[j[1].kind].reach + game.jobs.ALONG - 1.0 or d - here > t.length + 4.0 or d < here - 4.0 or d < 0.0:
 						continue
-					if st[2] + d < least:
-						least = st[2] + d
+					var by = _taken(w, d, t)
+					if by != null or d > wall:
+						for o in met:
+							if by == null and o != null and _driver(o) == null and met[o][0] <= d + 1.0:
+								by = o
+						s.why = [j[1], by]
+						continue
+					var cost: float = st[2] + d
+					for o in met:
+						if met[o][1] and met[o][0] < d:
+							cost += 250.0                 # there is a train coming, or waiting, on that road
+					if cost < least:
+						least = cost
 						best = {"legs": st[3] + [_spot(w, d)], "wagon": j[0], "place": j[1].id}
 				for m in w.merges:
 					var clear: float = m[2] + t.length + 5.0
@@ -164,7 +206,7 @@ func _choose(t, front: bool) -> Dictionary:
 					var to: Vector2i = m[0]
 					var l: float = game.plan.edges[to.x].len
 					var tail := _spot(w, m[2] + 5.0)
-					after.append([[tail[0], tail[1], -tail[2]], not st[1], st[2] + clear + 45.0, st[3] + [_spot(w, clear)]])
+					after.append([[tail[0], tail[1], -tail[2]], not st[1], st[2] + clear + 45.0, st[3] + [_spot(w, clear) + [m[0]]]])      # and the points it will set back through
 		starts = after
 	return best
 
@@ -181,12 +223,23 @@ func _spot(way: Dictionary, d: float) -> Array:
 ## Decide on a trip if there is none, and see to it when a leg is done. True while standing to load.
 func _work(e, t, s: Dictionary, front: bool, delta: float) -> bool:
 	s.rest -= delta
+	if shunter == e:
+		leave += delta
+	elif not _may_shunt(e, t, s, delta):
+		if not s.trip.is_empty():
+			s.trip = []
+			s.may = []
+		return false
 	if not s.task.is_empty():               # alongside the dock
 		s.task.time += delta
 		var v = s.task.wagon
 		if absf(t.speed) < 0.05 and v in t.cars and v.load.is_empty() == s.task.empty and s.task.time < 9.0:
 			return true
 		s.rest = 0.0 if s.task.time < 9.0 else 12.0
+		# everything delivered: somebody else's turn
+		if v in t.cars and v.load.is_empty() and t.cars.all(func(c): return c.load.is_empty()) and not _errands(t).any(func(a): return game.jobs.dock(a[0], a[1])):
+			_done(s)
+			return false
 		s.task = {}
 		s.trip = []
 		s.may = []
@@ -200,9 +253,12 @@ func _work(e, t, s: Dictionary, front: bool, delta: float) -> bool:
 					s.task = {"wagon": a[0], "empty": a[0].load.is_empty(), "time": 0.0}
 					return true
 		s.rest = 3.0
-		var c := _choose(t, front)
+		var c := _choose(t, front, s)
 		if c.is_empty():
+			_explain(e, s)
+			_done(s)
 			return false
+		s.idle = 0
 		s.trip = c.legs
 		s.goal = [c.wagon, c.place]
 		s.may = []
@@ -227,6 +283,48 @@ func _work(e, t, s: Dictionary, front: bool, delta: float) -> bool:
 		e.reverser = -e.reverser
 		s.merge({"stuck": 0.0, "wait_for": null, "waited": 0.0, "go": {}, "picked": {}}, true)
 	return false
+
+
+## Give up the leave to shunt.
+func _done(s: Dictionary) -> void:
+	shunter = null
+	s.wish = 0.0
+	s.trip = []
+	s.task = {}
+	s.may = []
+
+
+## Ask leave to shunt.
+func _may_shunt(e, t, s: Dictionary, delta: float) -> bool:
+	if s.rest > 0.0 or _errands(t).is_empty():
+		return false
+	s.wish += delta
+	if shunter != null and (not state.has(shunter) or shunter.train == null or not shunter.crew or leave > 240.0):
+		if state.has(shunter):
+			_done(state[shunter])
+		shunter = null
+	if shunter != null or state.keys().any(func(o): return o != e and state[o].wish > s.wish):
+		return false
+	shunter = e
+	leave = 0.0
+	return true
+
+
+## If they have had work for a while and cannot get to it, the driver's own crew say why.
+func _explain(e, s: Dictionary) -> void:
+	if s.why.is_empty():
+		s.idle = 0
+		return
+	s.idle += 1
+	if e != game.engine() or s.idle % 20 != 5:       # after a quarter of a minute, then once a minute
+		return
+	var place: String = game.jobs.title(s.why[0].id)
+	var o = s.why[1]
+	if o == null:
+		game.say("The crew can find no way to the %s" % place)
+	elif _driver(o) == null:
+		var who: String = "No. %d" % o.cars[0].number if o.engines().is_empty() else "No. %d" % o.engines()[0].number
+		game.say("%s is standing in the way at the %s" % [who, place])
 
 
 # --- looking ahead --------------------------------------------------------
@@ -465,6 +563,10 @@ func _plan(e, t, s: Dictionary, front: bool) -> Array:
 		may = [bar, "points", null]
 	if not s.trip.is_empty():
 		var d: float = 0.0 if s.trip[0].is_empty() else _leg(best, s.trip[0])
+		if d < INF and s.trip.size() == 1 and _taken(best, d, t) != null:
+			s.trip = []
+			s.rest = 3.0
+			d = INF
 		if d == INF:
 			s.trip = []                          # gone past it, or the track has been changed
 		elif d < may[0]:
@@ -472,6 +574,18 @@ func _plan(e, t, s: Dictionary, front: bool) -> Array:
 	for o in best_met:
 		if best_met[o][0] - 11.0 < may[0]:
 			may = [best_met[o][0] - 11.0, "facing" if best_met[o][1] else "behind", o]
+
+	# A train ahead that is about to set back through some points needs them clear behind it.
+	for m in best.merges:
+		for o in state:
+			if o == e or o.train == null or o.train == t or not best_met.has(o.train) or state[o].trip.is_empty():
+				continue
+			var leg: Array = state[o].trip[0]
+			var ahead: float = best_met[o.train][0]
+			if leg.size() > 3 and leg[3] == m[0] and ahead < m[2] + 150.0 and not best_met[o.train][1]:
+				var stop: float = m[2] - _short_of(m)
+				if stop > -2.0 and stop < may[0]:
+					may = [stop, "behind", o.train]
 
 	# Trains coming the other way: wait for them at the last place where they can get by.
 	var was = s.wait_for
@@ -498,6 +612,16 @@ func _plan(e, t, s: Dictionary, front: bool) -> Array:
 			may = [stop, "turn", o]
 		if stop < 60.0:
 			s.wait_for = o
+	# The train with leave to shunt has been kept waiting for a gap: stop in the next loop to give it one.
+	if shunter != null and shunter != e and state.has(shunter) and shunter.train != null and shunter.train != t and state[shunter].press > 6.0 and s.wait_for == null:
+		for m in best.merges:
+			var stop: float = m[2] - _short_of(m)
+			if stop > -1.0 and m[2] < 260.0 and _room_to_pass(m, t):
+				if stop < may[0]:
+					may = [stop, "turn", shunter.train]
+				if stop < 60.0:
+					s.wait_for = shunter.train
+				break
 	if s.go.has("points") and not (s.merges.has(s.go.points) and s.merges[s.go.points][1] < 200.0):
 		s.go = {}
 		s.waited = 0.0
@@ -566,6 +690,10 @@ func _give_way(e, t, s: Dictionary, front: bool, may: Array) -> bool:
 	if may[1] == "facing" and other:
 		var o = may[2]
 		var its := _behind(o, _going(o) > 0.0)
+		if e == shunter and its >= 25.0:
+			return s.stuck > 25.0
+		if other == shunter:
+			return true
 		if its >= 25.0 and (its > mine + 20.0 or its > mine - 20.0 and other.id > e.id):
 			return s.stuck > 12.0                 # it has more room behind it, so it should be the one
 	return true
@@ -573,7 +701,7 @@ func _give_way(e, t, s: Dictionary, front: bool, may: Array) -> bool:
 
 func _drive(e, t, delta: float, think: bool) -> void:
 	if not state.has(e):
-		state[e] = {"served": -1, "wait": 0.0, "stuck": 0.0, "hold": -1, "wait_for": null, "waited": 0.0, "go": {}, "picked": {}, "may": [], "trip": [], "task": {}, "rest": 0.0, "hops": {}, "merges": {}}
+		state[e] = {"served": -1, "wait": 0.0, "stuck": 0.0, "hold": -1, "wait_for": null, "waited": 0.0, "go": {}, "picked": {}, "may": [], "trip": [], "task": {}, "why": [], "idle": 0, "wish": 0.0, "press": 0.0, "rest": 0.0, "hops": {}, "merges": {}}
 	var s: Dictionary = state[e]
 	if e.reverser == 0.0:
 		e.reverser = 1.0
@@ -592,6 +720,9 @@ func _drive(e, t, delta: float, think: bool) -> void:
 	var room: float = may[0]
 	if s.wait_for != null:
 		s.waited += delta
+		s.press = minf(s.press + delta, 14.0)
+	else:
+		s.press = maxf(0.0, s.press - delta * 0.6)
 	# stations, for a train with seats: bring the middle of the coaches to the middle of the platform
 	var coaches: Array = range(t.cars.size()).filter(func(i): return t.cars[i].spec.has("seats"))
 	var stopping := false

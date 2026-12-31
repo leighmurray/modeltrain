@@ -556,6 +556,45 @@ func _carrying(m, ids: Dictionary) -> void:
 	goods[0].crew = false
 
 
+## A coal train, a van train and a passenger train all get their work done on the one line.
+func _sharing(m) -> void:
+	var j = m.jobs
+	var small = m.make_vehicle("saddle", 7)
+	var van = goods[3]
+	lay(m, [[passenger, 0, 1, 90.0], [goods.slice(0, 3), 4, 1, 120.0], [[small, van], 5, 1, 60.0]])
+	for e in [passenger[0], goods[0], small]:
+		e.brake = 0.0
+		e.reverser = 1.0
+		e.crew = true
+	m.guards.reset()
+	m.people.reset()
+	m.crew.forget()
+	j.reset()
+	var parcels := 0
+	var coal := 0
+	var had := {}
+	var stood := 0.0
+	var longest := 0.0
+	for i in 60 * 330:
+		m.crew.run(DT)
+		m.railway.step(DT)
+		m._pose_all()
+		m.people.run(DT)
+		m.guards.run(DT)
+		j.run(DT)
+		for v in goods.slice(1):
+			var full: bool = not v.load.is_empty()
+			if had.get(v, false) and not full:
+				if v == van:
+					parcels += 1
+				else:
+					coal += 1
+			had[v] = full
+		stood = stood + DT if m.railway.trains.all(func(t): return absf(t.speed) < 0.05) else 0.0
+		longest = maxf(longest, stood)
+	ok(not m.railway.is_wrecked() and parcels > 0 and coal > 0 and j.carried > 10 and longest < 40.0, "three crews share the line: %d wagons of coal, %d of parcels and %d passengers, never all at a stand for more than %d s" % [coal, parcels, j.carried, longest])
+
+
 ## Two crews left to themselves must never bring the railway to a stand.
 func _meetings(m) -> void:
 	var a = passenger[0]
@@ -566,6 +605,7 @@ func _meetings(m) -> void:
 		lay(m, [])
 		m.jobs.reset()
 		m.crew.forget()
+		m.jobs.next_call = 9999.0            # no work, only running
 		m.railway.trains.append(Train.new(m.plan, passenger, row[1], 1, row[2]))
 		m.railway.trains.append(Train.new(m.plan, goods, row[3], -1 if row[3] == 2 else 1, row[4] + (55.0 if row[3] == 2 else 0.0)))
 		for e in [a, b]:
@@ -667,8 +707,6 @@ func _working(m) -> void:
 	ok(called.size() == 2 and not m.railway.is_wrecked(), "a crew drives round and calls at both stations")
 	ok(blown == 1 and not early, "and never leaves before the guard has whistled and is back aboard")
 	ok(top < 13.0 and j.carried > 3, "at a sensible speed, carrying %d people" % j.carried)
-	_meetings(m)
-	_carrying(m, ids)
 	# and stops for a train in the way
 	lay(m, [[passenger, 5, 1, 80.0], [goods, 5, 1, 200.0]])
 	passenger[0].crew = true
@@ -817,11 +855,18 @@ func _initialize() -> void:
 				ok(false, "edges %s and %s meet" % [from, to])
 	ok(r.trains.size() == 2 and passenger.size() == 3, "two trains on the layout")
 
-	var half := OS.get_cmdline_user_args()      # "-- first" or "-- second" to run them side by side
-	if not half.has("second"):
+	var half := OS.get_cmdline_user_args()      # "-- first", "-- second" or "-- crews" to run them side by side
+	if half.is_empty() or half.has("first"):
 		await _first(m)
-	if not half.has("first"):
+	if half.is_empty() or half.has("second"):
 		await _second(m)
+	if half.is_empty() or half.has("crews"):
+		var ids := {}
+		for i in m.scenery.items.values():
+			ids[i.kind] = i.id
+		_meetings(m)
+		_carrying(m, ids)
+		_sharing(m)
 	print("%d failed" % fails)
 	quit(1 if fails else 0)
 

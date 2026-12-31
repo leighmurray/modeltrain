@@ -175,6 +175,10 @@ func _new_call() -> void:
 				options.append([a, b, cargo, own])
 	if options.is_empty():
 		return
+	# something of each kind, so that every sort of wagon has its turn
+	var fresh := options.filter(func(x): return not calls.any(func(c): return c.cargo == x[2]))
+	if not fresh.is_empty():
+		options = fresh
 	var o: Array = options.pick_random()
 	var n := randi_range(1, mini(3, o[3]))
 	calls.append({"id": next_id, "cargo": o[2], "from": o[0].id, "to": o[1].id, "n": n, "loaded": 0, "done": 0})
