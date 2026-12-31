@@ -130,6 +130,33 @@ func _clearance(m) -> void:
 	ok(found.is_empty(), "every track is clear of scenery, tunnel included %s" % [found.keys().slice(0, 6)])
 
 
+## The tunnel's darkness and echo follow the track, not just a rough box.
+func _tunnel(m) -> void:
+	var from: float = m.layout.tunnel[0]
+	var to: float = m.layout.tunnel[1]
+	var worst := 0.0
+	for i in 200:
+		var d := lerpf(from - 20.0, to + 20.0, i / 199.0)
+		var p: Vector2 = m.plan.at(4, d)
+		var want := minf(d - from, to - d)
+		if want > 0.0:
+			worst = maxf(worst, absf(m.depth(Vector3(p.x, 1, p.y)) - want))
+		elif m.depth(Vector3(p.x, 1, p.y)) > 0.2:
+			worst = 99.0
+	ok(worst < 0.3, "tunnel depth follows the line (within %.2f cm)" % worst)
+	lay(m, [[passenger, 4, 1, 145.0], [goods, 3, 1, 70.0]])
+	passenger[0].regulator = 0.5
+	m.fug = 0.0
+	for i in 90:
+		m._process(DT)
+	ok(m.gloom > 0.5 and not passenger[0].steam.emitting and m.fug > 0.05 and m.mouths[0].emitting, "the cab darkens and smoke gathers under the hill")
+	ok(passenger[0].headlamp.visible and not goods[0].headlamp.visible, "its headlamp lights in the tunnel, and only there by day")
+	lay(m, [[passenger, 4, 1, 300.0], [goods, 3, 1, 70.0]])
+	for i in 60 * 40:
+		m._tunnel_smoke(DT)
+	ok(not m.mouths[0].emitting, "and clears once the train has gone")
+
+
 func _crashes(m) -> void:
 	var r = m.railway
 	seed(5)
@@ -203,6 +230,10 @@ func _controls(m) -> void:
 	_mouse(cab, Vector3(-12.4, 2.6, 0.5), "down")
 	var blowing: bool = m.whistling
 	_mouse(cab, Vector3(-12.4, 2.6, 0.5), "up")
+	m.whistling = true
+	m._process(DT)
+	ok(m.engine().whistle.emitting, "steam shows at the engine's whistles")
+	m.whistling = false
 	ok(blowing and not m.whistling, "the whistle blows while its chain is held")
 	lay(m, [[passenger, 4, 1, 200.0], [goods, 4, 1, 300.0]])   # clear of the points
 	var was: Array = m.plan.points.values()
@@ -305,6 +336,7 @@ func _initialize() -> void:
 	lay(m, [[passenger, 4, 1, 200.0], [goods, 4, 1, 300.0]])
 	ok(passenger[0].rods.size() == 6, "the valve gear is connected")
 	await _clearance(m)
+	_tunnel(m)
 	await _controls(m)
 	print("%d failed" % fails)
 	quit(1 if fails else 0)

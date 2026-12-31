@@ -23,12 +23,31 @@ uniform float scratches = 0.0;
 uniform vec4 glow : source_color = vec4(0.0);
 uniform float glow_energy = 0.0;
 
+// The tunnel runs round a curve and then straight along the back: x of the curve's centre,
+// radius, angle where the tunnel starts, and its length. Zero length switches this off.
+uniform vec4 tunnel = vec4(0.0);
+
+varying vec3 wpos;
 varying vec3 opos;
 varying vec3 onrm;
 
 void vertex() {
 	opos = VERTEX;
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	onrm = NORMAL;
+}
+
+// Daylight reaching a point: 1 in the open, fading with distance from the nearer mouth.
+float daylight(vec3 p) {
+	if (tunnel.w <= 0.0 || p.z > 0.0 || p.y > 7.0) {
+		return 1.0;
+	}
+	vec2 q = vec2(p.x - tunnel.x, p.z);
+	bool bend = q.x > 0.0;
+	float along = bend ? tunnel.y * (atan(-q.y, q.x) - tunnel.z) : tunnel.y * (1.5707963 - tunnel.z) - q.x;
+	float aside = abs((bend ? length(q) : -q.y) - tunnel.y);
+	float deep = min(along, tunnel.w - along);
+	return aside > 2.9 ? 1.0 : mix(0.15, 1.0, exp(-max(deep - 1.0, 0.0) / 8.0));
 }
 
 vec4 tri(vec3 p, vec3 w) {
@@ -70,11 +89,12 @@ void fragment() {
 	m *= 1.0 - ru;
 	float sc = fine.a * scratches;
 	c = mix(c, c * 1.7 + 0.03, sc);
-	ALBEDO = c;
+	float day = daylight(wpos);
+	ALBEDO = c * day;
 	ROUGHNESS = r;
 	METALLIC = m;
-	SPECULAR = specular;
-	CLEARCOAT = clearcoat * (1.0 - clamp(dirt + d, 0.0, 1.0));
+	SPECULAR = specular * day;
+	CLEARCOAT = clearcoat * day * (1.0 - clamp(dirt + d, 0.0, 1.0));
 	CLEARCOAT_ROUGHNESS = 0.12;
 	EMISSION = glow.rgb * glow_energy;
 }

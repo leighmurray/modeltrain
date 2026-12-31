@@ -19,6 +19,8 @@ class Voice extends Node:
 	var cocks := 0.0
 	var was_moving := false
 	var last_vacuum := 21.0
+	var echoes: Array = []
+	var next_echo := 0
 
 	func _init(t, b: Dictionary) -> void:
 		train = t
@@ -31,6 +33,8 @@ class Voice extends Node:
 			loops[id].volume_db = FAR
 		for i in 6:
 			chuffs.append(_player(null))
+		for i in 7:
+			echoes.append(_player(null))
 		beat = _beats()
 
 	func _player(s: AudioStream) -> AudioStreamPlayer:
@@ -54,7 +58,11 @@ class Voice extends Node:
 		if not p.playing:
 			p.play(randf() * 2.0)
 
-	func run(near: float, delta: float) -> void:
+	func run(near: float, delta: float, cover: float, with_us: bool) -> void:
+		# From outside, an engine under the hill is muffled and reaches us mostly as echo.
+		var outside := near
+		if not with_us:
+			near -= 15.0 * cover
 		var v := absf(train.speed)
 		var steam: float = train.effort()
 		var rate := v / DRIVER_TURN * 4.0
@@ -69,6 +77,8 @@ class Voice extends Node:
 			beat = now
 			if steam > 0.02:
 				_chuff(rate, steam, near)
+				if cover > 0.05 and (rate < 4.5 or beat % 2 == 0):
+					_echo(steam, (near if with_us else outside - 4.0) + linear_to_db(cover))
 		var turn: float = train.rolled / DRIVER_TURN * 4.0
 		var pulse := pow(0.5 + 0.5 * cos(TAU * (turn - 0.15)), 2.0)
 
@@ -81,6 +91,15 @@ class Voice extends Node:
 		_hold("jet", maxf(blow * 0.6, maxf(0.45 if train.blowing else 0.0, air * 0.16)) if not train.wrecked else train.pressure / 200.0, -11.0, near, delta, 1.25 if train.blowing else 1.0)
 		_hold("roar", steam * smoothstep(5.0, 15.0, rate), -15.0, near, delta, 0.9 + 0.02 * rate)
 
+	## The same beat coming back off the brickwork.
+	func _echo(steam: float, near: float) -> void:
+		var p: AudioStreamPlayer = echoes[next_echo]
+		next_echo = (next_echo + 1) % echoes.size()
+		p.stream = bank["echo_%d" % posmod(beat, 4)]
+		p.volume_db = near - 26.0 + 9.0 * pow(steam, 0.55)
+		p.pitch_scale = randf_range(0.97, 1.03)
+		p.play()
+
 	## One stroke's exhaust up the chimney. Four to a turn, each with its own character.
 	func _chuff(rate: float, steam: float, near: float) -> void:
 		var q := posmod(beat, 4)
@@ -89,7 +108,7 @@ class Voice extends Node:
 		next_chuff = (next_chuff + 1) % chuffs.size()
 		p.stream = bank["chuff_%s_%d" % [length, q]]
 		# Beats run together into a roar as the wheels gather speed.
-		p.volume_db = near - 15.5 + 9.0 * pow(steam, 0.55) - 7.0 * smoothstep(5.0, 15.0, rate) + randf_range(-0.8, 0.8)
+		p.volume_db = near - 17.0 + 9.0 * pow(steam, 0.55) - 7.0 * smoothstep(5.0, 15.0, rate) + randf_range(-0.8, 0.8)
 		p.pitch_scale = lerpf(0.90, 1.04, steam) * randf_range(0.985, 1.015)
 		p.play()
 
@@ -111,6 +130,7 @@ func _ready() -> void:
 		bank[id] = load(AUDIO + id + ".wav")
 	for i in 4:
 		for l in ["slow", "mid", "fast"]:
+			bank["echo_%d" % i] = load(AUDIO + "echo_%d.wav" % i)
 			bank["chuff_%s_%d" % [l, i]] = load(AUDIO + "chuff_%s_%d.wav" % [l, i])
 	for i in 3:
 		bank["joint_%d" % i] = load(AUDIO + "joint_%d.wav" % i)
@@ -139,8 +159,8 @@ func add_engine(e) -> void:
 
 
 ## `near` is how loud things are where the engine stands, in decibels.
-func run(e, near: float, delta: float) -> void:
-	voices[e].run(near, delta)
+func run(e, near: float, delta: float, cover := 0.0, with_us := false) -> void:
+	voices[e].run(near, delta, cover, with_us)
 
 
 ## Wheels on rail joints, rumble and brakes, for every vehicle whether hauled or loose.

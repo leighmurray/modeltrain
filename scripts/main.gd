@@ -33,6 +33,10 @@ var sky: PanoramaSkyMaterial
 var sun: DirectionalLight3D
 var sounds: Sounds
 var shake := 0.0
+var bore := Vector4.ZERO     # the tunnel's curve: centre x, radius, starting angle, length
+var gloom := 0.0             # how dark it is around the engine being driven
+var fug := 0.0               # smoke hanging in the tunnel, 0..1
+var mouths: Array = []       # smoke drifting out of each portal
 var dust: GPUParticles3D
 var night_lights: Array = []  # [light, energy]
 var view := 0
@@ -63,6 +67,9 @@ func _ready() -> void:
 	web = RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	layout = JSON.parse_string(FileAccess.get_file_as_string("res://assets/layout.json"))
 	plan = TrackPlan.new(layout)
+	var mouth: Array = layout.portals[0]
+	bore = Vector4(66.0, 46.0, atan2(-mouth[1], mouth[0] - 66.0), layout.tunnel[1] - layout.tunnel[0])
+	surf.tunnel = bore
 	_build_light()
 	_build_scenery()
 	_build_people()
@@ -74,6 +81,7 @@ func _ready() -> void:
 	_add_train(["loco", "open_wagon", "van", "open_wagon"], 3, 1, 70.0, {"Paint": "26272b", "WheelPaint": "1c1c1f"})
 	_build_stops()
 	dust = _make_dust()
+	_make_mouths()
 	sounds = Sounds.new()
 	add_child(sounds)
 	for e in engines:
@@ -467,6 +475,128 @@ func _add_train(kinds: Array, edge: int, dir: int, front_at: float, liveries: Di
 			_lamp(n, Vector3(6.4, 2.3, 0), 10.0, 1.6)
 			_lamp(n, Vector3(-2.6, 2.6, 0), 3.2, 3.0, Color("ff7a33"))
 			v.steam = _make_steam(n)
+			v.whistle = _make_whistle_jet(n)
+			_fit_headlamps(v, n)
+			v.fire = OmniLight3D.new()
+			v.fire.position = Vector3(-1.2, 4.9, 0)
+			v.fire.omni_range = 20.0
+			v.fire.omni_attenuation = 0.9
+			v.fire.light_color = Color("ff9a52")
+			v.fire.visible = false
+			n.add_child(v.fire)
+
+
+func _fit_headlamps(v, n: Node3D) -> void:
+	for at in [Vector3(4.765, 4.26, 0), Vector3(-5.985, 3.68, 0)]:
+		var lens := MeshInstance3D.new()
+		var ball := SphereMesh.new()
+		ball.radius = 0.1
+		ball.height = 0.08
+		ball.radial_segments = 20
+		ball.rings = 8
+		lens.mesh = ball
+		lens.rotation.z = PI / 2.0
+		lens.position = at
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color("d9dcd4")
+		m.roughness = 0.08
+		m.emission_enabled = true
+		m.emission = Color("ffe0a8")
+		m.emission_energy_multiplier = 0.0
+		lens.material_override = m
+		lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.add_child(lens)
+		v.lenses.append(lens)
+	v.headlamp = SpotLight3D.new()
+	v.headlamp.spot_range = 75.0
+	v.headlamp.spot_angle = 42.0
+	v.headlamp.spot_angle_attenuation = 2.4
+	v.headlamp.spot_attenuation = 0.8
+	v.headlamp.light_color = Color("ffe3b0")
+	v.headlamp.visible = false
+	n.add_child(v.headlamp)
+
+
+## Lamps are lit at dusk and under the hill; `dim` is how deep the engine is in the tunnel.
+func _light_engine(e, dim: float) -> void:
+	var lit := 0.0 if e.wrecked else maxf(smoothstep(0.25, 0.8, evening), dim)
+	var back: bool = e.reverser < 0.0
+	e.headlamp.visible = lit > 0.01
+	e.headlamp.position = Vector3(-6.1, 3.68, 0) if back else Vector3(4.9, 4.26, 0)
+	e.headlamp.rotation = Vector3(-0.07, PI / 2.0 if back else -PI / 2.0, 0)
+	e.headlamp.light_energy = lit * lerpf(28.0, 210.0, dim)   # sooty brick gives little back
+	for i in 2:
+		e.lenses[i].material_override.emission_energy_multiplier = lit * (9.0 if (i == 1) == back else 0.6)
+
+
+## The white plume that stands over the whistles while they sound.
+func _make_whistle_jet(loco: Node3D) -> GPUParticles3D:
+	var g := _make_steam(loco)
+	g.position = Vector3(-1.62, 4.62, 0)
+	g.amount = 60
+	g.lifetime = 0.75
+	g.emitting = false
+	var m: ParticleProcessMaterial = g.process_material
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	m.emission_box_extents = Vector3(0.08, 0.03, 0.46)
+	m.spread = 16.0
+	m.initial_velocity_min = 5.0
+	m.initial_velocity_max = 8.5
+	m.damping_min = 5.0
+	m.damping_max = 8.0
+	m.scale_min = 0.28
+	m.scale_max = 0.48
+	return g
+
+
+## Centimetres inside the tunnel from the nearer mouth; negative in the open. Matches the shader.
+func depth(p: Vector3) -> float:
+	if p.z > 0.0:
+		return -1.0
+	var q := Vector2(p.x - bore.x, p.z)
+	var bend := q.x > 0.0
+	var along := bore.y * (atan2(-q.y, q.x) - bore.z) if bend else bore.y * (PI / 2.0 - bore.z) - q.x
+	if absf((q.length() if bend else -q.y) - bore.y) > 2.9:
+		return -1.0
+	return minf(along, bore.w - along)
+
+
+## Smoke rolling out under the crown of a tunnel mouth.
+func _make_mouths() -> void:
+	for p in layout.portals:
+		var g := _make_steam(self)
+		g.position = Vector3(p[0], 5.0, p[1])
+		g.rotation.y = p[2]
+		g.amount = 46
+		g.lifetime = 5.5
+		g.amount_ratio = 0.0
+		g.emitting = false
+		var m: ParticleProcessMaterial = g.process_material
+		m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		m.emission_box_extents = Vector3(0.6, 0.6, 1.5)
+		m.direction = Vector3(1.0, 0.25, 0.0)
+		m.spread = 14.0
+		m.initial_velocity_min = 2.2
+		m.initial_velocity_max = 4.2
+		m.gravity = Vector3(0, 0.9, 0)
+		m.damping_min = 0.3
+		m.damping_max = 0.7
+		m.scale_min = 1.0
+		m.scale_max = 2.3
+		var shade: StandardMaterial3D = g.draw_pass_1.material
+		shade.albedo_color = Color(0.62, 0.61, 0.60)
+		mouths.append(g)
+
+
+func _tunnel_smoke(delta: float) -> void:
+	var feed := 0.0
+	for e in engines:
+		if depth(e.body.global_position) > 2.0:
+			feed += 0.05 + 0.42 * e.effort()
+	fug = clampf(fug + (feed - 0.10 * fug - 0.012) * delta, 0.0, 1.0)
+	for g in mouths:
+		g.emitting = fug > 0.03
+		g.amount_ratio = clampf(fug * 1.3, 0.05, 1.0)
 
 
 ## A burst of ballast dust, moved to wherever something lands.
@@ -677,8 +807,20 @@ func _process(delta: float) -> void:
 	_pose_all()
 	for e in engines:
 		e.steam.amount_ratio = 0.9 if e.wrecked and e.pressure > 5.0 else clampf(0.12 + e.effort() * 0.9 * clampf(0.3 + absf(e.speed) / 6.0, 0.0, 1.0), 0.05, 1.0)
+		# Under the hill the exhaust stays in the tunnel and feeds the smoke at its mouths.
+		e.steam.emitting = depth(e.body.to_global(Vector3(4.05, 0, 0))) < 1.0
 	for e in engines:
-		sounds.run(e, near(e.body.global_position), delta)
+		var dim := smoothstep(-0.5, 10.0, depth(e.body.global_position))
+		var now := Time.get_ticks_msec() * 0.001
+		_light_engine(e, dim)
+		e.fire.visible = dim > 0.01 and not e.wrecked
+		e.fire.light_energy = dim * (30.0 + 5.0 * sin(now * 11.0) * sin(now * 4.3))
+		e.whistle.emitting = whistling and e == engine() and not e.wrecked
+	_tunnel_smoke(delta)
+	gloom = lerpf(gloom, smoothstep(2.0, 16.0, depth(engine().body.global_position)), 1.0 - exp(-delta * 5.0))
+	var inside := depth(cam.position) > 0.0 and cam.position.y < 7.0
+	for e in engines:
+		sounds.run(e, near(e.body.global_position), delta, smoothstep(0.0, 9.0, depth(e.body.global_position)), inside)
 	sounds.run_wheels(railway, near, delta)
 	rerail_button.visible = railway.is_wrecked()
 	hook_tag.visible = not hook.is_empty() and drag == "" and hook[0] in railway.trains and hook[1] < hook[0].cars.size() - 1
@@ -725,8 +867,8 @@ func _place_camera(delta: float) -> void:
 			# Leaning out of the cab, looking along the boiler.
 			var node := loco
 			var side := 1.0 if e.reverser >= 0.0 else -1.0
-			eye = node.to_global(Vector3(-2.2, 3.7, 2.0))
-			target = node.to_global(Vector3(-2.2 + 14.0 * side, 2.7, 2.0))
+			eye = node.to_global(Vector3(-2.2, 3.7, 1.75))
+			target = node.to_global(Vector3(-2.2 + 14.0 * side, 2.7, 1.75))
 			fov = 58.0
 		_:
 			eye = target + _orbit()
@@ -734,6 +876,7 @@ func _place_camera(delta: float) -> void:
 		shake = maxf(0.0, shake - delta * 1.1)
 		var j := shake * shake * eye.distance_to(target) * 0.012
 		eye += Vector3(randf_range(-j, j), randf_range(-j, j), randf_range(-j, j))
+	cam.near = 0.1 if VIEWS[view] == "Footplate" else 0.4   # the tunnel wall passes very close
 	cam.look_at_from_position(eye, target)
 	cam.fov = lerpf(cam.fov, fov, 1.0 - exp(-delta * 6.0)) if VIEWS[view] != "Lineside" else fov
 	# Close work with a real lens throws the rest of the layout out of focus.

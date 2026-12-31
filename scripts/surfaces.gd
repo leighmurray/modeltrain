@@ -63,6 +63,10 @@ const TABLE := {
 	"LampRed": ["6e0f0a", 0.2, 0.0, {"glow": Color("ff2a12"), "night": 5.0}],
 }
 
+# These carry their own darkness, painted in when the layout was built.
+const BAKED := ["Bore", "Ballast", "BallastStone", "Sleeper", "RailSide", "RailHead"]
+
+var tunnel := Vector4.ZERO
 var cache := {}
 var night_glow: Array = []  # [material, energy] pairs that light up in the evening
 var noise: Texture2D = load(TEX + "noise.png")
@@ -103,13 +107,15 @@ func get_material(name: String, colour := "") -> Material:
 	return m
 
 
-func _surface(_name: String, row: Array, colour: String) -> ShaderMaterial:
+func _surface(name: String, row: Array, colour: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = SURFACE
 	m.set_shader_parameter("tint", Color(colour if colour != "" else row[0]))
 	m.set_shader_parameter("roughness", row[1])
 	m.set_shader_parameter("metallic", row[2])
 	m.set_shader_parameter("noise_map", noise)
+	if not name in BAKED:
+		m.set_shader_parameter("tunnel", tunnel)
 	for k in row[3]:
 		var v = row[3][k]
 		if k == "map":

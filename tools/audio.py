@@ -62,6 +62,20 @@ def valley(x, tail=.5, wet=.16):
     return y + wet * fftconvolve(y, ir)[: len(y)]
 
 
+def bore(x, tail=1.7):
+    """Only the echo from inside a brick tunnel: dense, low, with flutter between the walls."""
+    n = int(tail * SR)
+    t = np.arange(n) / SR
+    ir = band(rng.standard_normal(n), 110, 1500) * np.exp(-t * 3.6)
+    ir += .5 * band(rng.standard_normal(n), 1500, 4200) * np.exp(-t * 9)
+    for k in range(1, 9):
+        i = int(.031 * k * SR * rng.uniform(.97, 1.03))
+        ir[i:i + 60] += 5 * ir.std() * .72 ** k * np.hanning(60)
+    ir[: int(.012 * SR)] = 0
+    y = fftconvolve(x, ir)[: n + len(x) // 2]
+    return y * np.clip(np.linspace(1, 0, len(y)) * 5, 0, 1)
+
+
 def loop(x, fade=.6):
     n = int(fade * SR)
     k = np.sqrt(np.linspace(0, 1, n))
@@ -122,6 +136,8 @@ def exhaust():
             th = np.arange(n) / SR
             thump = np.sin(2 * np.pi * (92 * th - 60 * th ** 2) + q) * np.exp(-th * (9 if name == "slow" else 16)) * np.clip(th / .02, 0, 1)
             y = y / np.abs(y).max() + .30 * thump
+            if name == "mid":
+                save(f"echo_{q}", bore(y), .8)
             save(f"chuff_{name}_{q}", valley(y, .45 if name != "fast" else .22, .20), (.86, .74, .80, .72)[q])
     return floor
 

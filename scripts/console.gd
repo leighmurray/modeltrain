@@ -324,7 +324,10 @@ func _ease(id: String, to: float, delta: float, rate: float) -> float:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
+	# The cab goes dark in the tunnel, and the glow from the fire takes over.
 	var k: float = smoothstep(0.0, 1.0, game.evening)
+	if kind == "cab":
+		k = maxf(k, game.gloom * 0.9)
 	env.ambient_light_energy = lerpf(1.7, 0.55, k)
 	env.background_energy_multiplier = lerpf(1.7, 0.5, k)
 	key_light.light_energy = lerpf(6.0, 1.6, k)

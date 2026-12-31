@@ -181,7 +181,7 @@ def daylight(p):
     """1 in the open, falling to near darkness inside the tunnel."""
     hid = ~tree_all_open(p)
     deep = np.min([np.hypot(p[:, 0] - q[0], p[:, 1] - q[1]) for q, _ in PORTALS], 0)
-    return np.where(hid, np.maximum(np.exp(-np.maximum(deep - 2.0, 0) / 12.0), .012), 1.0)
+    return np.where(hid, np.maximum(np.exp(-np.maximum(deep - 2.0, 0) / 12.0), .11), 1.0)
 
 
 def tree_all_open(p):
