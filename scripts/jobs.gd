@@ -94,7 +94,8 @@ func _gap(a: Dictionary, b: Dictionary) -> float:
 func run(delta: float) -> void:
 	for p in porters.values():
 		# he swings the lamp to call the train up, and holds it steady when it is right
-		p.hand.rotation.x = sin(Time.get_ticks_msec() * 0.0042) * lerpf(0.75, 0.04, p.green)
+		p.hand.rotation.x = sin(Time.get_ticks_msec() * 0.0045) * lerpf(0.95, 0.0, p.right)
+		p.hand.position.y = lerpf(1.12, 2.35, smoothstep(0.0, 1.0, p.right))
 	look -= delta
 	if look < 0.0:
 		_tidy()
@@ -328,8 +329,9 @@ func _ready_at(i: Dictionary, want: Array) -> bool:
 	return false
 
 
-## A railwayman with a lantern waits at every dock with work to do: amber while he waits, green
-## when the wagon is in the right place. Nothing is ever written in the air.
+## A railwayman with a lantern waits at every dock with work to do. He swings it until the wagon
+## is in the right place, then holds it up and still. The movement says it all; the change from
+## pale yellow to deep blue only adds to it, and is one that colour-blind eyes can tell.
 func _show_porters() -> void:
 	var want := wanted()
 	for id in porters.keys():
@@ -341,8 +343,8 @@ func _show_porters() -> void:
 		if not porters.has(id):
 			porters[id] = _porter(i)
 		var p: Dictionary = porters[id]
-		p.green = move_toward(p.green, 1.0 if _ready_at(i, want[id]) or working_at.get(id, 0.0) > 0.0 else 0.0, 0.5)
-		var c := Color("ffab33").lerp(Color("3dff7a"), p.green)
+		p.right = move_toward(p.right, 1.0 if _ready_at(i, want[id]) or working_at.get(id, 0.0) > 0.0 else 0.0, 0.34)
+		var c := Color("ffd98a").lerp(Color("2f7bff"), p.right)
 		p.glass.emission = c
 		p.light.light_color = c
 		p.light.light_energy = lerpf(0.9, 4.5, game.evening)
@@ -380,7 +382,7 @@ func _porter(i: Dictionary) -> Dictionary:
 	l.omni_range = 5.5
 	l.position = Vector3(0.25, -0.38, 0)
 	hand.add_child(l)
-	return {"node": n, "hand": hand, "glass": m, "light": l, "green": 0.0}
+	return {"node": n, "hand": hand, "glass": m, "light": l, "right": 0.0}
 
 
 func build_ui(ui: Control) -> void:

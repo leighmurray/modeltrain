@@ -43,8 +43,9 @@ var hint: Label
 
 func setup(g) -> void:
 	game = g
-	good = _glass(Color(0.35, 0.9, 0.45, 0.45))
-	bad = _glass(Color(1.0, 0.25, 0.15, 0.5))
+	# blue for yes, blinking orange for no: told apart by movement as well as by colour
+	good = _glass(Color(0.25, 0.55, 1.0, 0.5))
+	bad = _glass(Color(1.0, 0.55, 0.05, 0.6))
 	ribbon = MeshInstance3D.new()
 	add_child(ribbon)
 	ring = MeshInstance3D.new()
@@ -229,6 +230,7 @@ func input(e: InputEvent) -> bool:
 func _process(delta: float) -> void:
 	if not open:
 		return
+	bad.albedo_color.a = 0.75 if fmod(Time.get_ticks_msec() * 0.001, 0.5) < 0.3 else 0.12
 	ring.visible = tool == "land" and under != Vector2.INF
 	if ring.visible:
 		ring.position = Vector3(under.x, game.land.at(under.x, under.y) + 0.3, under.y)

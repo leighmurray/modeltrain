@@ -30,7 +30,7 @@ The levers under the signal-box diagram work the points.
 ## Work
 
 The board on the left lists what needs moving. Stop a coal wagon beside the colliery, or a van beside the goods shed, and it
-loads; a railwayman with a lantern shows where, and his lamp goes from amber to green when the wagon is in place. Take it where the board says and you are paid when the last wagon is emptied. People wait at the stations: stop with
+loads; a railwayman with a lantern shows where, swinging it until the wagon is in place and then holding it up and still. Take it where the board says and you are paid when the last wagon is emptied. People wait at the stations: stop with
 a coach at the platform and they get on, and pay when they reach the other end. Spend the money on buildings, or under
 **Trains**, where you can also paint and number everything you own.
 

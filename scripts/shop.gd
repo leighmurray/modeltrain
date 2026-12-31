@@ -2,7 +2,8 @@ extends Node
 ## The model shop: a catalogue to buy from, and a shelf of what you own to paint and number.
 
 const Vehicle = preload("res://scripts/vehicle.gd")
-const PAINTS := ["1c3d2a", "2f6b3f", "6b1f1a", "a3301f", "1d3557", "3f6f9f", "26272b", "8a6a2a", "5a2f52", "d8cdb0", "8a4a36", "6f7376"]
+const PAINTS := {"1c3d2a": "Dark green", "2f6b3f": "Leaf green", "6b1f1a": "Maroon", "a3301f": "Bright red", "1d3557": "Navy blue", "3f6f9f": "Sky blue",
+	"26272b": "Black", "8a6a2a": "Mustard", "5a2f52": "Plum", "d8cdb0": "Cream", "8a4a36": "Brown", "6f7376": "Grey"}
 
 var game
 var panel: PanelContainer
@@ -146,7 +147,7 @@ func choose(v) -> void:
 	chosen = v
 	for c in bench.get_children():
 		c.queue_free()
-	hint.text = "%s No. %d" % [v.spec.label, v.number]
+	hint.text = _about(v)
 	for p in PAINTS:
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(40, 44)
@@ -159,6 +160,8 @@ func choose(v) -> void:
 			s.set_corner_radius_all(4)
 			b.add_theme_stylebox_override(state, s)
 		b.pressed.connect(func(): game.sounds.touch("card"); paint(p))
+		b.mouse_entered.connect(func(): hint.text = PAINTS[p])      # every colour has a name
+		b.mouse_exited.connect(func(): if chosen: hint.text = _about(chosen))
 		bench.add_child(b)
 	game._plate(bench, "-", func(): number(-1), 56)
 	game._plate(bench, "+", func(): number(1), 56)
@@ -166,12 +169,16 @@ func choose(v) -> void:
 	game._plate(bench, "Sell £%d" % (v.spec.price / 2), func(): sell(), 130)
 
 
+func _about(v) -> String:
+	return "%s No. %d%s" % [v.spec.label, v.number, ", " + PAINTS[v.colour].to_lower() if PAINTS.has(v.colour) else ""]
+
+
 func _refresh() -> void:
 	for b in grid.get_children():
 		if b.has_meta("vehicle") and b.get_meta("vehicle") == chosen:
 			b.text = "%s\nNo. %d" % [chosen.spec.label, chosen.number]
 			_photograph(b, chosen.kind, chosen.colour)
-	hint.text = "%s No. %d" % [chosen.spec.label, chosen.number]
+	hint.text = _about(chosen)
 
 
 func paint(p: String) -> void:

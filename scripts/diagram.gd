@@ -36,13 +36,16 @@ func _draw() -> void:
 		draw_rect(Rect2(mid - Vector2(19, 12), Vector2(38, 24)), Color("8f6f52"))
 		draw_rect(Rect2(mid - Vector2(19, 12), Vector2(38, 24)), INK, false, 3.0)
 		_words({"colliery": "PIT", "merchant": "COAL", "creamery": "DAIRY", "goods_shed": "GOODS"}[i.kind], mid + (Vector2(0, 33) if i.z < 5.0 else Vector2(52, 7)), 20)
-		# the lamp: amber where a wagon is wanted for loading, green where it is to be taken
-		draw_circle(mid, 9.0, INK, true, -1.0, true)
-		var lit := Color("5a4a3a")
+		# An arrow up out of the building, blinking, where goods wait to be loaded; an arrow down
+		# into it, steady, where they are to be taken. Shape and movement, not just colour.
 		if want.has(i.id):
-			lit = Color("ffb02e") if want[i.id][0] == "load" else Color("35d06a")
-			draw_circle(mid, 15.0, Color(lit, 0.35), true, -1.0, true)
-		draw_circle(mid, 6.5, lit, true, -1.0, true)
+			var load: bool = want[i.id][0] == "load"
+			if not load or fmod(Time.get_ticks_msec() * 0.001, 0.9) < 0.6:
+				var d := -1.0 if load else 1.0
+				var tri := PackedVector2Array([mid + Vector2(0, 17 * d), mid + Vector2(-15, -11 * d), mid + Vector2(15, -11 * d)])
+				var rim := PackedVector2Array([mid + Vector2(0, 23 * d), mid + Vector2(-20, -14 * d), mid + Vector2(20, -14 * d)])
+				draw_colored_polygon(rim, INK)
+				draw_colored_polygon(tri, Color("ffe08a") if load else Color("3d86ff"))
 	var plan = game.plan
 	for id in plan.alive():
 		var e: Dictionary = plan.edges[id]
@@ -80,6 +83,8 @@ func _draw() -> void:
 		var col := Color("c2261a") if game.engine() in t.cars else (Color("2c6486") if not t.engines().is_empty() else Color("6d6250"))
 		draw_polyline(line, INK, 21.0, true)
 		draw_polyline(line, col, 15.0, true)
+		if game.engine() in t.cars:      # the train being driven has a white line through it
+			draw_polyline(line, Color("fffaf0"), 5.0, true)
 		for e in t.engines():
 			var c := to_panel(t.behind(t.origins[t.cars.find(e)]))
 			draw_circle(c, 11.0, INK, true, -1.0, true)
