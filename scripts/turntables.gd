@@ -45,7 +45,7 @@ func refresh() -> void:
 	for id in ids():
 		game.plan.rims.append(centre(id))
 		if bridge(id) < 0:
-			_lay(id, game.scenery.items[id].turn)
+			_lay(id, -game.scenery.items[id].turn)
 		_swing(id, angle(id))
 		_dock(id)
 	var pits := PackedVector2Array(game.plan.rims)
@@ -62,7 +62,10 @@ func _lay(id: int, a: float) -> void:
 	game.plan.refresh()
 
 
+## `a` is the direction of the bridge on the plan, which runs the other way round from the turn
+## of a model.
 func add(id: int, a: float) -> void:
+	game.scenery.items[id].turn = -a
 	_lay(id, a)
 	refresh()
 
@@ -185,7 +188,7 @@ func run(delta: float) -> void:
 		if m.gone >= absf(m.by):
 			moving.erase(id)
 			_dock(id)
-			game.scenery.items[id].turn = angle(id)
+			game.scenery.items[id].turn = -angle(id)
 			_sound(id, 0.0)
 			game.sounds.clunk()
 			game.changed()

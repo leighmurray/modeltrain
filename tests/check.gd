@@ -431,11 +431,14 @@ func _turning(m) -> void:
 	var b = m.builder
 	var n: int = m.plan.alive().size()
 	b.kind = "turntable"
-	b.turn = 0.0
+	b.turn = PI / 6.0
 	b.under = Vector2(8, 4)
 	b.last = Vector2.INF
 	b._place()
 	ok(m.tables.ids().size() == 2 and m.plan.alive().size() == n + 1, "another can be built")
+	var made: int = m.tables.ids()[1]
+	var deck: Node3D = m.scenery.nodes[made].find_child("Bridge*", true, false)
+	ok(absf(angle_difference(deck.global_rotation.y, PI / 6.0)) < 0.001 and absf(angle_difference(m.tables.angle(made), -PI / 6.0)) < 0.001, "turned the way it was shown before it was put down")
 	var snap: Dictionary = b._snap(Vector2(20, 5))
 	ok(snap.has("table") and absf(snap.at.distance_to(Vector2(8, 4)) - 9.9) < 0.01, "track finds its edge")
 	b.undo()

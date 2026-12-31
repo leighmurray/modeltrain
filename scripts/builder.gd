@@ -6,7 +6,7 @@ const Trackwork = preload("res://scripts/trackwork.gd")
 const Scenery = preload("res://scripts/scenery.gd")
 const MIN_RADIUS := 30.0
 const BESIDE := 5.2             # spacing of parallel tracks
-const TABLE_HELP := "Turntable: click to put it down, then lay track up to its edge."
+const TABLE_HELP := "Turntable: Q and E turn it, click to put it down. Then lay track up to its edge."
 const HELP := {
 	"track": "Click to start, then click to lay. It joins on to track it touches. Right-click to finish.",
 	"place": "Click to put it down. Q and E turn it.",
@@ -345,7 +345,7 @@ func _place() -> void:
 		extra = {"scale": randf_range(0.72, 1.15), "tint": Color(randf_range(0.8, 1.2), randf_range(0.85, 1.1), randf_range(0.75, 1.05))}
 	op.id = game.scenery.add(kind, s[0].x, s[0].y, randf() * TAU if spec.get("many", false) else s[1], extra).id
 	if kind == "turntable":
-		game.tables.add(op.id, s[1])
+		game.tables.add(op.id, -s[1])
 		game.works.touch([])
 	undos.append(op)
 	_trim()
@@ -469,7 +469,7 @@ func undo() -> void:
 				game.land.sink(Vector2(i.x, i.z), true)
 				game.land.push()
 				game.land.solidify()
-				game.tables.add(i.id, i.turn)
+				game.tables.add(i.id, -i.turn)
 				game.works.touch([])
 				game.scenery.settle()
 		"lift":
