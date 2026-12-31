@@ -772,7 +772,7 @@ def m_portal(c):  # faces +X; the mouth is at x = 0 and the hill lies behind
     p = Part(c, "Portal")
     hw, sp = 2.4, 3.9
     pts = [(hw * math.cos(a), sp + 2.55 * math.sin(a)) for a in span(0, PI, PI / 20)]
-    p.prism("Stone", [(7.5, -.8), (7.5, 9.3), (-7.5, 9.3), (-7.5, -.8), (-hw, -.8)] + pts[::-1] + [(hw, -.8)], -.9, 0)
+    p.prism("Stone", [(7.5, -.8), (7.5, 9.3), (-7.5, 9.3), (-7.5, -.8), (-hw, -.8)] + pts[::-1] + [(hw, -.8)], -2.9, 0)
     for i in range(19):
         a = PI * (i + .5) / 19
         k = .62 if i == 9 else .45
@@ -780,10 +780,10 @@ def m_portal(c):  # faces +X; the mouth is at x = 0 and the hill lies behind
         cy, cz = (hw + k / 2 - .05) * math.cos(a), sp + (2.55 + k / 2 - .05) * math.sin(a)
         p.box("Flag", -.35, .14 if i != 9 else .22, cy - k / 2, cy + k / 2, cz - .2, cz + .2, .03, r0)
     for y in (-5.0, 5.0):
-        p.box("Stone", -.9, .35, y - .75, y + .75, -.8, 9.3, .04)
-        p.box("Flag", -.95, .45, y - .85, y + .85, 9.3, 9.65, .05)
+        p.box("Stone", -2.9, .35, y - .75, y + .75, -.8, 9.3, .04)
+        p.box("Flag", -2.95, .45, y - .85, y + .85, 9.3, 9.65, .05)
     p.box("Flag", -.95, .2, -7.6, 7.6, 8.35, 8.6, .04)
-    p.box("Flag", -.95, .15, -7.6, 7.6, 9.3, 9.6, .05)
+    p.box("Flag", -2.95, .15, -7.6, 7.6, 9.3, 9.6, .05)
     p.done()
 
 

@@ -107,6 +107,29 @@ func _shunting(m) -> void:
 	ok(left.speed == 0.0, "vehicles cut loose brake themselves")
 
 
+## Sweep a train-sized space along every track: nothing solid may stand in it.
+func _clearance(m) -> void:
+	await physics_frame
+	var space: PhysicsDirectSpaceState3D = m.get_world_3d().direct_space_state
+	var skip: Array = m.railway.vehicles.map(func(v): return v.body.get_rid())
+	skip.append(m.railway.stops.get_rid())
+	var found := {}
+	for e in m.plan.edges.size():
+		var x := 0.0
+		while x < m.plan.edges[e].len - 1.0:
+			var a: Vector2 = m.plan.at(e, x)
+			var b: Vector2 = m.plan.at(e, x + 1.0)
+			var n := (b - a).orthogonal().normalized()
+			for w in [-1.6, 0.0, 1.6]:
+				for y in [1.2, 3.0, 4.6]:
+					var q := PhysicsRayQueryParameters3D.create(Vector3(a.x + n.x * w, y, a.y + n.y * w), Vector3(b.x + n.x * w, y, b.y + n.y * w))
+					q.exclude = skip
+					if space.intersect_ray(q):
+						found["track %d at %d cm" % [e, x]] = true
+			x += 1.0
+	ok(found.is_empty(), "every track is clear of scenery, tunnel included %s" % [found.keys().slice(0, 6)])
+
+
 func _crashes(m) -> void:
 	var r = m.railway
 	seed(5)
@@ -281,6 +304,7 @@ func _initialize() -> void:
 	await _crashes(m)
 	lay(m, [[passenger, 4, 1, 200.0], [goods, 4, 1, 300.0]])
 	ok(passenger[0].rods.size() == 6, "the valve gear is connected")
+	await _clearance(m)
 	await _controls(m)
 	print("%d failed" % fails)
 	quit(1 if fails else 0)

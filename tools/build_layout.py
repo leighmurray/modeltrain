@@ -110,12 +110,14 @@ for s, sign in ((TUNNEL[0], -1), (TUNNEL[1], 1)):
 
 # --- mesh helpers ----------------------------------------------------------
 
-def grid_mesh(name, verts, cols, mats, smooth=True, uv=None, color=None):
+def grid_mesh(name, verts, cols, mats, smooth=True, uv=None, color=None, hole=None):
     """verts: (rows, cols, 3) in Godot axes (x, y up, z towards the viewer)."""
     v = verts.reshape(-1, 3)
     rows = verts.shape[0]
     i = np.arange((rows - 1) * cols).reshape(rows - 1, cols)[:, :-1].ravel()
     f = np.stack([i, i + 1, i + cols + 1, i + cols], 1)
+    if hole is not None:  # drop the squares that would hang like a curtain across a tunnel mouth
+        f = f[~(hole.ravel()[f].any(1) & (v[f, 1].max(1) > .6) & (v[f, 1].min(1) < 7.4))]
     return raw_mesh(name, v, f, mats, smooth, uv, color)
 
 
@@ -170,7 +172,20 @@ def sweep(name, path, profile, mat):
         objs_uv.append(uv.reshape(len(path), n, 2)[:, k:k + 2].reshape(-1, 2))
         objs_f.append(np.stack([i, i + 2, i + 3, i + 1], 1) + base)
         base += len(vv)
-    return raw_mesh(name, np.concatenate(objs_v), np.concatenate(objs_f), mat, True, np.concatenate(objs_uv))
+    vv = np.concatenate(objs_v)
+    k = daylight(vv[:, [0, 2]])
+    return raw_mesh(name, vv, np.concatenate(objs_f), mat, True, np.concatenate(objs_uv), np.stack([k, k, k, np.ones_like(k)], 1))
+
+
+def daylight(p):
+    """1 in the open, falling to near darkness inside the tunnel."""
+    hid = ~tree_all_open(p)
+    deep = np.min([np.hypot(p[:, 0] - q[0], p[:, 1] - q[1]) for q, _ in PORTALS], 0)
+    return np.where(hid, np.maximum(np.exp(-np.maximum(deep - 2.0, 0) / 12.0), .012), 1.0)
+
+
+def tree_all_open(p):
+    return OPEN[tree_all.query(p)[1]]
 
 
 def write_bin(name, pos, scale, yaw, color, tilt=0.0, along=None):
@@ -227,13 +242,19 @@ H = H * (.12 + .88 * flat)
 pr = np.sqrt(((GX - POND[0]) / POND[2]) ** 2 + ((GZ - POND[1]) / POND[3]) ** 2) + (n1 - .5) * .5
 H = np.where(pr < 1.5, H * smooth(.9, 1.5, pr) - 2.4 * smooth(1.12, .7, pr), H)
 H = H * smooth(1.9, 5, do)
+MOUTH, OUTSIDE = np.zeros_like(H, bool), np.zeros_like(H, bool)
 for (p, d) in PORTALS:  # keep the ground just behind each portal above its arch
     along = (GX - p[0]) * d[0] + (GZ - p[1]) * d[1]
     across = np.abs(-(GX - p[0]) * d[1] + (GZ - p[1]) * d[0])
-    behind = (along < -.4) & (along > -14) & (across < 9)
+    behind = (along < -1.9) & (along > -14) & (across < 9)
     H = np.where(behind, np.maximum(H, 8.6 + n2 * 1.6 - np.maximum(across - 5, 0) * .5), H)
-    front = (along >= -.4) & (along < 7) & (across < 3.1)
+    front = (along >= -1.9) & (along < 7) & (across < np.where(along < .6, 5.6, 3.1))
     H = np.where(front, 0, H)
+    OUTSIDE |= (along >= -1.9) & (along < 8) & (across < 9)
+    MOUTH |= (along > -4.2) & (along < .2) & (across < 3.4)
+# The hill has to clear the bore all the way through.
+dhid = cKDTree(ALL[~OPEN]).query(P)[0].reshape(GX.shape)
+H = np.where((dhid < 4.5) & ~MOUTH & ~OUTSIDE, np.maximum(H, 8.4 + n2), H)
 H = np.maximum(H, -3.2)
 gy, gxs = np.gradient(H, STEP)
 slope = np.hypot(gy, gxs)
@@ -241,6 +262,7 @@ grass = smooth(1.25, .75, slope + (n2 - .5) * .5) * smooth(1.9, 3.4, do + (n2 - 
 grass *= smooth(1.6, 2.3, droad + (n2 - .5) * .8) * smooth(.98, 1.12, pr)
 grass *= smooth(-.5, 2.5, dyard + (n2 - .3) * 3)
 rockm = smooth(.95, 1.35, slope + (n2 - .5) * .4)
+grass = np.where(MOUTH, 0, grass)
 gravel = np.maximum(smooth(2.1, 1.5, droad), smooth(1.5, -.5, dyard) * .8)
 
 
@@ -261,7 +283,7 @@ def main():
 
     col = np.stack([grass, rockm, gravel, np.ones_like(H)], -1).reshape(-1, 4)
     V = np.stack([GX, H, GZ], -1)[:, ::1]
-    terr = grid_mesh("Terrain", V[::-1], len(gx), "Terrain", color=col.reshape(len(gz), len(gx), 4)[::-1].reshape(-1, 4))
+    terr = grid_mesh("Terrain", V[::-1], len(gx), "Terrain", color=col.reshape(len(gz), len(gx), 4)[::-1].reshape(-1, 4), hole=MOUTH[::-1])
     # Skirt: the cut edge of the scenery, then the framed baseboard.
     loop = np.concatenate([np.stack([gx, np.full_like(gx, Z1)], 1), np.stack([np.full_like(gz, X1), gz[::-1]], 1)[1:],
                            np.stack([gx[::-1], np.full_like(gx, Z0)], 1)[1:], np.stack([np.full_like(gz, X0), gz], 1)[1:]])
@@ -292,7 +314,7 @@ def main():
     for k, e in enumerate(EDGES):
         beds.append(sweep(f"Bed{k}", resample(e, 1.0), [(-2.75, -.12), (-1.9, BED_TOP - k * .002), (1.9, BED_TOP - k * .002), (2.75, -.12)], "Ballast"))
     s = arclen(_q)
-    bore = _q[(s >= TUNNEL[0] + .3) & (s <= TUNNEL[1] - .3)][::4]
+    bore = _q[(s >= TUNNEL[0] + 2.4) & (s <= TUNNEL[1] - 2.4)][::4]
     a = np.radians(np.linspace(180, 0, 13))
     ring = [(-2.45, -.2)] + [(2.45 * math.cos(t), 3.9 + 2.6 * math.sin(t)) for t in a] + [(2.45, -.2)]
     beds.append(sweep("Bore", bore, ring, "Bore"))
@@ -328,11 +350,12 @@ def main():
     pos = np.array(pos)
     n = len(pos)
     tone = rng.uniform(.72, 1.15, n)[:, None] * np.array([1, .97, .93])
+    tone = tone * daylight(pos)[:, None]
     write_bin("sleepers", np.stack([pos[:, 0], np.full(n, SLEEPER_TOP), pos[:, 1]], 1), np.array(sc),
               np.array(yaw) + rng.normal(0, .012, n), np.concatenate([tone, rng.random((n, 1))], 1))
     chairs, cyaw = np.array(chairs), np.array(cyaw)
     write_bin("chairs", np.stack([chairs[:, 0], np.full(len(chairs), SLEEPER_TOP), chairs[:, 1]], 1), 1.0,
-              np.arctan2(-cyaw[:, 1], cyaw[:, 0]), np.ones((len(chairs), 4)))
+              np.arctan2(-cyaw[:, 1], cyaw[:, 0]), np.concatenate([np.repeat(daylight(chairs)[:, None], 3, 1), np.ones((len(chairs), 1))], 1))
 
     # Loose ballast.
     per_cm = 330
@@ -363,6 +386,7 @@ def main():
     n = len(p)
     g = rng.beta(2.2, 2.2, n)[:, None]
     tone = (np.array([.055, .050, .045]) * (1 - g) + np.array([.235, .215, .190]) * g) * np.where(rng.random((n, 1)) < .12, [1.15, .9, .7], [1, 1, 1])
+    tone = tone * daylight(p[:, [0, 2]])[:, None]
     size = rng.lognormal(math.log(.078), .24, (n, 1)) * rng.uniform(.7, 1.3, (n, 3))
     write_bin("ballast", p, size, rng.uniform(0, 6.28, n), np.concatenate([tone, np.ones((n, 1))], 1), .7)
 

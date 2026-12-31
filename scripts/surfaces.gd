@@ -49,7 +49,7 @@ const TABLE := {
 	"RailHead": ["b9babd", 0.18, 1.0, {"grime": 0.12, "scratches": 0.5}],
 	"Ballast": ["6d675f", 0.95, 0.0, {"map": "ground", "tile": 4.0, "grime": 0.4}],
 	"BallastStone": ["ffffff", 0.92, 0.0, {"grime": 0.15}],
-	"Bore": ["0b0a09", 1.0, 0.0, {}], "Fascia": ["26352c", 0.6, 0.0, {"grime": 0.15}],
+	"Bore": ["8f7c6e", 0.95, 0.0, {"map": "brick", "tile": 5.0, "grime": 0.9, "specular": 0.1}], "Fascia": ["26352c", 0.6, 0.0, {"grime": 0.15}],
 	"Skin": ["b98463", 0.7, 0.0, {}], "CoatNavy": ["1b2438", 0.9, 0.0, {}], "CoatTan": ["8a6d47", 0.9, 0.0, {}],
 	"CoatGrey": ["3f4044", 0.9, 0.0, {}], "CoatRed": ["7e2326", 0.9, 0.0, {}],
 	"CabBlack": ["2b2d2f", 0.42, 0.0, {"grime": 0.2, "scratches": 0.35, "clearcoat": 0.2}],
