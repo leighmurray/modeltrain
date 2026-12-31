@@ -113,6 +113,10 @@ func pull() -> float:
 	return signf(reverser) * effort() * spec.pull * pressure / 192.0
 
 
+func boiler_ready() -> bool:
+	return train != null and lift >= 1.0
+
+
 func boil(delta: float) -> void:
 	if wrecked:
 		regulator = 0.0

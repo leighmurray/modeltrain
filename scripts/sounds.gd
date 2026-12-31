@@ -141,7 +141,7 @@ var horn_level := 0.0
 
 
 func _ready() -> void:
-	for id in ["simmer", "jet", "roar", "rolling", "brakes", "scrape", "whistle_hold", "clunk", "notch", "crash", "buffers_0", "buffers_1", "impact_0", "impact_1", "impact_2"]:
+	for id in ["simmer", "jet", "roar", "rolling", "brakes", "scrape", "whistle_hold", "clunk", "notch", "chime", "crash", "buffers_0", "buffers_1", "impact_0", "impact_1", "impact_2"]:
 		bank[id] = load(AUDIO + id + ".wav")
 	for i in 4:
 		for l in ["slow", "mid", "fast"]:
@@ -273,6 +273,27 @@ func whistle(on: bool, e = null) -> void:
 	horn_on = on
 	if on:
 		blower = e
+
+
+## A short touch on the whistle, as a crew gives when setting off.
+func toot(e) -> void:
+	if horn_on:
+		return
+	whistle(true, e)
+	get_tree().create_timer(0.45).timeout.connect(func(): if not get_parent().whistling: horn_on = false)
+
+
+func chime() -> void:
+	_once("chime", -12.0)
+
+
+func drop(e) -> void:
+	if voices.has(e):
+		voices[e].queue_free()
+		voices.erase(e)
+	if blower == e:
+		blower = null
+		horn_on = false
 
 
 func forget() -> void:

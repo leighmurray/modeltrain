@@ -196,6 +196,10 @@ def ironwork():
     y[: len(a)] += a
     y[int(.16 * SR): int(.16 * SR) + len(b)] += .8 * b
     save("clunk", valley(y, .3, .15), .75)
+    # the station bell, for a job done
+    t = np.arange(int(1.6 * SR)) / SR
+    y = sum(a * np.sin(2 * np.pi * f * t) * np.exp(-t * d) for f, d, a in ((1046, 3.2, 1), (1052, 3.4, .5), (2093, 5, .45), (2810, 7, .3), (4180, 11, .15)))
+    save("chime", valley(y * np.clip(t / .002, 0, 1), .4, .1), .6)
     # sprung buffers: a heavy knock with a short ring and the shackle dropping after it
     for k in range(2):
         a = struck([(88 + 9 * k, 15, 1), (190 + 21 * k, 20, .8), (437 + 40 * k, 13, .4), (1010 + 90 * k, 16, .22), (2230, 30, .1)], .8, 1.4, 140, 1900)

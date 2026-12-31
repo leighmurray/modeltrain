@@ -37,6 +37,9 @@ func lay(m, rows: Array) -> void:
 			v.reverser = 1.0
 			v.brake = 0.0
 			v.pressure = 192.0
+			v.crew = false
+			v.load = {}
+			v.riders = {}
 		# the back of the main line is in two parts, cut where the works siding leaves it
 		var edge: int = row[1]
 		var d: float = row[3]
@@ -326,6 +329,105 @@ func r_pos(m, i: int) -> Vector2:
 	return m.railway.trains[i].behind(0.0)
 
 
+## Passengers, goods, a crew that drives itself, and the shop.
+func _working(m) -> void:
+	var j = m.jobs
+	lay(m, [[passenger, 0, 1, 90.0], [goods, 3, 1, 25.0]])
+	j.reset()
+	m.life.reset()
+	var ids := {}
+	for i in m.scenery.items.values():
+		ids[i.kind] = i.id
+	var before: int = m.money
+	j.waiting = {ids.station: {ids.halt: 3}}
+	passenger[1].riders = {ids.station: 2}
+	j.next_person = 999.0
+	j.next_call = 999.0
+	for i in 60 * 6:
+		j.run(DT)
+		m.life.run(DT)
+	ok(passenger[1].riders == {ids.halt: 3} or j._count(passenger[1].riders) + j._count(passenger[2].riders) == 3, "passengers get off and others get on")
+	ok(m.money > before and j.carried == 2, "and pay their fares")
+	# coal from the pit to the merchant
+	j.calls = [{"id": 77, "cargo": "coal", "from": ids.colliery, "to": ids.merchant, "n": 1, "loaded": 0, "done": 0, "pay": 30}]
+	var pit: Dictionary = m.scenery.items[ids.colliery]
+	var d: float = m.plan.nearest(Vector2(pit.x, pit.z), 4.0)[2]
+	lay(m, [[passenger, 0, 1, 90.0], [[goods[1]], 6, 1, d + 3.9], [[goods[0], goods[2], goods[3]], 3, 1, 30.0]])
+	for i in 60 * 3:
+		j.run(DT)
+	ok(goods[1].load.get("cargo", "") == "coal" and goods[1].body.find_children("Load*", "MeshInstance3D", true, false)[0].visible, "a wagon at the pit is filled with coal")
+	var yard: Dictionary = m.scenery.items[ids.merchant]
+	d = m.plan.nearest(Vector2(yard.x, yard.z), 4.0)[2]
+	var kept: Dictionary = goods[1].load
+	before = m.money
+	lay(m, [[passenger, 0, 1, 90.0], [[goods[1]], 3, 1, d + 3.9], [[goods[0], goods[2], goods[3]], 5, 1, 120.0]])
+	goods[1].load = kept
+	for i in 60 * 3:
+		j.run(DT)
+	ok(goods[1].load.is_empty() and j.calls.is_empty() and m.money == before + 30, "and earns its pay at the merchant's")
+	for i in 60 * 40:
+		j.next_call = minf(j.next_call, 1.0)
+		j._new_call()
+	ok(j.calls.size() == 3 and j.calls.all(func(c): return c.from != c.to), "new work keeps coming, three jobs at a time")
+
+	lay(m, [[passenger, 0, 1, 60.0], [goods, 3, 1, 70.0]])
+	for p in m.plan.points:
+		m.plan.points[p] = maxi(0, m.plan.links[p].find(Vector2i(0, 0)))   # by way of the platform
+	passenger[0].crew = true
+	j.reset()
+	m.crew.state.clear()
+	var called := {}
+	var top := 0.0
+	for i in 60 * 170:
+		m.crew.run(DT)
+		m.railway.step(DT)
+		m._pose_all()
+		j.run(DT)
+		m.life.run(DT)
+		top = maxf(top, m.railway.trains[0].speed)
+		var st: Dictionary = m.crew.state.get(passenger[0], {})
+		if st.get("served", -1) >= 0:
+			called[st.served] = true
+	ok(called.size() == 2 and not m.railway.is_wrecked(), "a crew drives round and calls at both stations")
+	ok(top < 13.0 and j.carried > 3, "at a sensible speed, carrying %d people" % j.carried)
+	# and stops for a train in the way
+	lay(m, [[passenger, 5, 1, 80.0], [goods, 5, 1, 200.0]])
+	passenger[0].crew = true
+	m.crew.state.clear()
+	var least := INF
+	for i in 60 * 45:
+		m.crew.run(DT)
+		m.railway.step(DT)
+		m._pose_all()
+		least = minf(least, gap(m.railway.trains[0], m.railway.trains[1]))
+	ok(m.railway.trains.size() == 2 and least > 5.0, "it waits behind another train (%.1f cm)" % least)
+
+	lay(m, [[passenger, 5, 1, 80.0], [goods, 3, 1, 70.0]])
+	m.money = 1000
+	var n: int = m.railway.vehicles.size()
+	ok(m.shop.buy("express") and m.railway.vehicles.size() == n + 2 and m.money == 350, "an express engine arrives with its tender")
+	var x = m.engines[-1]
+	ok(m._fixed(x.train, 0) and x.train.held, "coupled for good, and lowered into place")
+	await watch(m, 3.0)
+	ok(not x.train.held and x.body.global_position.y < 1.0, "on to the rails")
+	m.shop.chosen = x
+	m.shop.paint("a3301f")
+	m.shop.number(5)
+	ok(x.colour == "a3301f" and x.train.cars[1].colour == "a3301f", "it can be repainted")
+	m.shop.sell()
+	ok(m.railway.vehicles.size() == n and m.engines.size() == 2 and m.money == 350 + 325, "and sold")
+	for k in ["saddle", "tank_wagon", "brake_van"]:
+		ok(m.shop.buy(k), "a %s fits on the track" % k)
+	m.money = 0
+	ok(not m.shop.buy("coach"), "nothing is given away")
+	m.shop.panel.visible = false
+	for v in m.railway.vehicles.duplicate():
+		if not v in passenger and not v in goods:
+			v.lift = 1.0
+			m.withdraw(v)
+	await process_frame
+
+
 ## Work the levers on screen with a mouse.
 func _controls(m) -> void:
 	var cab = m.ui.get_children().filter(func(c): return "kind" in c and c.kind == "cab")[0]
@@ -367,7 +469,7 @@ func _controls(m) -> void:
 	for i in 3:
 		_mouse(frame, frame.parts["Lever%d" % i].global_position + Vector3(0, 3, 0), "down")
 		_mouse(frame, frame.parts["Lever%d" % i].global_position + Vector3(0, 3, 0), "up")
-	ok(range(3).all(func(i): return m.plan.points.values()[i] != was[i]), "each signal-box lever throws its points")
+	ok(range(3).all(func(i): return m.plan.points.values()[i] != was[i]), "each signal-box lever throws its points (%s)" % m.note.text)
 
 
 func _mouse(on, spot: Vector3, what: String) -> void:
@@ -397,6 +499,7 @@ func _initialize() -> void:
 	ok(r.trains.size() == 2 and passenger.size() == 3, "two trains on the layout")
 
 	var t = r.trains[0]
+	passenger[0].crew = false
 	passenger[0].regulator = 0.6
 	var seen := {}
 	var worst := 0.0
@@ -466,6 +569,7 @@ func _initialize() -> void:
 	_tunnel(m)
 	_building(m)
 	await process_frame
+	await _working(m)
 	await _controls(m)
 	print("%d failed" % fails)
 	quit(1 if fails else 0)

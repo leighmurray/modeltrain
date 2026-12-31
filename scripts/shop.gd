@@ -1,0 +1,220 @@
+extends Node
+## The model shop: a catalogue to buy from, and a shelf of what you own to paint and number.
+
+const Vehicle = preload("res://scripts/vehicle.gd")
+const PAINTS := ["1c3d2a", "2f6b3f", "6b1f1a", "a3301f", "1d3557", "3f6f9f", "26272b", "8a6a2a", "5a2f52", "d8cdb0", "8a4a36", "6f7376"]
+
+var game
+var panel: PanelContainer
+var grid: GridContainer
+var bench: HBoxContainer
+var hint: Label
+var chosen = null
+var page := "sale"
+
+
+func setup(g) -> void:
+	game = g
+
+
+func build_ui(ui: Control) -> void:
+	panel = PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", game.timber(16))
+	ui.add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	panel.visible = false
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 12)
+	panel.add_child(col)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
+	col.add_child(top)
+	game._plate(top, "For sale", func(): show_page("sale"), 170)
+	game._plate(top, "My trains", func(): show_page("mine"), 170)
+	hint = Label.new()
+	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	top.add_child(hint)
+	game._plate(top, "Close", game.toggle_shop, 120)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(1010, 420)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col.add_child(scroll)
+	grid = GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	scroll.add_child(grid)
+	bench = HBoxContainer.new()
+	bench.add_theme_constant_override("separation", 7)
+	bench.alignment = BoxContainer.ALIGNMENT_CENTER
+	bench.custom_minimum_size.y = 60
+	col.add_child(bench)
+
+
+func open(on: bool) -> void:
+	panel.visible = on
+	if on:
+		show_page(page)
+
+
+func show_page(which: String) -> void:
+	page = which
+	chosen = null
+	for c in grid.get_children() + bench.get_children():
+		c.queue_free()
+	hint.text = "You have £%d" % game.money
+	if which == "sale":
+		for k in Vehicle.KINDS:
+			if Vehicle.KINDS[k].price > 0:
+				var spec: Dictionary = Vehicle.KINDS[k]
+				_card(k, spec.colour, "%s\n£%d" % [spec.label, spec.price], func(): buy(k))
+	else:
+		for v in game.railway.vehicles:
+			if v.kind != "tender":
+				_card(v.kind, v.colour, "%s\nNo. %d" % [v.spec.label, v.number], func(): choose(v), v)
+		hint.text = "Choose one to paint or number it"
+
+
+func _card(kind: String, colour: String, text: String, action: Callable, v = null) -> void:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(240, 190)
+	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.text = text
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	b.expand_icon = true
+	b.add_theme_font_size_override("font_size", 19)
+	game.paper(b)
+	b.pressed.connect(action)
+	if v:
+		b.set_meta("vehicle", v)
+	grid.add_child(b)
+	_photograph(b, kind, colour)
+
+
+func _photograph(b: Button, kind: String, colour: String) -> void:
+	var p := {Vehicle.KINDS[kind].skin: colour}
+	if Vehicle.KINDS[kind].skin == "Paint":
+		p["WheelPaint"] = Color(colour).darkened(0.12).to_html(false)
+	game.studio.shoot(kind, p, func(t): if is_instance_valid(b): b.icon = t)
+
+
+func buy(kind: String) -> bool:
+	var spec: Dictionary = Vehicle.KINDS[kind]
+	if not game.spend(spec.price):
+		return false
+	var made := [game.make_vehicle(kind, _free_number(kind))]
+	if spec.has("with"):
+		made.append(game.make_vehicle(spec.with, 0, spec.colour))
+	var t = game.railway.find_room(made, Vector2(20, 52))
+	if t == null:
+		for v in made:
+			game.discard(v)
+		game.earn(spec.price)
+		game.say("There is no clear track to put it on")
+		return false
+	t.held = true
+	game.railway.trains.append(t)
+	for i in made.size():
+		var v = made[i]
+		v.lift = 0.0
+		v.lift_wait = 0.3 * i
+		var p: Vector2 = t.behind(t.origins[i])
+		v.lift_from = Transform3D(Basis(Vector3.UP, -t.heading(t.origins[i]).angle()), Vector3(p.x, 30.0, p.y))
+	hint.text = "You have £%d" % game.money
+	game.say("%s bought" % spec.label)
+	game.sounds.chime()
+	if panel.visible:
+		game.toggle_shop()
+	game.show_spot(t.behind(t.length / 2.0))
+	game.changed()
+	return true
+
+
+func _free_number(kind: String) -> int:
+	var n := randi_range(2, 99) if Vehicle.KINDS[kind].has("driver") else randi_range(100, 999)
+	while game.railway.vehicles.any(func(v): return v.number == n):
+		n += 1
+	return n
+
+
+func choose(v) -> void:
+	chosen = v
+	for c in bench.get_children():
+		c.queue_free()
+	hint.text = "%s No. %d" % [v.spec.label, v.number]
+	for p in PAINTS:
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(40, 44)
+		b.focus_mode = Control.FOCUS_NONE
+		for state in ["normal", "hover", "pressed"]:
+			var s := StyleBoxFlat.new()
+			s.bg_color = Color(p) if state != "hover" else Color(p).lightened(0.15)
+			s.border_color = Color("d9b36a")
+			s.set_border_width_all(2)
+			s.set_corner_radius_all(4)
+			b.add_theme_stylebox_override(state, s)
+		b.pressed.connect(func(): paint(p))
+		bench.add_child(b)
+	game._plate(bench, "-", func(): number(-1), 56)
+	game._plate(bench, "+", func(): number(1), 56)
+	game._plate(bench, "Find", func(): _find(), 96)
+	game._plate(bench, "Sell £%d" % (v.spec.price / 2), func(): sell(), 130)
+
+
+func _refresh() -> void:
+	for b in grid.get_children():
+		if b.has_meta("vehicle") and b.get_meta("vehicle") == chosen:
+			b.text = "%s\nNo. %d" % [chosen.spec.label, chosen.number]
+			_photograph(b, chosen.kind, chosen.colour)
+	hint.text = "%s No. %d" % [chosen.spec.label, chosen.number]
+
+
+func paint(p: String) -> void:
+	game.repaint(chosen, p)
+	if chosen.spec.has("with") and chosen.train:     # the tender matches its engine
+		var i: int = chosen.train.cars.find(chosen)
+		for k in [i - 1, i + 1]:
+			if k >= 0 and k < chosen.train.cars.size() and chosen.train.cars[k].kind == chosen.spec.with:
+				game.repaint(chosen.train.cars[k], p)
+	_refresh()
+	game.changed()
+
+
+func number(by: int) -> void:
+	chosen.number = clampi(chosen.number + by, 1, 9999)
+	game.renumber(chosen)
+	_refresh()
+	game.changed()
+
+
+func _find() -> void:
+	var p: Vector3 = chosen.body.global_position
+	game.toggle_shop()
+	if chosen and chosen.is_engine:
+		game.choose(game.engines.find(chosen))
+	game.show_spot(Vector2(p.x, p.z))
+
+
+func sell() -> void:
+	var v = chosen
+	if v.wrecked or absf(v.speed) > 0.0:
+		game.say("It has to be standing on the track")
+		return
+	if v.is_engine and game.engines.size() == 1:
+		game.say("You need at least one engine")
+		return
+	var going := [v]
+	if v.spec.has("with"):
+		for c in v.train.cars:
+			if c.kind == v.spec.with and absi(v.train.cars.find(c) - v.train.cars.find(v)) == 1:
+				going.append(c)
+	game.earn(v.spec.price / 2)
+	for c in going:
+		game.withdraw(c)
+	show_page("mine")
+	game.changed()

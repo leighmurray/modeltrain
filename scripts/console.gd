@@ -305,6 +305,7 @@ func _set_value(id: String, v: float) -> void:
 	var t = game.engine()
 	if t.wrecked:
 		return
+	game.take_over()
 	v = clampf(v, LEVERS[id].from, LEVERS[id].to)
 	match id:
 		"Regulator": t.regulator = v if v > 0.02 else 0.0

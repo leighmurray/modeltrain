@@ -13,6 +13,10 @@ const Scenery = preload("res://scripts/scenery.gd")
 const Builder = preload("res://scripts/builder.gd")
 const Studio = preload("res://scripts/studio.gd")
 const Plume = preload("res://scripts/plume.gd")
+const Jobs = preload("res://scripts/jobs.gd")
+const Life = preload("res://scripts/life.gd")
+const Crew = preload("res://scripts/crew.gd")
+const Shop = preload("res://scripts/shop.gd")
 
 const MODELS := "res://assets/models/"
 const SAVE := "user://railway.save"
@@ -32,6 +36,10 @@ var works: Trackwork
 var scenery: Scenery
 var builder: Builder
 var studio: Studio
+var jobs: Jobs
+var life: Life
+var crew: Crew
+var shop: Shop
 var hill_parts: Array = []   # portals and tunnel lining, there only with the hill
 var money := 150
 var next_vehicle := 1
@@ -72,6 +80,7 @@ var light_button: Button
 var crash_button: Button
 var rerail_button: Button
 var build_button: Button
+var crew_button: Button
 var consoles: Array = []
 var hook_tag: Label
 var hook := []               # [train, index] of the coupling under the pointer
@@ -109,6 +118,16 @@ func _ready() -> void:
 	builder = Builder.new()
 	add_child(builder)
 	builder.setup(self)
+	life = Life.new()
+	add_child(life)
+	life.setup(self)
+	jobs = Jobs.new()
+	add_child(jobs)
+	jobs.setup(self)
+	crew = Crew.new(self)
+	shop = Shop.new()
+	add_child(shop)
+	shop.setup(self)
 	saving = not OS.has_environment("MODELTRAIN_TEST")
 	var kept := _read_save()
 	if kept.is_empty():
@@ -212,14 +231,12 @@ func _lay_out(which: String) -> void:
 	for e in engines:
 		if not e.crew:
 			e.regulator = 0.0
-	engines[0].regulator = 0.2 if own else 0.0
+	engines[0].crew = true       # something is always running
 	choose(0)
-	_begin_play()
-
-
-## Hooks for whatever has to start afresh with a new layout.
-func _begin_play() -> void:
-	pass
+	jobs.reset()
+	life.reset()
+	life.ticking = false
+	evening_on = false
 
 
 func start_again(which: String) -> void:
@@ -231,7 +248,8 @@ func start_again(which: String) -> void:
 
 func to_dict() -> Dictionary:
 	return {"version": 1, "hill": has_hill(), "land": land.to_dict(), "plan": plan.to_dict(), "scenery": scenery.to_dict(),
-		"railway": railway.to_dict(), "money": money, "current": current, "evening": evening_on}
+		"railway": railway.to_dict(), "money": money, "current": current, "evening": evening_on,
+		"jobs": jobs.to_dict(), "hour": life.hour, "ticking": life.ticking}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -277,6 +295,10 @@ func from_dict(d: Dictionary) -> void:
 	evening_on = d.evening
 	evening = 1.0 if evening_on else 0.001
 	choose(clampi(d.current, 0, engines.size() - 1))
+	jobs.from_dict(d.get("jobs", {}))
+	life.reset()
+	life.hour = d.get("hour", 9.0)
+	life.ticking = d.get("ticking", false)
 
 
 func _clear_trains() -> void:
@@ -293,6 +315,7 @@ func _clear_trains() -> void:
 	engines.clear()
 	sounds.forget()
 	plume.forget()
+	crew.state.clear()
 	hook = []
 	current = 0
 
@@ -859,6 +882,8 @@ func engine():
 
 func choose(i: int) -> void:
 	current = i
+	if crew_button:
+		_name_plates()
 
 
 func throw_points(end: Vector2i) -> void:
@@ -877,8 +902,11 @@ func throw_points(end: Vector2i) -> void:
 func _process(delta: float) -> void:
 	delta = minf(delta, 0.05)
 	_keys(delta)
+	crew.run(delta)
 	railway.step(delta)
 	_pose_all()
+	life.run(delta)
+	jobs.run(delta)
 	for e in engines:
 		var dim := smoothstep(-0.5, 10.0, depth(e.body.global_position))
 		var now := Time.get_ticks_msec() * 0.001
@@ -896,7 +924,9 @@ func _process(delta: float) -> void:
 	hook_tag.visible = not hook.is_empty() and drag == "" and hook[0] in railway.trains and hook[1] < hook[0].cars.size() - 1
 	if hook_tag.visible:
 		hook_tag.position = cam.unproject_position(_hook_place(hook[0], hook[1])) + Vector2(-hook_tag.size.x / 2.0, -52)
-	var goal := 1.0 if evening_on else 0.0
+	var goal: float = life.dusk() if life.ticking else (1.0 if evening_on else 0.0)
+	sun.rotation_degrees.x = lerpf(-41.0, -9.0 - 44.0 * sin(PI * clampf((life.hour - 5.0) / 16.0, 0.12, 0.88)), 1.0) if life.ticking else -41.0
+	sun.rotation_degrees.y = lerpf(80.0, -40.0, clampf((life.hour - 5.0) / 16.0, 0.0, 1.0)) if life.ticking else 38.0
 	if evening != goal or delta == 0.0:
 		evening = move_toward(evening, goal, delta * 0.45)
 		_apply_evening()
@@ -981,8 +1011,10 @@ func _keys(delta: float) -> void:
 	if Input.is_key_pressed(KEY_UP): turn += 1.0
 	if Input.is_key_pressed(KEY_DOWN): turn -= 1.0
 	if turn != 0.0:
+		take_over()
 		t.regulator = clampf(t.regulator + turn * delta * 0.5, 0.0, 1.0)
 	if Input.is_key_pressed(KEY_SPACE):
+		take_over()
 		t.regulator = move_toward(t.regulator, 0.0, delta * 3.0)
 		t.brake = move_toward(t.brake, 1.0, delta * 2.0)
 		space_brake = true
@@ -1048,6 +1080,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_T: railway.rerail()
 			KEY_K: toggle_crashes()
 			KEY_B: toggle_build()
+			KEY_P: toggle_crew()
+			KEY_M: toggle_shop()
 			KEY_LEFT: _notch(-0.2)
 			KEY_RIGHT: _notch(0.2)
 			KEY_TAB: choose((current + 1) % engines.size())
@@ -1059,6 +1093,7 @@ func reverse() -> void:
 	if t.speed != 0.0:
 		say("Stop before changing direction")
 		return
+	take_over()
 	t.reverser = -signf(t.reverser) if t.reverser != 0.0 else 1.0
 	sounds.notch()
 
@@ -1067,6 +1102,7 @@ func _notch(by: float) -> void:
 	var t = engine()
 	var to := clampf(snappedf(t.reverser + by, 0.2), -1.0, 1.0)
 	if to != t.reverser:
+		take_over()
 		t.reverser = to
 		sounds.notch()
 
@@ -1147,9 +1183,87 @@ func set_view(i: int) -> void:
 	view_button.text = VIEWS[view] + (" camera" if view < 2 else "")
 
 
+## Daylight, evening, or let the clock run.
 func toggle_evening() -> void:
-	evening_on = not evening_on
-	light_button.text = "Evening" if evening_on else "Daylight"
+	if life.ticking:
+		life.ticking = false
+		evening_on = false
+	elif evening_on:
+		life.ticking = true
+		life.hour = 5.5
+	else:
+		evening_on = true
+	_name_plates()
+
+
+func _name_plates() -> void:
+	light_button.text = "Clock running" if life.ticking else ("Evening" if evening_on else "Daylight")
+	crew_button.text = "Crew drives" if engine().crew else "You drive"
+
+
+func toggle_crew() -> void:
+	engine().crew = not engine().crew
+	engine().regulator = 0.0
+	engine().brake = 0.0
+	_name_plates()
+	say("The crew is driving. Touch any control to take over" if engine().crew else "You have the engine")
+
+
+## The player has laid a hand on the controls.
+func take_over() -> void:
+	if engine().crew:
+		engine().crew = false
+		_name_plates()
+
+
+# --- buying, selling and looking about ------------------------------------
+
+func toggle_shop() -> void:
+	if builder.open:
+		toggle_build()
+	shop.open(not shop.panel.visible)
+	jobs.board.visible = not shop.panel.visible
+	for c in consoles:
+		c.visible = not shop.panel.visible
+
+
+## Remove a vehicle altogether.
+func discard(v) -> void:
+	railway.vehicles.erase(v)
+	if v in engines:
+		var driving = engine()
+		engines.erase(v)
+		current = maxi(engines.find(driving), 0)
+		sounds.drop(v)
+		plume.forget()
+	night_lights = night_lights.filter(func(l): return is_instance_valid(l[0]) and not v.body.is_ancestor_of(l[0]))
+	v.train = null
+	v.body.queue_free()
+
+
+## Lift a vehicle out of its train, leaving the rest where it stands.
+func withdraw(v) -> void:
+	var t = v.train
+	var i: int = t.cars.find(v)
+	if i < t.cars.size() - 1:
+		railway.trains.append(t.cut(i))
+	if i > 0:
+		t.cut(i - 1)
+	else:
+		railway.trains.erase(t)
+	hook = []
+	discard(v)
+
+
+func show_spot(p: Vector2) -> void:
+	set_view(0)
+	focus = Vector3(p.x, 2.0, p.y)
+	distance = minf(distance, 70.0)
+
+
+func look_at_place(id: int) -> void:
+	if scenery.items.has(id):
+		show_spot(Vector2(scenery.items[id].x, scenery.items[id].z))
 
 
 func say(text: String) -> void:
@@ -1186,8 +1300,9 @@ func _build_ui() -> void:
 	view_button = _plate(row, "Orbit camera", func(): set_view((view + 1) % VIEWS.size()))
 	light_button = _plate(row, "Daylight", toggle_evening)
 	crash_button = _plate(row, "Crashes on", toggle_crashes)
+	crew_button = _plate(row, "You drive", toggle_crew)
 	rerail_button = _plate(ui, "Re-rail", railway.rerail)
-	rerail_button.position = Vector2(18, 86)
+	rerail_button.position = Vector2(318, 18)
 	rerail_button.visible = false
 	hook_tag = Label.new()
 	hook_tag.text = "Uncouple"
@@ -1198,8 +1313,11 @@ func _build_ui() -> void:
 	left.add_theme_constant_override("separation", 10)
 	left.position = Vector2(18, 18)
 	ui.add_child(left)
-	build_button = _plate(left, "Build", toggle_build)
+	build_button = _plate(left, "Build", toggle_build, 130)
+	_plate(left, "Trains", toggle_shop, 130)
 	builder.build_ui(ui)
+	jobs.build_ui(ui)
+	shop.build_ui(ui)
 	row.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 18)
 	row.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 
@@ -1211,6 +1329,7 @@ func _build_ui() -> void:
 	note.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	note.position.y = 26
 	note.visible = false
+	_name_plates()
 
 
 ## An engraved brass plate that works as a button.
@@ -1241,6 +1360,8 @@ func toggle_build() -> void:
 	build_button.text = "Drive" if builder.open else "Build"
 	for c in consoles:
 		c.visible = not builder.open
+	shop.panel.visible = false
+	jobs.board.visible = true
 	if builder.open:
 		set_view(0)
 		pitch = maxf(pitch, 0.75)
