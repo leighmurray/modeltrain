@@ -182,6 +182,8 @@ func _choose(t, front: bool, s: Dictionary) -> Dictionary:
 					var d := minf(want, w.dead - 3.4)
 					# as near as the buffers allow, so long as the engine at least is alongside
 					if want - d > Scenery.KINDS[j[1].kind].reach + game.jobs.ALONG - 1.0 or d - here > t.length + 4.0 or d < here - 4.0 or d < 0.0:
+						if want > w.dead - 3.4 and s.why[1] == null:
+							s.why = [j[1], null, j[0]]      # the buffers are in the way
 						continue
 					var by = _taken(w, d, t)
 					if by != null or d > wall:
@@ -320,7 +322,9 @@ func _explain(e, s: Dictionary) -> void:
 		return
 	var place: String = game.jobs.title(s.why[0].id)
 	var o = s.why[1]
-	if o == null:
+	if s.why.size() > 2:
+		game.say("With this train the %s cannot reach the %s. Take some coaches or wagons off" % [s.why[2].spec.label.to_lower(), place])
+	elif o == null:
 		game.say("The crew can find no way to the %s" % place)
 	elif _driver(o) == null:
 		var who: String = "No. %d" % o.cars[0].number if o.engines().is_empty() else "No. %d" % o.engines()[0].number
@@ -519,7 +523,7 @@ func _plan(e, t, s: Dictionary, front: bool) -> Array:
 		if not s.trip.is_empty() and not s.trip[0].is_empty():
 			var d := _leg(w, s.trip[0])
 			if d < INF:
-				score += 3000.0 - d
+				score += 20000.0 - d * 10.0      # by the shortest road, not some time after the next station
 				if w.dead < HORIZON:
 					score += 220.0
 		if coaches:

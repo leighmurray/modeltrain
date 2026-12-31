@@ -3,7 +3,7 @@ extends Node3D
 
 const Scenery = preload("res://scripts/scenery.gd")
 const Vehicle = preload("res://scripts/vehicle.gd")
-const ALONG := 18.0           # how far past the dock a wagon of a standing train may be
+const ALONG := 27.0           # how far past the dock a wagon of a standing train may be
 const CARGO := {"coal": "coal", "milk": "milk", "parcels": "parcels"}
 const CROWD := 10
 
@@ -90,14 +90,14 @@ func at(v, i: Dictionary) -> bool:
 	return absf(q.x) < Scenery.KINDS[i.kind].reach + 0.5 and q.y > 0.0 and q.y < 4.0
 
 
-## Can this wagon be loaded or emptied here? It need not be right at the door: if its train is
-## standing at the dock, the men will walk along to it.
+## Can this wagon be loaded or emptied here? It need not be right at the door: if it is on the
+## track beside the dock and not too far along, the men will walk to it.
 func dock(v, i: Dictionary) -> bool:
 	if at(v, i):
 		return true
 	var p: Vector3 = v.body.global_position
 	var q: Vector2 = game.scenery.local(i, Vector2(p.x, p.z))
-	return v.train != null and absf(q.x) < Scenery.KINDS[i.kind].reach + ALONG and q.y > -1.0 and q.y < 5.0 and v.train.cars.any(func(c): return at(c, i))
+	return v.train != null and absf(q.x) < Scenery.KINDS[i.kind].reach + ALONG and q.y > 0.0 and q.y < 4.0
 
 
 ## The kind of wagon a cargo travels in.

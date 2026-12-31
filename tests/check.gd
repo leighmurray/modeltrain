@@ -556,6 +556,37 @@ func _carrying(m, ids: Dictionary) -> void:
 	goods[0].crew = false
 
 
+## It makes no odds whether the van is pulled or pushed, or has coaches along with it.
+func _pushing(m, ids: Dictionary) -> void:
+	var j = m.jobs
+	var van = goods[3]
+	var good := []
+	for row in [["pulled", [goods[0], van], goods[0]], ["pushed", [van, goods[0]], goods[0]], ["pushed with coaches", [van, passenger[1], passenger[2], passenger[0]], passenger[0]]]:
+		lay(m, [[row[1], 5, 1, 90.0]])
+		m.guards.reset()
+		m.crew.forget()
+		j.reset()
+		j.next_call = 9999.0
+		j.next_person = 9999.0
+		j.calls = [{"id": 92, "cargo": "parcels", "from": ids.goods_shed, "to": ids.colliery, "n": 1, "loaded": 0, "done": 0}]
+		row[2].crew = true
+		for i in 60 * 200:
+			m.crew.run(DT)
+			m.railway.step(DT)
+			m._pose_all()
+			m.people.run(DT)
+			m.guards.run(DT)
+			j.run(DT)
+			if j.calls.is_empty():
+				good.append(row[0])
+				break
+		row[2].crew = false
+	ok(good.size() == 3, "a van of parcels gets through whether it is %s" % ", ".join(good))
+	# driven by hand and pushed right up to the buffers
+	lay(m, [[[van, goods[0]], 3, 1, m.plan.edges[3].len - 0.5]])
+	ok(j.dock(van, m.scenery.items[ids.goods_shed]), "and it can be loaded at the very end of the siding")
+
+
 ## A coal train, a van train and a passenger train all get their work done on the one line.
 func _sharing(m) -> void:
 	var j = m.jobs
@@ -866,6 +897,7 @@ func _initialize() -> void:
 			ids[i.kind] = i.id
 		_meetings(m)
 		_carrying(m, ids)
+		_pushing(m, ids)
 		_sharing(m)
 	print("%d failed" % fails)
 	quit(1 if fails else 0)
