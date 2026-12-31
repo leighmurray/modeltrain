@@ -70,12 +70,12 @@ func show_page(which: String) -> void:
 	hint.text = "Choose one to put it on the track"
 	if which == "catalogue":
 		for k in Vehicle.KINDS:
-			if k != "tender":        # it comes with its engine
+			if not Vehicle.is_tender(k):        # it comes with its engine
 				var spec: Dictionary = Vehicle.KINDS[k]
 				_card(k, spec.colour, _what(spec), func(): bring(k))
 	else:
 		for v in game.railway.vehicles:
-			if v.kind != "tender":
+			if not Vehicle.is_tender(v.kind):
 				_card(v.kind, v.colour, "%s\nNo. %d" % [v.spec.label, v.number], func(): choose(v), v)
 		hint.text = "Choose one to paint or number it"
 

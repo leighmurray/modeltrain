@@ -886,9 +886,14 @@ func _pose(t, j: int) -> void:
 		place = q
 	car.body.global_transform = place
 	for b in car.bogies.size():
-		var at: float = t.origins[j] - car.shift - car.face * car.spec.pivots[b]
+		var from: Array = car.spec.get("units", car.spec.pivots)
+		var at: float = t.origins[j] - car.shift - car.face * from[b]
 		var dir: float = (t.behind(at - 1.2 * car.face) - t.behind(at + 1.2 * car.face)).angle()
 		car.bogies[b].rotation.y = -wrapf(dir - body, -PI, PI)
+		if car.spec.has("units") and car.lift >= 1.0:      # each finds its own place on the rails
+			var on: Vector2 = t.behind(at)
+			var there: Vector3 = place.affine_inverse() * Vector3(on.x, plan.rail_top, on.y)
+			car.bogies[b].position = Vector3(there.x, car.bogies[b].position.y, there.z)
 	for w in car.wheels:
 		w[0].rotation.z = -(car.turned if w[1] == car.spec.get("driver", 0.0) else car.rolled) / w[1]
 	if car.rods.is_empty():
@@ -897,9 +902,9 @@ func _pose(t, j: int) -> void:
 	var crank: float = car.spec.crank
 	var reach: float = car.spec.rod
 	var a: float = car.turned / radius
-	for side in ["L", "R"]:
+	for side in (["L", "R", "L2", "R2"] if car.spec.has("units") else ["L", "R"]):
 		# Pins start at the bottom on the left and a quarter turn round on the right.
-		var start := Vector2(0, -crank) if side == "L" else Vector2(-crank, 0)
+		var start := Vector2(0, -crank) if side[0] == "L" else Vector2(-crank, 0)
 		var pin := start.rotated(-a)
 		var rod: Array = car.rods["Coupling" + side]
 		rod[0].position = rod[1] + Vector3(pin.x, pin.y, 0)

@@ -42,7 +42,7 @@ Open the regulator too far when starting and the driving wheels spin. Ease it un
 The turntable in the south-west corner turns an engine round. Set the points for it, draw right on to the bridge, stop, and click
 it. More can be built, and any track laid up to the edge will be joined to it.
 
-Under **Trains** is a catalogue of engines, coaches and wagons to put on the track, and everything there can be painted and
+Under **Trains** is a catalogue of engines (from a little saddle tank to an articulated 2-6-6-6), coaches and wagons to put on the track, and everything there can be painted and
 numbered. All of it is free to use.
 
 An engine can be left to its crew (P, or the **You drive** plate). They keep a steady pace, stop at stations, set

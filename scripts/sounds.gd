@@ -133,7 +133,7 @@ class Voice extends Node:
 		next_chuff = (next_chuff + 1) % chuffs.size()
 		p.stream = bank["chuff_%s_%d" % [length, q]]
 		p.volume_db = near - 18.0 + 9.0 * pow(steam, 0.55) + randf_range(-0.8, 0.8)
-		p.pitch_scale = lerpf(0.90, 1.04, steam) * randf_range(0.985, 1.015)
+		p.pitch_scale = lerpf(0.90, 1.04, steam) * randf_range(0.985, 1.015) * train.spec.get("tone", 1.0)
 		p.play()
 
 
@@ -284,7 +284,7 @@ func _process(delta: float) -> void:
 	if blower:
 		horn.global_position = blower.body.to_global(blower.spec.whistle)
 		horn.volume_db = get_parent().near(horn.global_position) - 7.0 + linear_to_db(horn_level)
-	horn.pitch_scale = 0.93 + 0.07 * sqrt(horn_level)   # it scoops up to the note as steam arrives
+	horn.pitch_scale = (0.93 + 0.07 * sqrt(horn_level)) * (blower.spec.get("tone", 1.0) if blower else 1.0)   # it scoops up to the note as steam arrives
 
 
 func whistle(on: bool, e = null) -> void:

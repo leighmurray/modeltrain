@@ -146,6 +146,50 @@ func _clearance(m) -> void:
 	ok(found.is_empty(), "every track is clear of scenery, tunnel included %s" % [found.keys().slice(0, 6)])
 
 
+## The great articulated engine goes everywhere the others do.
+func _giant(m) -> void:
+	var a = m.make_vehicle("allegheny", 1600)
+	var b = m.make_vehicle("long_tender", 0)
+	var cars := [a, b]
+	var skip: Array = m.railway.vehicles.map(func(v): return v.body.get_rid())
+	for s in m.works.stops.values():
+		skip.append(s[0].get_rid())
+	var space: PhysicsDirectSpaceState3D = m.get_world_3d().direct_space_state
+	var hits := {}
+	var off := 0.0
+	for e in [0, 2, 4, 5]:
+		var x := 40.0
+		while x < m.plan.edges[e].len:
+			lay(m, [])
+			var t = Train.new(m.plan, cars, e, 1, x)
+			m.railway.trains.append(t)
+			m._pose_all()
+			for i in 2:
+				var v = cars[i]
+				for half in [-1.45, 1.45]:
+					for up in [1.6, 3.2, 4.2]:
+						var l: float = v.spec.half - 0.4
+						var q := PhysicsRayQueryParameters3D.create(v.body.to_global(Vector3(-l, up - m.plan.rail_top, half)), v.body.to_global(Vector3(l, up - m.plan.rail_top, half)))
+						q.exclude = skip
+						if space.intersect_ray(q):
+							hits["track %d at %d" % [e, x]] = true
+				for bogie in v.bogies:
+					var g: Vector3 = bogie.global_position
+					var on: Array = m.plan.nearest(Vector2(g.x, g.z), 3.0)
+					off = maxf(off, on[0] if v == a else 0.0)
+			x += 6.0
+	ok(hits.is_empty(), "the Allegheny clears the tunnel, platforms and scenery %s" % [hits.keys().slice(0, 6)])
+	ok(off < 0.05 and a.bogies.size() == 3 and a.rods.size() == 12, "and each of its three trucks stays on the rails (%.3f cm)" % off)
+	lay(m, [[[a, b] + passenger.slice(1) + goods.slice(1), 5, 1, 120.0]])
+	a.regulator = 0.6
+	run(m, 14.0)
+	ok(a.speed > 12.0 and not m.railway.is_wrecked(), "and walks off with everything on the layout (%.1f cm/s)" % a.speed)
+	lay(m, [])
+	for v in cars:
+		m.withdraw(v)
+	await m.get_tree().process_frame
+
+
 ## The tunnel's darkness and echo follow the track, not just a rough box.
 func _tunnel(m) -> void:
 	var from: float = m.layout.tunnel[0]
@@ -979,6 +1023,7 @@ func _second(m) -> void:
 	ok(passenger[0].rods.size() == 6, "the valve gear is connected")
 	await _clearance(m)
 	_tunnel(m)
+	await _giant(m)
 	_building(m)
 	await process_frame
 	_turning(m)

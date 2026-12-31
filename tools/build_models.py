@@ -1121,20 +1121,20 @@ def m_crossing(c):  # timber deck for the level crossing; the rails run along X
 
 # --- more stock ------------------------------------------------------------
 
-def coupled_rods(c, xs, r, crank, cyl_x, rod, z_cyl, y=1.09):
+def coupled_rods(c, xs, r, crank, cyl_x, rod, z_cyl, y=1.09, parent=None, tag=""):
     for s, n in ((1, "L"), (-1, "R")):
-        q = Part(c, "Coupling" + n, (0, s * y, r))
+        q = Part(c, "Coupling" + n + tag, (0, s * y, r), parent)
         for a, b in zip(xs, xs[1:]):
             q.box("Steel", a, b, -.028, .028, -.06, .06, .012)
         for x in xs:
             q.cyl("Steel", (x, 0, 0), .125, .09, "y", seg=20, bevel=.012)
         q.done()
-        q = Part(c, "Connecting" + n, (0, s * (y + .11), r))
+        q = Part(c, "Connecting" + n + tag, (0, s * (y + .11), r), parent)
         q.prism("Steel", [(0, -.09), (rod, -.055), (rod, .055), (0, .09)], -.03, .03, "y", .01)
         q.cyl("Steel", (0, 0, 0), .15, .1, "y", seg=20, bevel=.012)
         q.cyl("Steel", (rod, 0, 0), .1, .1, "y", seg=16, bevel=.012)
         q.done()
-        q = Part(c, "Crosshead" + n, (0, s * (y + .03), z_cyl))
+        q = Part(c, "Crosshead" + n + tag, (0, s * (y + .03), z_cyl), parent)
         q.box("Steel", -.17, .18, -.09, .09, -.12, .12, .02)
         q.cyl("Steel", (.8, 0, 0), .04, 1.3, "x", seg=12)
         q.done()
@@ -1304,6 +1304,213 @@ def m_tender(c):
     p.done()
     for i, x in enumerate((-2.0, 0, 2.0)):
         wheelset(c, f"Axle{i}", x, .56, 10, "WheelPaint")
+
+
+# --- a freelance 2-6-6-6 in the manner of the big coal haulers of the Alleghenies ---
+# Two sets of driving wheels and a six-wheeled truck, each finding its own way round a curve under
+# one long boiler. X positions here are repeated in scripts/vehicle.gd as "units".
+
+GIANT = (5.3, -2.4, -7.4)
+
+
+def driving_unit(c, name, at, tag, lead):
+    r, xs, z = .88, (-2.0, 0.0, 2.0), 1.2
+    p = Part(c, name, (at, 0, 0))
+    front = 5.85 if lead else 4.55
+    for y in (-.54, .54):
+        p.box("Black", -2.95, front, y - .05, y + .05, .62, 1.72, .012)
+        for x in xs:  # springs and hangers show between the wheels
+            for k in range(4):
+                p.box("Black", x - .5 + k * .09, x + .5 - k * .09, y - .07, y + .07, 1.8 - k * .04, 1.835 - k * .04, .004)
+    p.box("Black", -2.9, 4.4, -.5, .5, 1.5, 1.66, .01)
+    for s in (-1, 1):
+        # cylinder and piston valve in one great casting, with covers and studs
+        p.cyl("Black", (3.85, s * 1.0, z), .45, 1.36, "x", seg=36, bevel=.03)
+        p.cyl("Black", (3.85, s * .98, 1.86), .27, 1.6, "x", seg=28, bevel=.03)
+        p.box("Black", 3.3, 4.4, *sorted((s * .5, s * 1.18)), 1.25, 1.85, .06)
+        for x, d in ((3.15, -1), (4.55, 1)):
+            p.cyl("Steel", (x, s * 1.0, z), .36, .05, "x", seg=30, bevel=.015)
+            p.rivets("Steel", [(x + d * .02, s * 1.0 + .41 * math.cos(a), z + .41 * math.sin(a)) for a in span(0, TAU, .5)[:-1]], (d, 0, 0), .028)
+            p.cyl("Steel", (x + d * .1, s * .98, 1.86), .19, .05, "x", seg=24, bevel=.012)
+        for q in (z - .17, z + .17):  # slide bars
+            p.box("Steel", 1.9, 3.2, s * 1.12 - .045, s * 1.12 + .045, q - .028, q + .028, .008)
+        p.box("Black", 1.82, 1.94, *sorted((s * .55, s * 1.24)), .95, 1.95, .015)
+        # outside valve gear: link, radius rod and combination lever, hung from the frame
+        p.box("Steel", 1.1, 1.22, *sorted((s * 1.3, s * 1.36)), 1.35, 2.0, .02)
+        p.tube("Steel", [(1.16, s * 1.33, 1.72), (2.95, s * 1.2, 1.86)], .028, 8)
+        p.tube("Steel", [(2.62, s * 1.27, 1.9), (2.55, s * 1.27, 1.05)], .026, 8)
+        p.box("Black", .9, 1.45, *sorted((s * .56, s * 1.36)), 1.98, 2.06, .01)
+        # brake shoes and sand pipes
+        for x in (-1.0, 1.0):
+            p.box("Black", x - .06, x + .06, s * RAILC - .1, s * RAILC + .1, .5, 1.1, .02)
+    if lead:
+        # pilot beam, deck, steps and the sloping bars of the pilot
+        p.box("Black", 5.75, 6.0, -1.36, 1.36, .85, 1.5, .02)
+        p.box("Black", 4.5, 5.95, -1.2, 1.2, 1.66, 1.74, .012)
+        p.box("Black", 4.75, 5.55, -.95, .95, 1.74, 2.1, .05)
+        for y in span(-1.05, 1.05, .15):
+            p.tube("Black", [(6.0, y, .92), (6.42 - .1 * abs(y), y * .92, .2)], .03, 6)
+        p.tube("Black", [(6.3, -1.0, .2), (6.44, 0, .2), (6.3, 1.0, .2)], .045, 8)
+        p.box("Iron", 5.95, 6.42, -.14, .14, 1.02, 1.3, .03)  # knuckle coupler
+        p.box("Iron", 6.3, 6.5, -.2, .1, .98, 1.34, .05)
+        for s in (-1, 1):
+            for q in (.45, .8, 1.15):
+                p.box("Black", 5.5, 5.8, *sorted((s * 1.15, s * 1.4)), q, q + .04, .008)
+            p.tube("Steel", [(5.9, s * 1.25, 1.5), (5.9, s * 1.25, 2.35), (4.7, s * 1.1, 2.55)], .022)
+    o = p.done()
+    for i, x in enumerate(xs):
+        wheelset(c, f"Drv{tag or 1}{i}", x, r, 16, "WheelPaint", .33, parent=o, axle=.12)
+    if lead:
+        wheelset(c, "Pony0", 5.12, .45, 9, "WheelPaint", parent=o)
+    coupled_rods(c, xs, r, .33, 3.85, 2.35, z, parent=o, tag=tag)
+
+
+def m_allegheny(c):
+    p = Part(c, "Body")
+    z, R = 3.42, 1.16
+    p.cyl("Paint", (1.55, 0, z), R, 10.3, "x", seg=64)
+    p.cyl("SmokeboxBlack", (8.35, 0, z), R + .035, 3.3, "x", seg=64, bevel=.025)
+    for x in span(-3.2, 6.4, 1.2):  # clothing bands
+        p.lathe("SmokeboxBlack", (x, 0, z), [(R - .01, -.045), (R + .014, -.045), (R + .014, .045), (R - .01, .045)], "x", 64)
+    for x in (6.85, 8.3, 9.85):
+        p.rivets("SmokeboxBlack", [(x, (R + .035) * math.cos(a), z + (R + .035) * math.sin(a)) for a in span(0, TAU, .16)[:-1]], (0, 0, 1), .02)
+    # the firebox, as wide as the rails allow, over the trailing truck
+    top = [(1.36 * math.cos(a), 3.2 + 1.42 * math.sin(a)) for a in span(0, PI, .12)]
+    p.prism("Paint", [(1.36, 1.75)] + top + [(-1.36, 1.75)], -8.5, -3.5, "x", .03)
+    for x in span(-8.2, -3.8, 1.1):
+        p.prism("SmokeboxBlack", [(y * 1.008, 3.2 + (q - 3.2) * 1.008) for y, q in top] + [(-1.33, 3.2), (1.33, 3.2)], x - .04, x + .04)
+    p.box("Black", -8.4, -3.6, -1.2, 1.2, 1.3, 1.8, .06)  # ashpan
+    for s in (-1, 1):
+        p.rivets("Black", [(x, s * 1.36, q) for x in span(-8.2, -3.8, .4) for q in (1.95, 2.35, 2.75)], (0, s, 0), .03)
+        # running boards, stepped down towards the front, with their edges and rails
+        for a, b, h in ((-3.5, 4.2, 2.62), (4.2, 10.0, 2.45)):
+            p.box("Black", a, b, *sorted((s * 1.0, s * 1.46)), h, h + .05, .008)
+            p.box("Black", a, b, *sorted((s * 1.42, s * 1.46)), h - .1, h + .06, .006)
+            for x in span(a + .3, b - .3, 1.4):
+                p.box("Black", x - .025, x + .025, *sorted((s * .95, s * 1.42)), h - .16, h, .006)
+        p.tube("Steel", [(-3.4, s * 1.06, 4.0), (9.9, s * 1.06, 4.0)], .024)
+        for x in span(-3.0, 9.6, 1.4):
+            p.cyl("Steel", (x, s * 1.02, 4.0), .035, .14, "y", seg=8)
+        # air reservoirs, coolers and the pipes that run everywhere on such an engine
+        p.cyl("Black", (-1.9, s * 1.2, 2.3), .22, 2.6, "x", seg=22, bevel=.06)
+        p.cyl("Black", (6.2, s * 1.18, 2.2), .2, 2.2, "x", seg=22, bevel=.06)
+        for k, (q, y) in enumerate(((2.86, 1.12), (2.97, 1.16), (3.08, 1.18))):
+            p.tube("SmokeboxBlack", [(-3.4 + k * .5, s * y, q), (3.2 + k * .8, s * y, q), (3.5 + k * .8, s * (y + .02), q - .2), (9.0 - k * .5, s * y, q - .2)], .03, 6)
+        p.tube("SmokeboxBlack", [(8.9, s * 1.15, 3.2), (9.0, s * 1.22, 2.7), (9.1, s * 1.05, 2.15)], .15, 12)  # steam to the front cylinders
+        p.tube("SmokeboxBlack", [(1.6, s * 1.1, 3.0), (1.55, s * 1.2, 2.5), (1.45, s * 1.0, 2.1)], .15, 12)
+        p.tube("Steel", [(-3.9, s * 1.3, 4.1), (-3.0, s * .95, 4.35), (2.0, s * .8, 4.42)], .028, 6)
+        p.box("Black", -7.6, -6.2, *sorted((s * 1.3, s * 1.5)), 1.9, 2.5, .05)  # injector and stoker gear
+        p.tube("Black", [(-6.2, s * 1.42, 2.2), (-4.4, s * 1.42, 2.2), (-3.4, s * 1.3, 2.5)], .06, 8)
+    # along the top: a long sandbox, the steam dome, turret and stack
+    for a, b in ((-.1, 1.9), (3.4, 5.4)):
+        p.box("Paint", a, b, -.5, .5, 4.35, 4.93, .2, seg=5)
+        for x in span(a + .45, b - .45, .55):
+            p.cyl("Paint", (x, 0, 4.94), .13, .05, seg=18, bevel=.012)
+    p.lathe("Paint", (2.65, 0, 4.5), [(.62, -.1), (.52, .05), (.47, .2), (.45, .32), (.34, .43), (0, .46)], "z", 40, 60)
+    p.box("Black", -4.6, -3.7, -.35, .35, 4.55, 4.85, .08)
+    p.lathe("SmokeboxBlack", (8.35, 0, 4.5), [(.62, -.1), (.52, .04), (.46, .14), (.45, .42), (.5, .46), (.5, .52), (.38, .54), (.36, .2), (0, .2)], "z", 44, 45)
+    for x, y in ((-2.2, .3), (-2.2, -.3), (-2.6, 0)):  # safety valves
+        p.lathe("Brass", (x, y, 4.52), [(.09, 0), (.09, .1), (.06, .12), (.07, .28), (0, .3)], "z", 16)
+    p.lathe("Brass", (-3.2, .62, 4.35), [(.05, 0), (.05, .15), (.12, .18), (.12, .5), (.09, .55), (0, .57)], "z", 20, 50)  # a deep chime whistle
+    # the front: door, two air pumps behind their shields, bell and lamp
+    x = 10.02
+    p.lathe("SmokeboxBlack", (x, 0, z), [(R + .03, 0), (R, .05), (R * .72, .07), (R * .68, .12), (R * .3, .19), (0, .2)], "x", 48)
+    p.rivets("Steel", [(x + .05, (R * .86) * math.cos(a), z + R * .86 * math.sin(a)) for a in span(0, TAU, .3)[:-1]], (1, 0, 0), .035)
+    for s in (-1, 1):
+        for q, h, rad in ((3.55, .62, .2), (2.9, .6, .23)):
+            p.cyl("Black", (x + .32, s * .55, q), rad, h, seg=22, bevel=.03)
+            for k in range(5):
+                p.cyl("Black", (x + .32, s * .55, q - h * .36 + k * h * .18), rad + .035, .03, seg=22)
+        shield = [(x + .32 + .33 * math.cos(a), s * .55 + .33 * math.sin(a)) for a in span(-1.15, 1.15, .2)]
+        t = bmesh.new()
+        rows = [[t.verts.new((a, b, q)) for a, b in shield] for q in (2.55, 3.2)]
+        for i in range(len(shield) - 1):
+            t.faces.new((rows[0][i], rows[0][i + 1], rows[1][i + 1], rows[1][i]))
+        bmesh.ops.solidify(t, geom=t.faces[:], thickness=.03)
+        p.take(t, "SmokeboxBlack", True, True)
+        p.tube("Steel", [(x + .1, s * .95, 2.6), (x + .12, s * 1.0, 3.4), (x + .08, s * .7, 4.05), (x + .08, 0, 4.2)], .022)
+    p.box("Black", x - .1, x + .3, -.2, .2, 4.3, 4.36, .01)
+    for y in (-.2, .2):
+        p.box("Black", x + .02, x + .14, y - .02, y + .02, 4.36, 4.72, .006)
+    p.lathe("Brass", (x + .08, 0, 4.36), [(.2, .03), (.19, .06), (.13, .16), (.11, .28), (.06, .33), (0, .34)], "z", 24, 60)
+    p.box("Black", x - .05, x + .62, -.24, .24, 2.28, 2.36, .01)
+    p.cyl("LampBody", (x + .42, 0, 2.56), .21, .38, "x", seg=26, bevel=.02)
+    p.lathe("Steel", (x + .6, 0, 2.56), [(.13, 0), (.215, 0), (.215, .05), (.16, .06), (.13, .03)], "x", 28)
+    cab(p, -10.45, -8.45, 1.42, 1.95, 4.15, .5)
+    p.box("Black", -10.6, -8.45, -1.36, 1.36, 1.8, 1.95, .012)
+    plate(p, -9.45, 2.5, 1.43)
+    for s in (-1, 1):
+        for q in (.7, 1.1, 1.5):
+            p.box("Black", -10.4, -9.95, *sorted((s * 1.1, s * 1.42)), q, q + .04, .008)
+        p.box("Black", -10.42, -10.38, *sorted((s * 1.1, s * 1.42)), .7, 1.9, .008)
+    p.done()
+    driving_unit(c, "Bogie0", GIANT[0], "", True)
+    driving_unit(c, "Bogie1", GIANT[1], "2", False)
+    p = Part(c, "Bogie2", (GIANT[2], 0, 0))
+    truck_frame(p, (-1.2, 0, 1.2))
+    o = p.done()
+    for i, x in enumerate((-1.2, 0, 1.2)):
+        wheelset(c, f"Axle2{i}", x, .53, 10, "WheelPaint", parent=o)
+
+
+def truck_frame(p, xs):
+    """A cast outside frame with an axlebox over each journal and springs between."""
+    a, b = min(xs) - .55, max(xs) + .55
+    for s in (-1, 1):
+        y = s * 1.15
+        o = [(a, .62), (a + .2, .98), (b - .2, .98), (b, .62), (b - .15, .55)]
+        for x in reversed(xs):
+            o += [(x + .3, .62), (x + .22, .78), (x - .22, .78), (x - .3, .62)]
+        o += [(a + .15, .55)]
+        p.prism("Black", o, y - .06, y + .06, "y", .008)
+        for x in xs:
+            p.box("Black", x - .17, x + .17, y - .1, y + s * .02 + .12, .36, .74, .03)
+            p.cyl("Steel", (x, y + s * .13, .53), .07, .03, "y", seg=14)
+        for x, w in zip(xs, xs[1:]):
+            for k in range(4):
+                p.box("Black", (x + w) / 2 - .4 + k * .07, (x + w) / 2 + .4 - k * .07, y + s * .02 - .05, y + s * .02 + .07, .92 - k * .035, .95 - k * .035, .004)
+    p.box("Black", -.3, .3, -1.1, 1.1, .75, 1.1, .03)
+
+
+def m_long_tender(c):
+    L = 5.55
+    p = Part(c, "Body")
+    p.box("Black", -L, L, -1.3, 1.3, 1.2, 1.5, .02)
+    side = [(1.38, 1.5), (1.4, 3.4), (1.33, 3.68), (1.12, 3.86), (-1.12, 3.86), (-1.33, 3.68), (-1.4, 3.4), (-1.38, 1.5)]
+    p.prism("Paint", side, -L + .05, .4, "x", .03)                      # the water tank
+    p.box("Paint", .3, L - .1, -1.36, 1.36, 1.5, 2.3, .02)
+    for s in (-1, 1):
+        a, b = sorted((s * 1.32, s * 1.4))
+        p.box("Paint", .3, L - .1, a, b, 1.5, 3.95, .02)                 # and the bunker sides
+        p.box("Black", -L + .1, L - .15, s * 1.4 - .006, s * 1.4 + .012, 1.56, 1.62, 0)
+        for x in span(-L + .5, L - .5, .9):
+            p.rivets("Paint", [(x, s * 1.395, q) for q in span(1.75, 3.3, .22)], (0, s, 0), .018)
+        for x0, x1, z0, z1 in ((-5.2, 5.1, 1.82, 1.85), (-5.2, 5.1, 3.22, 3.25), (-5.2, -5.17, 1.82, 3.25), (5.07, 5.1, 1.82, 3.25)):
+            p.box("Lining", x0, x1, s * 1.4 - .003, s * 1.4 + .016, z0, z1, 0)
+        p.tube("Steel", [(-L + .02, s * 1.2, 1.7), (-L - .06, s * 1.2, 1.8), (-L - .06, s * 1.2, 3.7), (-L + .02, s * 1.2, 3.8)], .022)
+        for q in (.5, .85, 1.2):
+            for x in (-L + .1, L - .5):
+                p.box("Black", x, x + .4, *sorted((s * 1.1, s * 1.4)), q, q + .04, .008)
+    p.box("Paint", L - .2, L - .1, -1.36, 1.36, 1.5, 3.3, .02)
+    p.box("Paint", .3, .42, -1.36, 1.36, 1.5, 3.95, .02)
+    p.box("CoalHeap", .4, L - .2, -1.3, 1.3, 2.2, 3.75, .1)
+    r = random.Random(23)
+    for i in range(300):
+        x, y = r.uniform(.6, L - .4), r.uniform(-1.2, 1.2)
+        p.ball("Coal", (x, y, 3.78 + .45 * (1 - (y / 1.4) ** 2) * (1 - ((x - 2.9) / 2.9) ** 2) + r.uniform(-.05, .05)), r.uniform(.08, .16), (1, r.uniform(.6, 1), r.uniform(.6, .9)), 1, .3, i)
+    for x in (-4.4, -3.1):
+        p.box("Paint", x - .45, x + .45, -.4, .4, 3.84, 3.98, .04)       # water hatches
+        p.box("Black", x - .06, x + .06, -.42, .42, 3.97, 4.01, .01)
+    p.box("Black", -L - .1, -L + .05, -1.35, 1.35, .9, 1.5, .02)
+    p.box("Iron", -L - .3, -L, -.14, .14, 1.02, 1.3, .03)
+    headlamp(p, -L - .02, 3.95, -1)
+    p.done()
+    for i, (at, xs) in enumerate(((3.0, (-1.2, 0, 1.2)), (-3.0, (-1.8, -.6, .6, 1.8)))):
+        b = Part(c, f"Bogie{i}", (at, 0, 0))
+        truck_frame(b, xs)
+        o = b.done()
+        for j, x in enumerate(xs):
+            wheelset(c, f"Axle{i}{j}", x, .53, 0, "Wheel", parent=o, disc=True)
 
 
 def m_tank_wagon(c):

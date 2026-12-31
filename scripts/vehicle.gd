@@ -19,6 +19,14 @@ const KINDS := {
 		"solid": [[-3.7, 5.5, 1.38, 0.45, 2.04], [-2.0, 5.0, 0.88, 2.04, 4.1], [-3.8, -1.9, 1.35, 2.04, 4.5], [4.0, 4.7, 0.3, 4.1, 5.0], [-3.0, 5.0, 0.95, 0.02, 0.45]]},
 	"tender": {"label": "Tender", "front": 3.35, "rear": 3.77, "pivots": [1.8, -1.8], "axles": [2.0, 0.0, -2.0], "half": 3.2, "mass": 34.0, "skin": "Paint", "colour": "1d3557",
 		"solid": [[-3.2, 3.2, 1.38, 0.9, 3.4], [-2.6, 2.6, 1.0, 0.02, 0.9]]},
+	# Articulated: "units" are the middles of its two driving units and its trailing truck, which
+	# each follow the rails while the boiler rides over them.
+	"allegheny": {"label": "Allegheny", "with": "long_tender", "front": 11.85, "rear": 10.65, "pivots": [6.4, -6.4], "units": [5.3, -2.4, -7.4], "axles": [7.3, 5.3, 3.3, -0.4, -2.4, -4.4], "half": 10.9, "mass": 150.0,
+		"driver": 0.88, "crank": 0.33, "rod": 2.35, "main": 0.0, "slide": 1.2, "pull": 1600.0, "tone": 0.80, "skin": "Paint", "colour": "26272b",
+		"chimney": Vector3(8.35, 5.05, 0), "whistle": Vector3(-3.2, 4.9, -0.62), "lamps": [Vector3(10.66, 2.56, 0), Vector3(-22.1, 4.21, 0)], "plate": Vector3(-9.45, 2.5, 1.466), "eye": Vector3(-8.3, 4.1, 1.95), "cab": Vector3(-9.4, 2.8, 0),
+		"solid": [[-10.5, 11.0, 1.30, 0.45, 2.3], [-3.5, 10.0, 1.15, 2.3, 4.55], [-10.4, -3.5, 1.38, 2.3, 4.6], [-9.0, 10.0, 0.95, 0.02, 0.45]]},
+	"long_tender": {"label": "Long tender", "front": 5.7, "rear": 5.75, "pivots": [3.0, -3.0], "axles": [4.2, 3.0, 1.8, -1.2, -2.4, -3.6, -4.8], "half": 5.5, "mass": 70.0, "skin": "Paint", "colour": "26272b",
+		"solid": [[-5.5, 5.5, 1.38, 1.2, 3.9], [-4.8, 4.8, 0.95, 0.02, 1.2]]},
 	"coach": {"label": "Coach", "front": 8.90, "rear": 8.90, "pivots": [5.6, -5.6], "axles": [6.8, 4.4, -4.4, -6.8], "half": 8.3, "mass": 31.0, "skin": "Paint", "colour": "5e1519", "seats": 16,
 		"solid": [[-8.3, 8.3, 1.50, 1.0, 3.9], [-8.2, 8.2, 1.00, 3.9, 4.4], [4.0, 7.2, 1.1, 0.02, 1.0], [-7.2, -4.0, 1.1, 0.02, 1.0]]},
 	"open_wagon": {"label": "Coal wagon", "front": 3.92, "rear": 3.92, "pivots": [1.85, -1.85], "axles": [1.85, -1.85], "half": 3.35, "mass": 9.0, "skin": "WagonGrey", "colour": "9a9c98", "carries": "coal",
@@ -186,3 +194,8 @@ func make_body() -> RigidBody3D:
 		c.position = Vector3((b[0] + b[1]) / 2.0, (b[3] + b[4]) / 2.0, 0)
 		body.add_child(c)
 	return body
+
+
+## Tenders come with an engine and are not chosen by themselves.
+static func is_tender(k: String) -> bool:
+	return KINDS.values().any(func(s): return s.get("with", "") == k)
