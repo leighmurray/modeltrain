@@ -154,6 +154,12 @@ func _walk(p: Dictionary, delta: float) -> void:
 		p.aboard = true
 		p.step = 2
 		p.node.position = p.path[2]
+	# Away before they could get down: back to their seat, to try again next time round.
+	if p.v.speed != 0.0 and not coming and p.aboard:
+		_sit(p)
+		p.v.riders[p.dest] = p.v.riders.get(p.dest, 0) + 1
+		game.jobs.carried -= 1
+		return
 	if p.v.wrecked and p.aboard:
 		_sit(p)
 		return
@@ -166,8 +172,6 @@ func _walk(p: Dictionary, delta: float) -> void:
 			p.state = "gone"
 		return
 	if to == cut:
-		if not coming and p.v.speed != 0.0:
-			return                            # too late to get down: wait for the next stop
 		if hold(p.v, p.door, p.side) < 0.75:
 			p.node.position.y = PLATFORM if coming else FLOOR
 			return

@@ -14,6 +14,19 @@ const LEVERS := {
 	"Brake": {"a0": -1.05, "a1": 1.05, "from": 0.0, "to": 1.0, "reach": 3.5, "grip": 1.4, "help": "Vacuum brake   Space"},
 }
 
+# Every kind of engine has a cab of its own. "wear" swaps one surface for another or gives it a new
+# colour; "steam", "speed" and "brake" turn the engine's own figures into what its dials show.
+const CABS := {
+	"loco": {},
+	"saddle": {"wear": {"CabBlack": ["CabBlack", "4b4a3d"], "CabBrass": ["CabSteel", "8d8a84"], "CabCopper": ["CabSteel", "77736d"], "CabWood": ["CabWood", "5e4632"]},
+		"steam": [0.75, 200.0], "speed": [1.0, 100.0], "brake": [1.0, 30.0]},
+	"express": {"wear": {"CabBlack": ["CabWood", "6a3420"], "CabWood": ["CabWood", "2a1a14"]},
+		"steam": [1.0, 250.0], "speed": [1.0, 100.0], "brake": [1.0, 30.0]},
+	"allegheny": {"wear": {"CabBlack": ["CabBlack", "59615a"], "CabBrass": ["CabSteel", "a4a7a8"], "CabWood": ["CabBlack", "8e1f16"], "Groove": ["White", ""]},
+		"steam": [1.3, 350.0], "speed": [0.6214, 80.0], "brake": [90.0 / 21.0, 120.0],
+		"words": {"REGULATOR": "THROTTLE", "REVERSER": "REVERSE"}, "help": {"Regulator": "Throttle   Up / Down", "Reverser": "Reverse   Left / Right", "Brake": "Air brake   Space"}},
+}
+
 var game
 var kind := "cab"
 var centre := Vector2(0.1, 5.2)   # what the camera looks at, in model units
@@ -32,6 +45,12 @@ var hover := ""
 var grab_offset := 0.0
 var shown := {}
 var labels := {}
+var words := {}              # lettering on the panel, by what it says on the tank engine
+var faces := {}              # the three dials
+var extras := {}             # small dials that only some engines have
+var hands: Array = []        # of the clock
+var cab := ""                # whose cab is shown, and in what paint
+var look := {}
 var tip: Label
 var plan_port: SubViewport
 var diagram: Diagram
@@ -155,6 +174,7 @@ func _dress_cab() -> void:
 		face.material_override = m
 		face.position = Vector3(row[1], row[2], 0.52)
 		model.add_child(face)
+		faces[row[0]] = m
 		var glass := MeshInstance3D.new()
 		glass.mesh = quad.duplicate()
 		var g := StandardMaterial3D.new()
@@ -170,11 +190,66 @@ func _dress_cab() -> void:
 	var white := Color("e9e3d2")
 	for row in [["REVERSER", -20.9, -1.9], ["WHISTLE", -12.4, -1.9], ["REGULATOR", -6.6, -1.9], ["BRAKE", 16.2, -1.9],
 			["OFF", 16.4, 2.3], ["ON", 22.4, 1.2], ["B", -21.9, 3.3], ["F", -14.1, 3.3]]:
-		_text(row[0], Vector3(row[1], row[2], 0.16), 0.66, white)
+		words[row[0]] = _text(row[0], Vector3(row[1], row[2], 0.16), 0.66, white)
 	for row in [["SHUT", -10.0], ["OPEN", -3.2]]:
 		_text(row[0], Vector3(row[1], 5.3, 0.5), 0.70, white).outline_size = 20
 	labels.name = _text("", Vector3(8.3, 1.02, 0.37), 0.80, Color("f0cf86"))
 	labels.sub = _text("CHANGE ENGINE", Vector3(8.3, 0.0, 0.37), 0.50, Color("f0cf86"))
+	for row in [["OnlyExpress", "clock", 11.4], ["OnlyAllegheny", "small_a", 5.2], ["OnlyAllegheny", "small_b", 11.4]]:
+		var face := MeshInstance3D.new()
+		face.mesh = QuadMesh.new()
+		face.mesh.size = Vector2.ONE * 1.15 * 1.86
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = load("res://assets/ui/dial_%s.png" % row[1])
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		m.roughness = 0.35
+		m.albedo_color = Color(0.80, 0.78, 0.74)
+		face.material_override = m
+		parts[row[0]].add_child(face)
+		face.position = Vector3(row[2], 11.35, 0.52)
+		for long in ([0.8, 0.52] if row[1] == "clock" else [0.78]):
+			var hand := Node3D.new()
+			hand.position = Vector3(row[2], 11.35, 0.58)
+			parts[row[0]].add_child(hand)
+			var bar := MeshInstance3D.new()
+			bar.mesh = BoxMesh.new()
+			bar.mesh.size = Vector3(0.09, long, 0.03)
+			bar.position.y = long * 0.36
+			bar.material_override = game.surf.get_material("Groove" if row[1] == "clock" else "White")
+			hand.add_child(bar)
+			if row[1] == "clock":
+				hands.append(hand)
+			else:
+				extras[row[1]] = hand
+
+
+## Fit the panel out as the cab of the engine being driven.
+func _refit(t) -> void:
+	cab = t.kind + t.colour
+	look = CABS.get(t.kind, {})
+	var wear: Dictionary = look.get("wear", {}).duplicate()
+	wear["PlateRed"] = ["PlateRed", t.colour]               # its name on its own paint
+	for id in parts:
+		var m: MeshInstance3D = parts[id]
+		if id.begins_with("Only"):
+			m.visible = id.to_lower() == "only" + t.kind
+		for i in m.mesh.get_surface_count():
+			var name: String = m.mesh.surface_get_material(i).resource_name
+			if id.begins_with("Only") and name == "PlateRed":
+				m.set_surface_override_material(i, game.surf.get_material("PlateRed"))      # valve wheels stay red
+			elif wear.has(name):
+				m.set_surface_override_material(i, game.surf.get_material(wear[name][0], wear[name][1]))
+			else:
+				m.set_surface_override_material(i, game.surf.get_material(name))
+	for id in faces:
+		var file := "res://assets/ui/dial_%s_%s.png" % [id, t.kind]
+		faces[id].albedo_texture = load(file if ResourceLoader.exists(file) else "res://assets/ui/dial_%s.png" % id)
+	for w in words:
+		words[w].text = look.get("words", {}).get(w, w)
+	# dark lettering on pale paint, gold on dark
+	var pale: bool = Color(t.colour).get_luminance() > 0.35
+	for l in [labels.name, labels.sub]:
+		l.modulate = Color("2a1b0a") if pale else Color("f0cf86")
 
 
 func _dress_frame() -> void:
@@ -347,7 +422,7 @@ func _describe(id: String) -> String:
 		var state := "%d%%" % roundi(absf(v) * 100.0)
 		if id == "Reverser":
 			state = "mid-gear" if absf(v) < 0.05 else ("forward " if v > 0 else "backward ") + state
-		return LEVERS[id].help + "     " + state
+		return look.get("help", {}).get(id, LEVERS[id].help) + "     " + state
 	if id == "Whistle":
 		return "Whistle   hold to blow, or H"
 	if id == "Engine":
@@ -357,6 +432,8 @@ func _describe(id: String) -> String:
 
 func _move_cab(delta: float) -> void:
 	var t = game.engine()
+	if cab != t.kind + t.colour:
+		_refit(t)
 	for id in LEVERS:
 		var a := _ease(id, _angle_of(id), delta, 30.0 if held == id else 11.0)
 		parts[id].rotation.z = -a
@@ -364,10 +441,22 @@ func _move_cab(delta: float) -> void:
 	parts.Whistle.position = rest.Whistle + Vector3(0, -0.55 * pull, 0)
 	# Needles tremble a little with the beat of the engine.
 	var shake: float = sin(t.rolled * 4.5) * clampf(absf(t.speed) / 12.0, 0.0, 1.0)
-	_needle("NeedleSteam", (t.pressure + shake * 1.2) / 250.0, delta, 5.0)
-	_needle("NeedleSpeed", (t.km_h() + shake * 0.4) / 100.0, delta, 6.0)
-	_needle("NeedleVacuum", (t.vacuum + shake * 0.12) / 30.0, delta, 9.0)
+	var steam: Array = look.get("steam", [1.0, 250.0])
+	var pace: Array = look.get("speed", [1.0, 100.0])
+	var brake: Array = look.get("brake", [1.0, 30.0])
+	_needle("NeedleSteam", (t.pressure + shake * 1.2) * steam[0] / steam[1], delta, 5.0)
+	_needle("NeedleSpeed", (t.km_h() + shake * 0.4) * pace[0] / pace[1], delta, 6.0)
+	_needle("NeedleVacuum", (t.vacuum + shake * 0.12) * brake[0] / brake[1], delta, 9.0)
+	if t.kind == "express":
+		var hour: float = game.life.hour if game.life.ticking else (20.0 if game.evening_on else 10.25)
+		hands[0].rotation.z = -fmod(hour, 1.0) * TAU
+		hands[1].rotation.z = -fmod(hour, 12.0) / 12.0 * TAU
+	elif t.kind == "allegheny":
+		extras.small_a.rotation.z = -(clampf(0.3 + 0.5 * t.effort(), 0.0, 1.0) - 0.5) * DIAL_SWEEP
+		extras.small_b.rotation.z = -(clampf(t.pressure * 1.1 / 300.0, 0.0, 1.0) - 0.5) * DIAL_SWEEP
 	labels.name.text = t.title
+	var wide := FONT.get_string_size(t.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 96).x
+	labels.name.pixel_size = minf(0.80 / 96.0, 6.3 / maxf(wide, 1.0))        # long names are cut smaller, to fit the plate
 
 
 func _needle(id: String, f: float, delta: float, rate: float) -> void:

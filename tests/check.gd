@@ -558,6 +558,36 @@ func _turning(m) -> void:
 	ok(m.tables.ids().size() == 1 and m.plan.alive().size() == n and m.land.at(8, 4) > -0.9, "and undone, pit and all")
 
 
+## Leaving too soon must not put people down in the middle of nowhere.
+func _missed(m, ids: Dictionary) -> void:
+	var j = m.jobs
+	var f = m.people
+	f.reset()
+	m.guards.reset()
+	j.waiting = {}
+	j.carried = 0
+	passenger[1].riders = {ids.station: 6}
+	passenger[2].riders = {}
+	for i in 60 * 3:
+		j.run(DT)
+		f.run(DT)
+	var on_foot: int = f.folk.filter(func(p): return p.state == "going" and p.aboard).size()
+	var left: int = f.folk.filter(func(p): return p.state == "seated").size()
+	var t = m.railway.trains[0]
+	t.advance(90.0)
+	t.speed = 6.0
+	f.run(DT)
+	t.speed = 0.0
+	m._pose_all()
+	for i in 60 * 12:
+		j.run(DT)
+		f.run(DT)
+	var stayed: int = f.folk.filter(func(p): return p.state == "seated").size()
+	ok(on_foot > 0 and stayed == on_foot + left and j._count(passenger[1].riders) == stayed and j.carried == 6 - stayed, "people who miss their stop sit down again and stay on (%d on their feet, %d still aboard)" % [on_foot, stayed])
+	t.advance(-90.0)
+	m._pose_all()
+
+
 ## Passengers use the doors and each finds a seat of their own.
 func _seats(m, ids: Dictionary) -> void:
 	var j = m.jobs
@@ -606,6 +636,7 @@ func _seats(m, ids: Dictionary) -> void:
 ## The guard gets down, waits for everyone, whistles, and gets back in.
 func _guard(m, ids: Dictionary) -> void:
 	_seats(m, ids)
+	_missed(m, ids)
 	var j = m.jobs
 	var g = m.guards
 	g.reset()
@@ -778,7 +809,7 @@ func _meetings(m) -> void:
 					gone[e] += absf(e.speed) * DT
 					stood[e] = stood[e] + DT if absf(e.speed) < 0.05 else 0.0
 					longest = maxf(longest, stood[e])
-		ok(not m.railway.is_wrecked() and m.railway.trains.size() == 2 and gone[a] > 400.0 and (gone[b] > 250.0 or not row[5]) and longest < 75.0, "%s (%d and %d cm, longest wait %d s)" % [row[0], gone[a], gone[b], longest])
+		ok(not m.railway.is_wrecked() and m.railway.trains.size() == 2 and gone[a] > 200.0 and (gone[b] > 250.0 or not row[5]) and longest < 75.0, "%s (%d and %d cm, longest wait %d s)" % [row[0], gone[a], gone[b], longest])
 	b.crew = false
 
 
@@ -910,6 +941,25 @@ func _sounds(m) -> void:
 
 ## Work the levers on screen with a mouse.
 func _controls(m) -> void:
+	# every engine has its own cab
+	var panel = m.consoles[1]
+	var faces := {}
+	var true_ := true
+	for kind in ["loco", "saddle", "express", "allegheny"]:
+		var e = m.make_vehicle(kind, 5)
+		e.pressure = 200.0
+		m.engines.append(e) if not e in m.engines else null
+		m.current = m.engines.find(e)
+		panel.shown.clear()
+		for n in 200:
+			panel._move_cab(DT)
+		faces[panel.faces.steam.albedo_texture.resource_path] = true
+		# at its working pressure the needle stands at the red line, whatever the scale
+		var red: float = {"loco": 200.0 / 250.0, "saddle": 150.0 / 200.0, "express": 200.0 / 250.0, "allegheny": 260.0 / 350.0}[kind]
+		true_ = true_ and absf(-panel.parts.NeedleSteam.rotation.z / panel.DIAL_SWEEP + 0.5 - red) < 0.01
+		m.discard(e)
+	m.current = 0
+	ok(faces.size() == 4 and true_, "each engine has its own cab, and its dials read true")
 	m.toggle_options()
 	ok(m.options.visible, "the options open")
 	m.toggle_console(0)

@@ -2107,11 +2107,44 @@ def m_cab_controls(c):
         q.tube("CabSteel", pts, .045, 8)
     q.lathe("CabWood", (0, 0, -3.5), [(0, 0), (.3, .02), (.42, .3), (.4, .9), (.26, 1.4), (.14, 1.6), (0, 1.62)], "z", 24, 60)
     q.done()
+    cab_extras(c)
     for name, x, z, r in (("NeedleSteam", 2.2, 7.5, 2.45), ("NeedleSpeed", 8.3, 7.9, 3.05), ("NeedleVacuum", 14.4, 7.5, 2.45)):
         q = Part(c, name, (x, -.68, z))
         q.prism("Groove", [(-.1, -r * .28), (.1, -r * .28), (.075, r * .5), (.02, r * .78), (-.02, r * .78), (-.075, r * .5)], -.025, .025, "y")
         q.cyl("CabBrass", (0, -.05, 0), .2, .12, "y", seg=20, bevel=.03)
         q.done()
+
+
+def cab_extras(c):
+    """What only some engines have. Each part is shown with its own engine."""
+    # the express: a clock on the panel and a moulded top rail
+    p = Part(c, "OnlyExpress")
+    gauge(p, 11.4, 11.35, 1.15)
+    p.cyl("CabBrass", (11.4, .2, 10.0), .22, 1.2, seg=14)
+    p.prism("CabBrass", [(-22.2, 4.78), (22.4, 4.78), (22.4, 5.02), (-22.2, 5.02)], -.22, .5, "y", .08)
+    for z in (-2.2, 3.9):
+        p.box("CabBrass", -22.6, 22.8, -.1, 0, z - .04, z + .04, .02)
+    p.done()
+    # the American: two more gauges, and a row of valve wheels
+    p = Part(c, "OnlyAllegheny")
+    for x in (5.2, 11.4):
+        gauge(p, x, 11.35, 1.15)
+        p.tube("CabCopper", [(x, .25, 10.3), (x, .3, 8.0), (x, .2, 4.6)], .13, 10)
+    for k, x in enumerate((-3.0, 5.2, 11.4)):
+        z = (-.2, 3.1, 3.1)[k]
+        p.cyl("CabSteel", (x, -.4, z), .16, .9, "y", seg=12)
+        p.tube("PlateRed" if k != 1 else "CabSteel", [(x + .72 * math.cos(a), -.8, z + .72 * math.sin(a)) for a in span(0, TAU, .3)], .13, 10)
+        for a in (0, PI / 2):
+            p.tube("PlateRed" if k != 1 else "CabSteel", [(x - .7 * math.cos(a), -.8, z - .7 * math.sin(a)), (x + .7 * math.cos(a), -.8, z + .7 * math.sin(a))], .08, 8)
+    p.done()
+    # the contractor's engine: an oil can on top, and a patch bolted over a hole
+    p = Part(c, "OnlySaddle")
+    p.lathe("CabCopper", (-.9, .1, 4.75), [(0, 0), (.85, 0), (.9, .1), (.8, .9), (.3, 1.5), (.16, 1.7), (.13, 2.1), (0, 2.1)], "z", 28, 50)
+    p.tube("CabCopper", [(-.9, .1, 6.7), (-.8, .1, 7.2), (-.1, .1, 8.4)], .09, 10)
+    p.tube("CabCopper", [(-1.55, .1, 5.0), (-2.2, .1, 5.5), (-2.0, .1, 6.1), (-1.2, .1, 6.2)], .09, 10)
+    p.box("CabPlate", 13.0, 15.6, -.13, 0, .3, 2.7, .04, Matrix.Rotation(.06, 3, "Y"))
+    p.rivets("CabSteel", [(x, -.13, z) for x in (13.35, 15.25) for z in (.65, 2.35)], (0, -1, 0), .16)
+    p.done()
 
 
 def m_lever_frame(c):  # signal-box diagram in its case

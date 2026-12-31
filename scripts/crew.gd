@@ -705,7 +705,7 @@ func _give_way(e, t, s: Dictionary, front: bool, may: Array) -> bool:
 
 func _drive(e, t, delta: float, think: bool) -> void:
 	if not state.has(e):
-		state[e] = {"served": -1, "wait": 0.0, "stuck": 0.0, "hold": -1, "wait_for": null, "waited": 0.0, "go": {}, "picked": {}, "may": [], "trip": [], "task": {}, "why": [], "idle": 0, "wish": 0.0, "press": 0.0, "rest": 0.0, "hops": {}, "merges": {}}
+		state[e] = {"served": -1, "wait": 0.0, "stuck": 0.0, "hold": -1, "wait_for": null, "waited": 0.0, "go": {}, "picked": {}, "may": [], "trip": [], "task": {}, "why": [], "idle": 0, "wish": 0.0, "linger": 0.0, "press": 0.0, "rest": 0.0, "hops": {}, "merges": {}}
 	var s: Dictionary = state[e]
 	if e.reverser == 0.0:
 		e.reverser = 1.0
@@ -763,6 +763,13 @@ func _drive(e, t, delta: float, think: bool) -> void:
 						s.hold = -1
 						s.wait = 0.0
 						game.sounds.toot(e)
+	# Never away while the guard is down on the platform, whatever it was that we stopped for.
+	if absf(t.speed) < 0.05 and not game.guards.ready(t) and s.linger < 60.0:
+		s.linger += delta
+		room = 0.0
+		stopping = true
+	elif absf(t.speed) > 1.0:
+		s.linger = 0.0
 	var pace := minf(PACE, sqrt(maxf(0.0, room - 0.3) * 5.0))
 	var v := absf(t.speed)
 	if pace >= 0.4:
