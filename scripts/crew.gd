@@ -4,6 +4,9 @@ extends RefCounted
 ## is standing in the way if there is another track, and where the line is single they wait in the
 ## loop for a train coming the other way and take turns with it. If they still meet nose to nose,
 ## the one with more room behind it backs away.
+##
+## With wagons on, they work the jobs on the board. A trip is a list of legs: run until the leading
+## end is at a certain spot, then go back the other way, and so on to the loading dock.
 
 const Scenery = preload("res://scripts/scenery.gd")
 const PACE := 11.0
@@ -83,6 +86,140 @@ func _to(edge: int, x: float, out: int, goal: int, goal_x: float) -> float:
 		out = 1 if to.y == 0 else -1
 		x = 0.0 if to.y == 0 else game.plan.edges[edge].len
 	return INF
+
+
+# --- working the jobs -----------------------------------------------------
+
+## What there is for these wagons to do: [wagon, place].
+func _errands(t) -> Array:
+	var out := []
+	var items: Dictionary = game.scenery.items
+	for v in t.cars:
+		if not v.spec.has("carries"):
+			continue
+		if v.load.is_empty():
+			for c in game.jobs.calls:
+				if c.cargo == v.spec.carries and c.loaded < c.n and items.has(c.from):
+					out.append([v, items[c.from]])
+		else:
+			var job: Array = game.jobs.calls.filter(func(c): return c.id == v.load.get("job", -1))
+			if not job.is_empty():
+				if items.has(job[0].to):
+					out.append([v, items[job[0].to]])
+			else:
+				for i in game.jobs.places("goods"):
+					if v.load.cargo in Scenery.KINDS[i.kind].wants:
+						out.append([v, i])
+	return out
+
+
+## The shortest way to do any of them, allowing for running past points and setting back.
+func _choose(t, front: bool) -> Dictionary:
+	var spots_for := {}
+	var jobs := []
+	for a in _errands(t):
+		var i: Dictionary = a[1]
+		if not spots_for.has(i.id):
+			var p: Vector2 = Vector2(i.x, i.z) + Vector2(0, Scenery.KINDS[i.kind].get("snap", 1.9)).rotated(-i.turn)
+			spots_for[i.id] = game.plan.nearest(p, 2.5)
+		if not spots_for[i.id].is_empty():
+			jobs.append([a[0], i, spots_for[i.id]])
+	if jobs.is_empty():
+		return {}
+	var a: Array = t.end_at(front)
+	var b: Array = t.end_at(not front)
+	# where the leading end is, which end that is, the cost so far, and the legs before this one
+	var starts := [[a, front, 0.0, []], [b, not front, 45.0, [[]]]]
+	var seen := {}
+	var best := {}
+	var least := INF
+	for depth in 3:
+		var after := []
+		for st in starts:
+			for w in _ways(st[0][0], st[0][1], st[0][2]):
+				var met := _met(w, t)
+				var wall := INF
+				for o in met:
+					if _driver(o) == null:
+						wall = minf(wall, met[o][0] - 1.0)
+				for j in jobs:
+					var here := _along(w, j[2][1], j[2][2])
+					if here == INF:
+						continue
+					var n: int = t.cars.find(j[0])
+					var want: float = here + (t.origins[n] if st[1] else t.length - t.origins[n])
+					var d := minf(want, w.dead - 3.4)
+					if want - d > Scenery.KINDS[j[1].kind].reach - 1.0 or d > wall or d < 0.0:
+						continue
+					if st[2] + d < least:
+						least = st[2] + d
+						best = {"legs": st[3] + [_spot(w, d)], "wagon": j[0], "place": j[1].id}
+				for m in w.merges:
+					var clear: float = m[2] + t.length + 5.0
+					var key := [m[0], m[1], st[1]]
+					if clear > w.dead - 3.4 or clear > wall or clear > HORIZON - 2.0 or seen.has(key):
+						continue
+					seen[key] = true
+					var to: Vector2i = m[0]
+					var l: float = game.plan.edges[to.x].len
+					var tail := _spot(w, m[2] + 5.0)
+					after.append([[tail[0], tail[1], -tail[2]], not st[1], st[2] + clear + 45.0, st[3] + [_spot(w, clear)]])
+		starts = after
+	return best
+
+
+## The place a distance along a way: [edge, distance along it, direction].
+func _spot(way: Dictionary, d: float) -> Array:
+	var h: Array = way.hops[0]
+	for k in way.hops:
+		if k[3] <= d:
+			h = k
+	return [h[0], h[1] + (d - h[3]) * h[2], h[2]]
+
+
+## Decide on a trip if there is none, and see to it when a leg is done. True while standing to load.
+func _work(e, t, s: Dictionary, front: bool, delta: float) -> bool:
+	s.rest -= delta
+	if not s.task.is_empty():               # alongside the dock
+		s.task.time += delta
+		var v = s.task.wagon
+		if t.speed == 0.0 and v in t.cars and v.load.is_empty() == s.task.empty and s.task.time < 9.0:
+			return true
+		s.rest = 0.6 if s.task.time < 9.0 else 12.0
+		s.task = {}
+		s.trip = []
+		s.may = []
+	if s.trip.is_empty():
+		if s.rest > 0.0:
+			return false
+		s.rest = 3.0
+		var c := _choose(t, front)
+		if c.is_empty():
+			return false
+		s.trip = c.legs
+		s.goal = [c.wagon, c.place]
+		s.may = []
+	# has it been called off, or done by somebody else?
+	if not _errands(t).any(func(a): return a[0] == s.goal[0] and a[1].id == s.goal[1]):
+		s.trip = []
+		s.may = []
+		return false
+	var leg: Array = s.trip[0]
+	var nose: Array = t.end_at(front)
+	var there: bool = leg.is_empty()
+	if not there and nose[0] == leg[0] and nose[2] == leg[2]:
+		var left: float = (leg[1] - nose[1]) * leg[2]
+		there = left < 1.3
+	if there and absf(t.speed) < 0.05:
+		s.trip = s.trip.slice(1)
+		s.may = []
+		s.served = -1
+		if s.trip.is_empty():
+			s.task = {"wagon": s.goal[0], "empty": s.goal[0].load.is_empty(), "time": 0.0}
+			return true
+		e.reverser = -e.reverser
+		s.merge({"stuck": 0.0, "wait_for": null, "waited": 0.0, "go": {}, "picked": {}}, true)
+	return false
 
 
 # --- looking ahead --------------------------------------------------------
@@ -274,6 +411,12 @@ func _plan(e, t, s: Dictionary, front: bool) -> Array:
 				far += 150.0                      # it is going our way, and will move on
 			reach = minf(reach, far)
 		var score := reach - (220.0 if w.dead < HORIZON else 0.0)
+		if not s.trip.is_empty() and not s.trip[0].is_empty():
+			var d := _leg(w, s.trip[0])
+			if d < INF:
+				score += 3000.0 - d
+				if w.dead < HORIZON:
+					score += 220.0
 		if coaches:
 			for i in stops:
 				var d := _along(w, stops[i][1], stops[i][2])
@@ -313,6 +456,12 @@ func _plan(e, t, s: Dictionary, front: bool) -> Array:
 	var may := [best.dead - 3.0, "end", null]
 	if bar < may[0]:
 		may = [bar, "points", null]
+	if not s.trip.is_empty():
+		var d: float = 0.0 if s.trip[0].is_empty() else _leg(best, s.trip[0])
+		if d == INF:
+			s.trip = []                          # gone past it, or the track has been changed
+		elif d < may[0]:
+			may = [d, "leg", null]
 	for o in best_met:
 		if best_met[o][0] - 11.0 < may[0]:
 			may = [best_met[o][0] - 11.0, "facing" if best_met[o][1] else "behind", o]
@@ -365,6 +514,14 @@ func _plan(e, t, s: Dictionary, front: bool) -> Array:
 	return may
 
 
+## Distance along a way to the end of a leg, which has to be reached going the right way.
+func _leg(way: Dictionary, leg: Array) -> float:
+	for h in way.hops:
+		if h[0] == leg[0] and h[2] == leg[2] and (leg[1] - h[1]) * h[2] >= -1.4:
+			return h[3] + maxf(0.0, (leg[1] - h[1]) * h[2])
+	return INF
+
+
 ## Distance along a way to a spot on the track, or INF.
 func _along(way: Dictionary, edge: int, x: float) -> float:
 	for h in way.hops:
@@ -409,11 +566,17 @@ func _give_way(e, t, s: Dictionary, front: bool, may: Array) -> bool:
 
 func _drive(e, t, delta: float, think: bool) -> void:
 	if not state.has(e):
-		state[e] = {"served": -1, "wait": 0.0, "stuck": 0.0, "hold": -1, "wait_for": null, "waited": 0.0, "go": {}, "picked": {}, "may": [], "hops": {}, "merges": {}}
+		state[e] = {"served": -1, "wait": 0.0, "stuck": 0.0, "hold": -1, "wait_for": null, "waited": 0.0, "go": {}, "picked": {}, "may": [], "trip": [], "task": {}, "rest": 0.0, "hops": {}, "merges": {}}
 	var s: Dictionary = state[e]
 	if e.reverser == 0.0:
 		e.reverser = 1.0
 	var front: bool = signf(e.reverser) * e.face > 0.0
+	if _work(e, t, s, front, delta):
+		e.regulator = 0.0
+		e.brake = 0.35
+		s.stuck = 0.0
+		return
+	front = signf(e.reverser) * e.face > 0.0
 	if think or s.may.is_empty():
 		s.may = _plan(e, t, s, front)
 	else:
@@ -465,11 +628,11 @@ func _drive(e, t, delta: float, think: bool) -> void:
 	if pace < 0.4:
 		e.regulator = 0.0
 		e.brake = 0.35
-		s.stuck = s.stuck + delta if v < 0.05 and not stopping else 0.0
+		s.stuck = s.stuck + delta if v < 0.05 and not stopping and may[1] != "leg" else 0.0
 		var turn: bool = s.stuck > 3.0 if may[1] == "end" else _give_way(e, t, s, front, may)
 		if turn:                # the end of the line, or no way through: go back the other way
 			e.reverser = -e.reverser
-			s.merge({"stuck": 0.0, "served": -1, "wait_for": null, "waited": 0.0, "go": {}, "picked": {}, "may": []}, true)
+			s.merge({"stuck": 0.0, "served": -1, "wait_for": null, "waited": 0.0, "go": {}, "picked": {}, "may": [], "trip": [], "rest": 0.0 if may[1] == "end" else 15.0}, true)
 			if may[1] != "end":
 				game.sounds.toot(e)
 		return
