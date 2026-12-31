@@ -1,5 +1,6 @@
 extends Node
-## The model shop: a catalogue to buy from, and a shelf of what you own to paint and number.
+## The collection: a catalogue of engines and wagons to put on the track, and what is out
+## already, to paint, number or put away. Everything in it is free to use.
 
 const Vehicle = preload("res://scripts/vehicle.gd")
 const PAINTS := {"1c3d2a": "Dark green", "2f6b3f": "Leaf green", "6b1f1a": "Maroon", "a3301f": "Bright red", "1d3557": "Navy blue", "3f6f9f": "Sky blue",
@@ -11,7 +12,7 @@ var grid: GridContainer
 var bench: HBoxContainer
 var hint: Label
 var chosen = null
-var page := "sale"
+var page := "catalogue"
 
 
 func setup(g) -> void:
@@ -32,7 +33,7 @@ func build_ui(ui: Control) -> void:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 10)
 	col.add_child(top)
-	game._plate(top, "For sale", func(): show_page("sale"), 170)
+	game._plate(top, "Catalogue", func(): show_page("catalogue"), 170)
 	game._plate(top, "My trains", func(): show_page("mine"), 170)
 	hint = Label.new()
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -66,12 +67,12 @@ func show_page(which: String) -> void:
 	chosen = null
 	for c in grid.get_children() + bench.get_children():
 		c.queue_free()
-	hint.text = "You have £%d" % game.money
-	if which == "sale":
+	hint.text = "Choose one to put it on the track"
+	if which == "catalogue":
 		for k in Vehicle.KINDS:
-			if Vehicle.KINDS[k].price > 0:
+			if k != "tender":        # it comes with its engine
 				var spec: Dictionary = Vehicle.KINDS[k]
-				_card(k, spec.colour, "%s\n£%d" % [spec.label, spec.price], func(): buy(k))
+				_card(k, spec.colour, spec.label, func(): bring(k))
 	else:
 		for v in game.railway.vehicles:
 			if v.kind != "tender":
@@ -104,10 +105,8 @@ func _photograph(b: Button, kind: String, colour: String) -> void:
 	game.studio.shoot(kind, p, func(t): if is_instance_valid(b): b.icon = t)
 
 
-func buy(kind: String) -> bool:
+func bring(kind: String) -> bool:
 	var spec: Dictionary = Vehicle.KINDS[kind]
-	if not game.spend(spec.price):
-		return false
 	var made := [game.make_vehicle(kind, _free_number(kind))]
 	if spec.has("with"):
 		made.append(game.make_vehicle(spec.with, 0, spec.colour))
@@ -115,7 +114,6 @@ func buy(kind: String) -> bool:
 	if t == null:
 		for v in made:
 			game.discard(v)
-		game.earn(spec.price)
 		game.say("There is no clear track to put it on")
 		return false
 	t.held = true
@@ -126,9 +124,7 @@ func buy(kind: String) -> bool:
 		v.lift_wait = 0.3 * i
 		var p: Vector2 = t.behind(t.origins[i])
 		v.lift_from = Transform3D(Basis(Vector3.UP, -t.heading(t.origins[i]).angle()), Vector3(p.x, 30.0, p.y))
-	hint.text = "You have £%d" % game.money
-	game.say("%s bought" % spec.label)
-	game.sounds.touch("till")
+	game.say("%s on its way down to the track" % spec.label)
 	if panel.visible:
 		game.toggle_shop()
 	game.show_spot(t.behind(t.length / 2.0))
@@ -166,7 +162,7 @@ func choose(v) -> void:
 	game._plate(bench, "-", func(): number(-1), 56)
 	game._plate(bench, "+", func(): number(1), 56)
 	game._plate(bench, "Find", func(): _find(), 96)
-	game._plate(bench, "Sell £%d" % (v.spec.price / 2), func(): sell(), 130)
+	game._plate(bench, "Put away", func(): put_away(), 130)
 
 
 func _about(v) -> String:
@@ -207,7 +203,7 @@ func _find() -> void:
 	game.show_spot(Vector2(p.x, p.z))
 
 
-func sell() -> void:
+func put_away() -> void:
 	var v = chosen
 	if v.wrecked or absf(v.speed) > 0.0:
 		game.say("It has to be standing on the track")
@@ -220,8 +216,7 @@ func sell() -> void:
 		for c in v.train.cars:
 			if c.kind == v.spec.with and absi(v.train.cars.find(c) - v.train.cars.find(v)) == 1:
 				going.append(c)
-	game.earn(v.spec.price / 2)
-	game.sounds.touch("till")
+	game.sounds.touch("pry")
 	for c in going:
 		game.withdraw(c)
 	show_page("mine")

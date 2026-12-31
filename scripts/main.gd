@@ -41,7 +41,6 @@ var life: Life
 var crew: Crew
 var shop: Shop
 var hill_parts: Array = []   # portals and tunnel lining, there only with the hill
-var money := 150
 var next_vehicle := 1
 var saving := true
 var save_in := -1.0
@@ -182,7 +181,6 @@ func _lock_hill() -> void:
 ## Build one of the layouts that come with the game.
 func _lay_out(which: String) -> void:
 	_clear_trains()
-	money = 150
 	var own := which == "elderwick"
 	_set_hill(own)
 	if own:
@@ -247,7 +245,7 @@ func start_again(which: String) -> void:
 
 func to_dict() -> Dictionary:
 	return {"version": 1, "hill": has_hill(), "land": land.to_dict(), "plan": plan.to_dict(), "scenery": scenery.to_dict(),
-		"railway": railway.to_dict(), "money": money, "current": current, "evening": evening_on,
+		"railway": railway.to_dict(), "current": current, "evening": evening_on,
 		"jobs": jobs.to_dict(), "hour": life.hour, "ticking": life.ticking}
 
 
@@ -264,7 +262,6 @@ func from_dict(d: Dictionary) -> void:
 	_lock_hill()
 	works.rebuild()
 	scenery.from_dict(d.scenery)
-	money = d.money
 	var made := []
 	for row in d.railway.vehicles:
 		var v = make_vehicle(row.kind, row.number, row.colour)
@@ -347,19 +344,6 @@ func _read_save() -> Dictionary:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and railway:
 		save_now()
-
-
-func earn(n: int) -> void:
-	money += n
-
-
-func spend(n: int) -> bool:
-	if n > money:
-		say("That costs £%d and you have £%d" % [n, money])
-		sounds.touch("refuse")
-		return false
-	money -= n
-	return true
 
 
 # --- light ----------------------------------------------------------------
@@ -1216,7 +1200,7 @@ func take_over() -> void:
 		_name_plates()
 
 
-# --- buying, selling and looking about ------------------------------------
+# --- the train collection, and looking about ------------------------------
 
 func toggle_shop() -> void:
 	if builder.open:

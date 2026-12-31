@@ -298,16 +298,15 @@ func _building(m) -> void:
 	ok(m.land.at(-75, 12) > y + 5.0, "the land rises under the brush")
 	b.undo()
 	ok(absf(m.land.at(-75, 12) - y) < 0.01, "and undo puts it back")
-	m.money = 500
 	var count: int = m.scenery.items.size()
 	b.kind = "house_brick"
 	b.turn = 0.4
 	b.under = Vector2(-60, 12)
 	b.last = Vector2.INF
 	b._place()
-	ok(m.scenery.items.size() >= count - 12 and m.money == 485, "a house is built and paid for")
+	ok(m.scenery.items.size() >= count - 12, "a house is built")
 	b.undo()
-	ok(m.scenery.items.size() == count and m.money == 500, "and taken back")
+	ok(m.scenery.items.size() == count, "and taken back")
 	b.kind = "halt"
 	b.under = plan.at(5, 60.0) + Vector2(0, -3)
 	var s: Array = b._spot()
@@ -343,7 +342,6 @@ func _working(m) -> void:
 	var ids := {}
 	for i in m.scenery.items.values():
 		ids[i.kind] = i.id
-	var before: int = m.money
 	j.waiting = {ids.station: {ids.halt: 3}}
 	passenger[1].riders = {ids.station: 2}
 	j.next_person = 999.0
@@ -352,9 +350,9 @@ func _working(m) -> void:
 		j.run(DT)
 		m.life.run(DT)
 	ok(passenger[1].riders == {ids.halt: 3} or j._count(passenger[1].riders) + j._count(passenger[2].riders) == 3, "passengers get off and others get on")
-	ok(m.money > before and j.carried == 2, "and pay their fares")
+	ok(j.carried == 2, "and are counted as carried")
 	# coal from the pit to the merchant
-	j.calls = [{"id": 77, "cargo": "coal", "from": ids.colliery, "to": ids.merchant, "n": 1, "loaded": 0, "done": 0, "pay": 30}]
+	j.calls = [{"id": 77, "cargo": "coal", "from": ids.colliery, "to": ids.merchant, "n": 1, "loaded": 0, "done": 0}]
 	var pit: Dictionary = m.scenery.items[ids.colliery]
 	var d: float = m.plan.nearest(Vector2(pit.x, pit.z), 4.0)[2]
 	lay(m, [[passenger, 0, 1, 90.0], [[goods[1]], 6, 1, d + 3.9], [[goods[0], goods[2], goods[3]], 3, 1, 30.0]])
@@ -367,12 +365,11 @@ func _working(m) -> void:
 	var yard: Dictionary = m.scenery.items[ids.merchant]
 	d = m.plan.nearest(Vector2(yard.x, yard.z), 4.0)[2]
 	var kept: Dictionary = goods[1].load
-	before = m.money
 	lay(m, [[passenger, 0, 1, 90.0], [[goods[1]], 3, 1, d + 3.9], [[goods[0], goods[2], goods[3]], 5, 1, 120.0]])
 	goods[1].load = kept
 	for i in 60 * 3:
 		j.run(DT)
-	ok(goods[1].load.is_empty() and j.calls.is_empty() and m.money == before + 30, "and earns its pay at the merchant's")
+	ok(goods[1].load.is_empty() and j.calls.is_empty(), "and the job is done when it is emptied at the merchant's")
 	for i in 60 * 40:
 		j.next_call = minf(j.next_call, 1.0)
 		j._new_call()
@@ -411,9 +408,8 @@ func _working(m) -> void:
 	ok(m.railway.trains.size() == 2 and least > 5.0, "it waits behind another train (%.1f cm)" % least)
 
 	lay(m, [[passenger, 5, 1, 80.0], [goods, 3, 1, 70.0]])
-	m.money = 1000
 	var n: int = m.railway.vehicles.size()
-	ok(m.shop.buy("express") and m.railway.vehicles.size() == n + 2 and m.money == 350, "an express engine arrives with its tender")
+	ok(m.shop.bring("express") and m.railway.vehicles.size() == n + 2, "an express engine arrives with its tender")
 	var x = m.engines[-1]
 	ok(m._fixed(x.train, 0) and x.train.held, "coupled for good, and lowered into place")
 	await watch(m, 3.0)
@@ -422,12 +418,10 @@ func _working(m) -> void:
 	m.shop.paint("a3301f")
 	m.shop.number(5)
 	ok(x.colour == "a3301f" and x.train.cars[1].colour == "a3301f", "it can be repainted")
-	m.shop.sell()
-	ok(m.railway.vehicles.size() == n and m.engines.size() == 2 and m.money == 350 + 325, "and sold")
+	m.shop.put_away()
+	ok(m.railway.vehicles.size() == n and m.engines.size() == 2, "and put away")
 	for k in ["saddle", "tank_wagon", "brake_van"]:
-		ok(m.shop.buy(k), "a %s fits on the track" % k)
-	m.money = 0
-	ok(not m.shop.buy("coach"), "nothing is given away")
+		ok(m.shop.bring(k), "a %s fits on the track" % k)
 	m.shop.panel.visible = false
 	for v in m.railway.vehicles.duplicate():
 		if not v in passenger and not v in goods:

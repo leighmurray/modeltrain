@@ -1,12 +1,12 @@
 extends Node3D
-## Work for the railway: people wanting to travel and goods wanting to move, and what they pay.
+## Work for the railway: people wanting to travel and goods wanting to move.
 
 const Scenery = preload("res://scripts/scenery.gd")
 const CARGO := {"coal": "coal", "milk": "milk", "parcels": "parcels"}
 const CROWD := 10
 
 var game
-var calls: Array = []          # { id, cargo, from, to, n, loaded, done, pay }
+var calls: Array = []          # { id, cargo, from, to, n, loaded, done }
 var waiting := {}              # station -> { destination -> how many }
 var crowds := {}               # station -> the figures standing there
 var porters := {}              # place -> the man with the lamp
@@ -19,7 +19,7 @@ var carried := 0
 var delivered := 0
 
 var board: PanelContainer
-var purse: Label
+var heading: Label
 var list: VBoxContainer
 var drawn := ""
 var look := 0.0                # seconds until what is shown is next brought up to date
@@ -83,10 +83,6 @@ func at(v, i: Dictionary) -> bool:
 	var p: Vector3 = v.body.global_position
 	var q: Vector2 = game.scenery.local(i, Vector2(p.x, p.z))
 	return absf(q.x) < Scenery.KINDS[i.kind].reach + 0.5 and q.y > 0.0 and q.y < 4.0
-
-
-func _gap(a: Dictionary, b: Dictionary) -> float:
-	return Vector2(a.x, a.z).distance_to(Vector2(b.x, b.z))
 
 
 # --- running --------------------------------------------------------------
@@ -155,7 +151,7 @@ func _new_call() -> void:
 		return
 	var o: Array = options.pick_random()
 	var n := randi_range(1, mini(3, o[3]))
-	calls.append({"id": next_id, "cargo": o[2], "from": o[0].id, "to": o[1].id, "n": n, "loaded": 0, "done": 0, "pay": n * int(15 + _gap(o[0], o[1]) * 0.1)})
+	calls.append({"id": next_id, "cargo": o[2], "from": o[0].id, "to": o[1].id, "n": n, "loaded": 0, "done": 0})
 	next_id += 1
 	game.sounds.touch("offer")
 
@@ -215,8 +211,6 @@ func _board(v, delta: float) -> void:
 					v.riders[d] -= 1
 					if v.riders[d] <= 0:
 						v.riders.erase(d)
-					var fare := 2 + int(randf_range(1.0, 3.0))
-					game.earn(fare)
 					carried += 1
 					game.life.alight(s, door)
 					break
@@ -260,14 +254,11 @@ func _load(v, delta: float) -> void:
 		if unloading:
 			v.load = {}
 			delivered += 1
-			if job.is_empty():
-				game.earn(5)
-			else:
+			if not job.is_empty():
 				job.done += 1
 				if job.done >= job.n:
 					calls.erase(job)
-					game.earn(job.pay)
-					game.say("%s delivered to the %s: £%d" % [CARGO[job.cargo].capitalize(), title(job.to), job.pay])
+					game.say("%s delivered to the %s" % [CARGO[job.cargo].capitalize(), title(job.to)])
 					game.sounds.chime()
 		else:
 			v.load = {"cargo": job.cargo, "job": job.id}
@@ -394,9 +385,9 @@ func build_ui(ui: Control) -> void:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 6)
 	board.add_child(col)
-	purse = Label.new()
-	purse.add_theme_font_size_override("font_size", 24)
-	col.add_child(purse)
+	heading = Label.new()
+	heading.add_theme_font_size_override("font_size", 24)
+	col.add_child(heading)
 	list = VBoxContainer.new()
 	list.add_theme_constant_override("separation", 6)
 	col.add_child(list)
@@ -405,11 +396,11 @@ func build_ui(ui: Control) -> void:
 func _show_board() -> void:
 	if not board:
 		return
-	purse.text = "£%d      %s" % [game.money, game.life.clock_text()]
+	heading.text = game.life.clock_text()
 	var rows := []
 	for c in calls:
 		var state := "%d of %d delivered" % [c.done, c.n] if c.loaded >= c.n else "%d of %d loaded" % [c.loaded, c.n]
-		rows.append(["%s  for the %s\nfrom the %s     £%d\n%s" % [CARGO[c.cargo].capitalize(), title(c.to), title(c.from), c.pay, state], c.to if c.loaded >= c.n else c.from])
+		rows.append(["%s  for the %s\nfrom the %s\n%s" % [CARGO[c.cargo].capitalize(), title(c.to), title(c.from), state], c.to if c.loaded >= c.n else c.from])
 	for s in places("station"):
 		var n := _count(waiting.get(s.id, {}))
 		if n > 0 and places("station").size() > 1:

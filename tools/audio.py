@@ -285,10 +285,9 @@ def controls():
     # coal going into a wagon, and crates or churns going into the others
     save("coal", take(shovel, 8.95, 12.1, .78, 80, 8000, 1.4, .6), .7)
     save("crate", lay([(0, take(card, 41.15, 41.6, .6, 60, 3000, 1.6, .2), .9), (.55, take(card, 42.6, 42.95, .55, 60, 2600, 1.6, .2), 1)], 1.3), .7)
-    # bells: one stroke offers a job, the signal bell's double beat pays for one
+    # bells: one stroke offers a job, the signal bell's double beat marks one done
     save("offer", take(wire, 14.97, 16.3, .9, 300, None, 1.4, .6), .4)
     save("chime", take(bell, 2.68, 5.05, 1.0, 180, None, 1.3, .7), .6)
-    save("till", lay([(0, take(clock, 6.32, 7.2, 1.0, 120, 11000, 1.6, .3), .9), (.12, take(wire, 17.52, 18.9, 1.15, 500, None, 1.4, .5), .6)], 1.6), .65)
     save("refuse", take(wire, 9.40, 9.72, .5, 120, 2600, 1.6, .2), .45)
 
 

@@ -21,7 +21,7 @@ The levers under the signal-box diagram work the points.
 | T | Re-rail after a crash |
 | K | Crashes on / off |
 | P | Let the crew drive, or take over |
-| B / M | Build / trains shop |
+| B / M | Build / train collection |
 | Tab | Drive another engine |
 | C / L | Camera / daylight and evening |
 | Drag, wheel, WASD | Look around, zoom, move |
@@ -30,9 +30,11 @@ The levers under the signal-box diagram work the points.
 ## Work
 
 The board on the left lists what needs moving. Stop a coal wagon beside the colliery, or a van beside the goods shed, and it
-loads; a railwayman with a lantern shows where, swinging it until the wagon is in place and then holding it up and still. Take it where the board says and you are paid when the last wagon is emptied. People wait at the stations: stop with
-a coach at the platform and they get on, and pay when they reach the other end. Spend the money on buildings, or under
-**Trains**, where you can also paint and number everything you own.
+loads; a railwayman with a lantern shows where, swinging it until the wagon is in place and then holding it up and still. Take it where the board says and the job is done when the last wagon is emptied. People wait at the stations: stop with
+a coach at the platform and they get on, and off again at the other end.
+
+Under **Trains** is a catalogue of engines, coaches and wagons to put on the track, and everything there can be painted and
+numbered. All of it is free to use.
 
 An engine can be left to its crew (P, or the **You drive** plate). They keep a steady pace, stop at stations and wait behind
 other trains. Touch any control to take over. The light plate also has a running clock, with dawn, dusk and night.

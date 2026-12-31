@@ -136,7 +136,7 @@ func _card(k: String, spec: Dictionary) -> void:
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 	b.expand_icon = true
-	b.text = spec.label + ("   £%d" % spec.price if spec.get("price", 0) else "")
+	b.text = spec.label
 	b.add_theme_font_size_override("font_size", 15)
 	game.paper(b)
 	b.pressed.connect(func(): choose(k))
@@ -321,10 +321,8 @@ func _place() -> void:
 			game.sounds.touch("refuse")
 		return
 	var spec: Dictionary = Scenery.KINDS[kind]
-	if not game.spend(spec.get("price", 0)):
-		return
 	last = under
-	var op := {"what": "add", "cost": spec.get("price", 0), "gone": []}
+	var op := {"what": "add", "gone": []}
 	if spec.get("flat", false) or spec.has("snap"):
 		op.base = game.land.base.duplicate()
 		var y: float = 0.0 if spec.has("snap") else game.land.at(s[0].x, s[0].y)
@@ -358,10 +356,8 @@ func _remove() -> void:
 		return
 	if id >= 0 and (hit.is_empty() or not game.hidden(under)):
 		var i: Dictionary = game.scenery.items[id]
-		var back: int = Scenery.KINDS[i.kind].get("price", 0)
 		game.scenery.remove(id)
-		game.earn(back)
-		undos.append({"what": "take", "item": i, "cost": back})
+		undos.append({"what": "take", "item": i})
 	else:
 		var e: int = hit[1]
 		var why := why_keep(e)
@@ -433,10 +429,7 @@ func undo() -> void:
 			if op.has("base"):
 				game.land.base = op.base
 				_press_land_all()
-			game.earn(op.cost)
 		"take":
-			if not game.spend(op.cost):
-				return
 			var i: Dictionary = op.item
 			game.scenery.add(i.kind, i.x, i.z, i.turn, i)
 		"lift":

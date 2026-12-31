@@ -142,7 +142,7 @@ var horn_level := 0.0
 
 
 func _ready() -> void:
-	for id in ["simmer", "jet", "roar", "rolling", "brakes", "scrape", "whistle_hold", "clunk", "notch", "chime", "grip", "drawer_open", "drawer_shut", "digging", "pry", "coal", "crate", "offer", "till", "refuse", "crash", "buffers_0", "buffers_1", "impact_0", "impact_1", "impact_2"]:
+	for id in ["simmer", "jet", "roar", "rolling", "brakes", "scrape", "whistle_hold", "clunk", "notch", "chime", "grip", "drawer_open", "drawer_shut", "digging", "pry", "coal", "crate", "offer", "refuse", "crash", "buffers_0", "buffers_1", "impact_0", "impact_1", "impact_2"]:
 		bank[id] = load(AUDIO + id + ".wav")
 	for i in 4:
 		for l in ["slow", "mid", "fast"]:
@@ -297,7 +297,7 @@ func chime() -> void:
 
 # How loud each of the interface's own sounds is, in decibels, and how many takes there are of it.
 const TOUCH := {"press": [-15.0, 3], "card": [-13.0, 4], "hammer": [-14.0, 3], "spade": [-12.0, 3], "drawer_open": [-13.0, 0], "drawer_shut": [-13.0, 0],
-	"grip": [-17.0, 0], "pry": [-13.0, 0], "offer": [-22.0, 0], "till": [-12.0, 0], "refuse": [-14.0, 0]}
+	"grip": [-17.0, 0], "pry": [-13.0, 0], "offer": [-22.0, 0], "refuse": [-14.0, 0]}
 var last_take := {}
 
 
