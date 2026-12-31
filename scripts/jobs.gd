@@ -2,6 +2,7 @@ extends Node3D
 ## Work for the railway: people wanting to travel and goods wanting to move.
 
 const Scenery = preload("res://scripts/scenery.gd")
+const Vehicle = preload("res://scripts/vehicle.gd")
 const CARGO := {"coal": "coal", "milk": "milk", "parcels": "parcels"}
 const CROWD := 10
 
@@ -83,6 +84,14 @@ func at(v, i: Dictionary) -> bool:
 	var p: Vector3 = v.body.global_position
 	var q: Vector2 = game.scenery.local(i, Vector2(p.x, p.z))
 	return absf(q.x) < Scenery.KINDS[i.kind].reach + 0.5 and q.y > 0.0 and q.y < 4.0
+
+
+## The kind of wagon a cargo travels in.
+static func wagon_for(cargo: String) -> String:
+	for k in Vehicle.KINDS:
+		if Vehicle.KINDS[k].get("carries", "") == cargo:
+			return k
+	return ""
 
 
 # --- running --------------------------------------------------------------
@@ -380,7 +389,7 @@ func build_ui(ui: Control) -> void:
 	board = PanelContainer.new()
 	board.add_theme_stylebox_override("panel", game.timber(6))
 	board.position = Vector2(18, 86)
-	board.custom_minimum_size.x = 330
+	board.custom_minimum_size.x = 370
 	ui.add_child(board)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 6)
@@ -400,11 +409,13 @@ func _show_board() -> void:
 	var rows := []
 	for c in calls:
 		var state := "%d of %d delivered" % [c.done, c.n] if c.loaded >= c.n else "%d of %d loaded" % [c.loaded, c.n]
-		rows.append(["%s  for the %s\nfrom the %s\n%s" % [CARGO[c.cargo].capitalize(), title(c.to), title(c.from), state], c.to if c.loaded >= c.n else c.from])
+		var kind := wagon_for(c.cargo)
+		var wagons: String = Vehicle.KINDS[kind].label.to_lower() + ("s" if c.n > 1 else "")
+		rows.append(["%s  for the %s\nfrom the %s\nin %d %s\n%s" % [CARGO[c.cargo].capitalize(), title(c.to), title(c.from), c.n, wagons, state], c.to if c.loaded >= c.n else c.from, kind])
 	for s in places("station"):
 		var n := _count(waiting.get(s.id, {}))
 		if n > 0 and places("station").size() > 1:
-			rows.append(["%s     %d waiting" % [title(s.id), n], s.id])
+			rows.append(["%s     %d waiting" % [title(s.id), n], s.id, ""])
 	var now := str(rows)
 	if now == drawn:
 		return
@@ -421,5 +432,9 @@ func _show_board() -> void:
 		b.add_theme_font_size_override("font_size", 17)
 		game.paper(b)
 		b.pressed.connect(func(): game.look_at_place(r[1]))
+		if r[2] != "":      # a picture of the wagon the job needs
+			b.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			b.add_theme_constant_override("icon_max_width", 104)
+			game.studio.shoot(r[2], {}, func(t): if is_instance_valid(b): b.icon = t)
 		list.add_child(b)
 	board.reset_size.call_deferred()

@@ -72,12 +72,21 @@ func show_page(which: String) -> void:
 		for k in Vehicle.KINDS:
 			if k != "tender":        # it comes with its engine
 				var spec: Dictionary = Vehicle.KINDS[k]
-				_card(k, spec.colour, spec.label, func(): bring(k))
+				_card(k, spec.colour, _what(spec), func(): bring(k))
 	else:
 		for v in game.railway.vehicles:
 			if v.kind != "tender":
 				_card(v.kind, v.colour, "%s\nNo. %d" % [v.spec.label, v.number], func(): choose(v), v)
 		hint.text = "Choose one to paint or number it"
+
+
+## A wagon's name, and what it is for.
+static func _what(spec: Dictionary) -> String:
+	if spec.has("carries"):
+		return "%s\nfor %s" % [spec.label, spec.carries]
+	if spec.has("seats"):
+		return "%s\nfor passengers" % spec.label
+	return spec.label
 
 
 func _card(kind: String, colour: String, text: String, action: Callable, v = null) -> void:

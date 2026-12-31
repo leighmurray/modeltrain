@@ -361,6 +361,7 @@ func _working(m) -> void:
 	ok(goods[1].load.get("cargo", "") == "coal" and goods[1].body.find_children("Load*", "MeshInstance3D", true, false)[0].visible, "a wagon at the pit is filled with coal")
 	j.look = -1.0
 	j.run(DT)
+	ok(range(j.list.get_child_count()).any(func(k): return "coal wagon" in j.list.get_child(k).text), "the board names the wagon a job needs")
 	ok(j.porters.has(ids.merchant) and not j.porters.has(ids.colliery), "the man with the lamp moves to where the coal is going")
 	var yard: Dictionary = m.scenery.items[ids.merchant]
 	d = m.plan.nearest(Vector2(yard.x, yard.z), 4.0)[2]
