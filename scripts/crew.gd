@@ -7,6 +7,7 @@ const PACE := 11.0
 const LOOK := 130.0
 
 var game
+var wait := 0.0
 var state := {}               # engine -> { "served", "wait", "stuck" }
 
 
@@ -15,6 +16,11 @@ func _init(g) -> void:
 
 
 func run(delta: float) -> void:
+	wait += delta
+	if wait < 0.1:
+		return
+	delta = wait
+	wait = 0.0
 	for t in game.railway.trains:
 		if t.held:
 			continue

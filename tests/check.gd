@@ -320,6 +320,11 @@ func _building(m) -> void:
 	m.from_dict(kept)
 	ok(m.railway.trains.size() == 2 and range(2).all(func(i): return m.railway.trains[i].behind(0.0).distance_to(where[i]) < 0.01), "saving and loading puts every train back")
 	ok(m.scenery.items.size() == count and m.plan.alive().size() == edges + 2, "and the layout with it")
+	for w in ["bare", "elderwick"]:
+		m.start_again(w)
+		var shown: Texture2D = m.land.material.get_shader_parameter("land_h")
+		ok(shown == m.land.height_tex, "the ground drawn is the ground there is (%s)" % w)
+	m.from_dict(kept)
 	passenger = m.railway.trains[0].cars.duplicate()
 	goods = m.railway.trains[1].cars.duplicate()
 	ok(goods[1].load.get("cargo", "") == "coal" and goods[0].number == 56, "and what the wagons carry")

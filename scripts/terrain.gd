@@ -87,8 +87,7 @@ func _begin() -> void:
 	for k in W * D:
 		mask[k * 4 + 3] = 255
 	_make_mesh()
-	height_tex = null
-	push()
+	push()        # the same textures throughout: the ground and grass materials hold on to them
 	solidify()
 
 

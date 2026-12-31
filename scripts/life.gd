@@ -138,8 +138,8 @@ func _drive(delta: float) -> void:
 # --- signals and animals --------------------------------------------------
 
 func _signals(delta: float) -> void:
-	for i in game.scenery.items.values():
-		if i.kind != "signal" or not game.scenery.nodes.has(i.id):
+	for i in game.scenery.of("signal"):
+		if not game.scenery.nodes.has(i.id):
 			continue
 		var here := Vector2(i.x, i.z)
 		var coming = null
@@ -157,8 +157,8 @@ func _signals(delta: float) -> void:
 
 
 func _graze(delta: float) -> void:
-	for i in game.scenery.items.values():
-		if not i.kind in ["cow", "sheep"] or not game.scenery.nodes.has(i.id):
+	for i in game.scenery.of("cow") + game.scenery.of("sheep"):
+		if not game.scenery.nodes.has(i.id):
 			continue
 		if not grazers.has(i.id):
 			grazers[i.id] = [Vector2(i.x, i.z), randf_range(0.0, 9.0)]

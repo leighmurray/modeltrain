@@ -21,6 +21,7 @@ var board: PanelContainer
 var purse: Label
 var list: VBoxContainer
 var drawn := ""
+var look := 0.0                # seconds until what is shown is next brought up to date
 
 
 func setup(g) -> void:
@@ -61,7 +62,11 @@ func reset() -> void:
 # --- places ---------------------------------------------------------------
 
 func places(role: String) -> Array:
-	return game.scenery.items.values().filter(func(i): return Scenery.KINDS[i.kind].get("role", "") == role)
+	var out := []
+	for k in Scenery.KINDS:
+		if Scenery.KINDS[k].get("role", "") == role:
+			out.append_array(game.scenery.of(k))
+	return out
 
 
 func title(id: int) -> String:
@@ -85,7 +90,9 @@ func _gap(a: Dictionary, b: Dictionary) -> float:
 # --- running --------------------------------------------------------------
 
 func run(delta: float) -> void:
-	_tidy()
+	look -= delta
+	if look < 0.0:
+		_tidy()
 	next_call -= delta
 	if next_call < 0.0:
 		next_call = randf_range(9.0, 16.0) if calls.size() else 1.0
@@ -102,9 +109,11 @@ func run(delta: float) -> void:
 				_board(v, delta)
 			elif v.spec.has("carries"):
 				_load(v, delta)
-	_show_crowds()
-	_show_tags()
-	_show_board()
+	if look < 0.0:
+		look = 0.2
+		_show_crowds()
+		_show_tags()
+		_show_board()
 
 
 ## Forget places that have been taken away.

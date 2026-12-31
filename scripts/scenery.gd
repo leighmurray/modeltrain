@@ -39,6 +39,7 @@ var game
 var items := {}               # id -> { "id", "kind", "x", "z", "turn", "scale", "tint", "name" }
 var nodes := {}               # id -> Node3D, for all but trees and bushes
 var next_id := 1
+var sorted := {}              # kind -> its items, worked out when first asked for
 var groves := {}              # kind -> MultiMeshInstance3D
 var trunks: StaticBody3D
 var wires: MeshInstance3D
@@ -64,6 +65,13 @@ func setup(g) -> void:
 	add_child(crossing_root)
 
 
+## Everything of one kind.
+func of(kind: String) -> Array:
+	if not sorted.has(kind):
+		sorted[kind] = items.values().filter(func(i): return i.kind == kind)
+	return sorted[kind]
+
+
 static func label(kind: String) -> String:
 	return KINDS[kind].label
 
@@ -73,6 +81,7 @@ func clear() -> void:
 		n.queue_free()
 	nodes.clear()
 	items.clear()
+	sorted.clear()
 	next_id = 1
 
 
@@ -117,6 +126,7 @@ func add(kind: String, x: float, z: float, turn: float, extra := {}) -> Dictiona
 	if spec.get("role", "") == "station" and i.name == "":
 		i.name = _new_name()
 	items[i.id] = i
+	sorted.clear()
 	if spec.get("many", false):
 		if not loading:
 			_plant()
@@ -130,6 +140,7 @@ func add(kind: String, x: float, z: float, turn: float, extra := {}) -> Dictiona
 func remove(id: int) -> void:
 	var kind: String = items[id].kind
 	items.erase(id)
+	sorted.clear()
 	if nodes.has(id):
 		nodes[id].queue_free()
 		nodes.erase(id)
