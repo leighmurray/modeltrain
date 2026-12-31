@@ -21,8 +21,11 @@ var segs: Array = []      # [edge, dir], rear first
 var offset := 0.0         # from the start of segs[0] to the rear of the train
 var speed := 0.0          # signed, cm/s
 var regulator := 0.0      # 0..1
-var reverser := 1.0       # 1 forward, -1 back
-var brake := 0.0          # 0..1
+var reverser := 1.0       # 1 full forward gear, 0 mid-gear, -1 full backward gear
+var brake := 0.0          # 0..1, how far the brake handle is over
+var vacuum := 21.0        # inches of mercury in the train pipe; the brakes are off at 21
+var blowing := false      # safety valves lifting
+var pressure := 192.0     # boiler, pounds per square inch
 var rolled := 0.0
 var blocked := ""
 
@@ -114,14 +117,31 @@ func km_h() -> float:
 	return absf(speed) * 0.036 * 87.0
 
 
+## How hard the engine is working, 0..1. Notching up towards mid-gear uses less steam.
+func effort() -> float:
+	return regulator * pow(absf(reverser), 0.6)
+
+
 func step(delta: float, others: Array) -> void:
 	# Heavy trains gather way slowly and coast a long way.
 	var weight := 1.0 + 0.10 * (cars.size() - 1)
-	var pull: float = reverser * regulator * 9.0 * (1.0 - absf(speed) / MAX_SPEED)
+	# The brake handle lets air into the train pipe; the ejector takes longer to draw it out.
+	var wanted := 21.0 * (1.0 - brake)
+	vacuum = move_toward(vacuum, wanted, (17.0 if wanted < vacuum else 8.0) * delta)
+	var grip := 1.0 - vacuum / 21.0
+	var steam := effort()
+	# The fireman keeps up with moderate working; hard running draws the boiler down.
+	pressure += (0.55 * (200.0 - pressure) / 8.0 - 2.4 * steam * absf(speed) / MAX_SPEED) * delta
+	if pressure > 198.0:
+		blowing = true
+	if blowing:
+		pressure -= 1.5 * delta
+		blowing = pressure > 191.0
+	var pull: float = signf(reverser) * steam * 7.0 * (1.0 - absf(speed) / MAX_SPEED) * pressure / 192.0
 	speed += pull / weight * delta
-	var drag: float = (0.35 + 0.012 * absf(speed) + 16.0 * brake) * delta
-	speed = move_toward(speed, 0.0, drag if regulator < 0.02 or brake > 0.0 else drag * 0.3)
-	if absf(speed) < 0.02 and regulator < 0.02:
+	var drag: float = (0.15 + 0.004 * speed * speed + 14.0 * grip) * delta
+	speed = move_toward(speed, 0.0, drag)
+	if absf(speed) < 0.02 and steam < 0.02:
 		speed = 0.0
 	if speed == 0.0:
 		return

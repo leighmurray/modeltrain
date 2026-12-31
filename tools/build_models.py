@@ -1035,6 +1035,142 @@ def m_baseboard(c):  # the varnished frame and trestles that carry the layout
     p.done()
 
 
+# --- the driver's controls, shown on screen ---------------------------------
+# Drawn facing -Y. Moving parts are separate objects with their origins on the pivot,
+# in the positions that scripts/console.gd expects.
+
+def turned(p, mat, x, y, z, prof, seg=40):
+    """Lathe about an axis pointing at the viewer; profile heights run towards them."""
+    p.lathe(mat, (x, y, z), [(r, -h) for r, h in prof], "y", seg)
+
+
+def quadrant(p, x, z, r, a0, a1, y, notches, mat="CabBrass"):
+    pts = [(x + q * math.sin(a), z + q * math.cos(a)) for q, ds in ((r + .3, span(a0, a1, .06)), (r - .3, span(a0, a1, .06)[::-1])) for a in ds]
+    p.prism(mat, pts, y - .12, y + .12, "y", .03)
+    for i in range(notches + 1):
+        a = a0 + (a1 - a0) * (.06 + .88 * i / notches)
+        rot = Matrix.Rotation(a, 3, "Y")
+        cx, cz = x + (r + .3) * math.sin(a), z + (r + .3) * math.cos(a)
+        p.box(mat, cx - .09, cx + .09, y - .12, y + .12, cz - .12, cz + .14, .02, rot)
+    for a in (a0 + .05, a1 - .05):
+        turned(p, "CabSteel", x + r * math.sin(a), y - .12, z + r * math.cos(a), [(.16, 0), (.16, .07), (.1, .11), (0, .11)], 16)
+
+
+def gauge(p, x, z, r):
+    turned(p, "CabBlack", x, .5, z, [(0, 0), (r * .96, 0), (r * .96, 1.0), (0, 1.0)], 64)
+    turned(p, "CabBrass", x, -.35, z, [(r * .9, .05), (r * 1.0, 0), (r * 1.06, .1), (r * 1.07, .38), (r * 1.02, .52), (r * .95, .55), (r * .9, .46), (r * .885, .2)], 72)
+    for i in range(6):
+        a = TAU * (i + .5) / 6
+        turned(p, "CabSteel", x + r * .985 * math.sin(a), -.88, z + r * .985 * math.cos(a), [(.1, 0), (.1, .05), (.06, .08), (0, .08)], 12)
+
+
+def m_cab_controls(c):
+    p = Part(c, "Backplate")
+    p.prism("CabBlack", [(-23.2, -3), (-23.2, 3.6), (-22.2, 4.6), (22.4, 4.6), (23.4, 3.6), (23.4, -3)], 0, .5, "y", .08)
+    p.prism("CabBrass", [(-23.2, 4.45), (-22.2, 4.6), (22.4, 4.6), (23.4, 4.45), (22.5, 4.78), (-22.3, 4.78)], -.08, .55, "y", .03)
+    p.rivets("CabBlack", [(x, 0, 4.15) for x in span(-21.9, 22.1, .8)], (0, -1, 0), .13)
+    p.rivets("CabBlack", [(x, 0, z) for x in (-22.75, 22.95) for z in span(-1, 3.2, .8)], (0, -1, 0), .13)
+    # gauges on their stems, with syphon pipes
+    for x, z, r in ((2.2, 7.5, 2.45), (8.3, 7.9, 3.05), (14.4, 7.5, 2.45)):
+        gauge(p, x, z, r)
+        p.cyl("CabBrass", (x, .1, z - r - .55), .34, 1.3, seg=6, bevel=.05)
+        p.cyl("CabBrass", (x, .1, z - r - 1.05), .5, .35, seg=6, bevel=.05)
+    for x, d in ((2.2, -1), (14.4, 1)):
+        z = 3.9
+        loop = [(x, -.3, z + .4), (x, -.45, z - .2)] + [(x + d * (.75 - .75 * math.cos(a)), -.5 - .1 * math.sin(a), z - .5 - .75 * math.sin(a)) for a in span(0, PI, .25)] + [(x + d * 1.5, -.4, z + .2), (x + d * 1.5, .1, z + .55)]
+        p.tube("CabCopper", loop, .17, 12)
+    p.tube("CabCopper", [(-1.3, -.35, -3.2), (-1.3, -.35, 3.0), (-1.0, -.35, 3.5), (-.5, -.35, 3.75), (.4, -.3, 3.75)], .2, 12)
+    for z in (-1.6, 2.2):
+        p.box("CabBrass", -1.62, -.98, -.62, 0, z - .3, z + .3, .06)
+    # reverser: quadrant and floor stand
+    quadrant(p, -18, -3.2, 8.6, -.47, .47, -.35, 10)
+    p.box("CabBlack", -19.1, -16.9, -.5, 0, -3, 1.4, .12)
+    # regulator: stuffing box in the backhead, quadrant above
+    turned(p, "CabBlack", -6.6, 0, 3.0, [(2.0, 0), (2.0, .3), (1.85, .42), (0, .42)], 48)
+    turned(p, "CabBrass", -6.6, -.42, 3.0, [(1.25, 0), (1.25, .25), (1.0, .38), (.8, .4), (.8, .7), (0, .7)], 40)
+    for i in range(8):
+        a = TAU * (i + .5) / 8
+        p.cyl("CabSteel", (-6.6 + 1.62 * math.sin(a), -.5, 3.0 + 1.62 * math.cos(a)), .17, .22, "y", seg=6, bevel=.02)
+    quadrant(p, -6.6, 3.0, 5.0, -.92, .92, -.3, 8)
+    for a in (-.8, .8):
+        x0, z0, x1, z1 = -6.6 + 1.9 * math.sin(a), 3.0 + 1.9 * math.cos(a), -6.6 + 4.8 * math.sin(a), 3.0 + 4.8 * math.cos(a)
+        p.tube("CabBlack", [(x0, -.1, z0), (x1, -.2, z1)], .16, 10)
+    # vacuum brake: ejector body and its pipes
+    turned(p, "CabBrass", 19.7, .1, 4.6, [(1.95, 0), (2.05, .15), (2.05, .6), (1.8, .78), (1.1, .9), (.9, .92), (.9, 1.1), (0, 1.1)], 56)
+    for i in range(6):
+        a = TAU * i / 6
+        p.cyl("CabSteel", (19.7 + 1.72 * math.sin(a), -.72, 4.6 + 1.72 * math.cos(a)), .15, .2, "y", seg=6, bevel=.02)
+    p.cyl("CabBrass", (19.7, .2, 1.6), .75, 2.6, seg=28, bevel=.06)
+    p.cyl("CabBrass", (19.7, .2, .5), 1.05, .5, seg=6, bevel=.06)
+    p.tube("CabCopper", [(19.7, .1, .4), (19.7, .1, -3)], .5, 18)
+    # label plates
+    for x, z, w in ((-20.9, -1.9, 1.75), (-6.6, -1.9, 2.0), (16.2, -1.9, 1.45), (-12.4, -1.9, 1.6), (16.4, 2.3, .85), (22.4, 1.2, .7), (-21.9, 3.3, .42), (-14.1, 3.3, .42)):
+        p.box("CabPlate", x - w, x + w, -.12, 0, z - .45, z + .45, .05)
+    p.box("CabBrass", 8.3 - 3.7, 8.3 + 3.7, -.3, 0, -.75, 2.05, .1)
+    p.box("PlateRed", 8.3 - 3.45, 8.3 + 3.45, -.34, 0, -.5, 1.8, .03)
+    # whistle valve
+    p.cyl("CabBrass", (-12.4, -.4, 4.9), .42, 1.0, seg=24, bevel=.05)
+    turned(p, "CabBrass", -12.4, .2, 4.9, [(.6, 0), (.6, .3), (.45, .4), (0, .4)], 24)
+    p.done()
+
+    q = Part(c, "Reverser", (-18, -.75, -3.2))
+    q.prism("CabSteel", [(-.42, 0), (.42, 0), (.24, 11.2), (-.24, 11.2)], -.17, .17, "y", .06)
+    q.lathe("CabSteel", (0, 0, 11.1), [(.24, 0), (.3, .15), (.36, .8), (.4, 1.6), (.36, 2.3), (.28, 2.55), (0, 2.65)], "z", 24, 60)
+    q.tube("CabSteel", [(.5, -.1, 8.2), (.62, -.1, 11.4), (.72, -.1, 12.6), (.6, -.1, 13.2)], .1, 10)  # latch
+    q.box("CabBrass", .25, .72, -.28, .1, 7.9, 9.3, .05)
+    q.box("CabSteel", .34, .6, -.2, .06, 7.2, 8.0, .03)
+    q.done()
+    q = Part(c, "Regulator", (-6.6, -1.35, 3.0))
+    q.lathe("CabSteel", (0, 0, 0), [(0, -.42), (.55, -.42), (.68, -.28), (.68, .28), (.55, .42), (0, .42)], "y", 32)
+    q.prism("CabSteel", [(-.36, .4), (.36, .4), (.22, 4.6), (-.22, 4.6)], -.16, .16, "y", .06)
+    q.lathe("CabSteel", (0, 0, 4.4), [(.2, 0), (.26, .15), (.42, 1.0), (.44, 1.7), (.36, 2.5), (.2, 2.7), (.34, 2.95), (.34, 3.2), (.18, 3.42), (0, 3.45)], "z", 28, 60)
+    q.prism("CabSteel", [(-.34, -.4), (.34, -.4), (.24, -1.7), (-.24, -1.7)], -.14, .14, "y", .05)
+    q.cyl("CabBrass", (0, -.46, 0), .3, .2, "y", seg=6, bevel=.03)
+    q.done()
+    q = Part(c, "Brake", (19.7, -1.35, 4.6))
+    q.lathe("CabBrass", (0, 0, 0), [(0, -.4), (.5, -.4), (.62, -.25), (.62, .3), (0, .3)], "y", 28)
+    q.prism("CabBrass", [(-.34, .3), (.34, .3), (.2, 2.4), (-.2, 2.4)], -.15, .15, "y", .06)
+    q.lathe("CabWood", (0, 0, 2.3), [(.2, 0), (.34, .12), (.46, .8), (.48, 1.4), (.38, 2.1), (.2, 2.3), (0, 2.34)], "z", 28, 60)
+    q.cyl("CabSteel", (0, -.42, 0), .26, .18, "y", seg=6, bevel=.03)
+    q.done()
+    q = Part(c, "Whistle", (-12.4, -.55, 4.5))
+    for k in range(5):
+        z = -.18 - .36 * k
+        pts = [((.13 if k % 2 else .02) * math.cos(a), (.02 if k % 2 else .13) * math.cos(a), z + .24 * math.sin(a)) for a in span(0, TAU, .35)]
+        q.tube("CabSteel", pts, .045, 8)
+    q.lathe("CabWood", (0, 0, -3.5), [(0, 0), (.3, .02), (.42, .3), (.4, .9), (.26, 1.4), (.14, 1.6), (0, 1.62)], "z", 24, 60)
+    q.done()
+    for name, x, z, r in (("NeedleSteam", 2.2, 7.5, 2.45), ("NeedleSpeed", 8.3, 7.9, 3.05), ("NeedleVacuum", 14.4, 7.5, 2.45)):
+        q = Part(c, name, (x, -.68, z))
+        q.prism("Groove", [(-.1, -r * .28), (.1, -r * .28), (.075, r * .5), (.02, r * .78), (-.02, r * .78), (-.075, r * .5)], -.025, .025, "y")
+        q.cyl("CabBrass", (0, -.05, 0), .2, .12, "y", seg=20, bevel=.03)
+        q.done()
+
+
+def m_lever_frame(c):  # signal-box diagram in its case, with one lever for each set of points
+    p = Part(c, "Case")
+    for a, b, q, r in ((-9.5, 9.5, 3.5, 4.3), (-9.5, 9.5, 12.0, 12.8), (-9.5, -8.7, 4.2, 12.1), (8.7, 9.5, 4.2, 12.1)):
+        p.box("CabWood", a, b, -.55, .5, q, r, .14, seg=3)
+    p.box("CabWood", -9.0, 9.0, .1, .5, 4, 12.3, .02)
+    p.box("CabWood", -9.8, 9.8, -.75, .5, 12.7, 13.05, .1, seg=3)
+    for x in (-8.7, 8.7):
+        for z in (4.3, 12.0):
+            p.box("CabBrass", x - .5, x + .5, -.6, -.5, z - .5, z + .5, .03)
+            turned(p, "CabSteel", x, -.6, z, [(.13, 0), (.13, .05), (0, .07)], 14)
+    p.box("CabBlack", -9.8, 9.8, -2.2, .5, -2.4, .1, .12)
+    p.box("CabBrass", -9.8, 9.8, -2.26, -2.1, -.12, .06, .03)
+    for x in (-5, 0, 5):
+        p.box("Groove", x - .45, x + .45, -2.0, 0, .08, .13, 0)
+        p.box("CabPlate", x + .95, x + 3.3, -2.32, -2.1, -1.75, -.55, .04)
+    p.done()
+    for i, x in enumerate((-5, 0, 5)):
+        q = Part(c, f"Lever{i}", (x, -1.0, -1.6))
+        q.box("CabBlack", -.3, .3, -.14, .14, 0, 3.7, .05)
+        q.box("CabBrass", -.36, .36, -.22, -.1, 2.35, 3.05, .03)
+        q.lathe("CabSteel", (0, 0, 3.6), [(.2, 0), (.26, .1), (.33, .7), (.34, 1.2), (.24, 1.7), (0, 1.76)], "z", 24, 60)
+        q.done()
+
+
 def build():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     for name, fn in list(globals().items()):

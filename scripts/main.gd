@@ -5,7 +5,7 @@ const TrackPlan = preload("res://scripts/track.gd")
 const Train = preload("res://scripts/train.gd")
 const Surfaces = preload("res://scripts/surfaces.gd")
 const Sounds = preload("res://scripts/sounds.gd")
-const Diagram = preload("res://scripts/diagram.gd")
+const Console = preload("res://scripts/console.gd")
 
 const MODELS := "res://assets/models/"
 const CRANK := 0.34
@@ -42,21 +42,15 @@ var focus := Vector3(4, 2, 34)
 var spot := 0
 var evening := 0.001
 var evening_on := false
-var chuff_at := 0.0
-var clack_at := 0.0
 var drag := ""
 var note_time := 0.0
 
 var ui: Control
-var speed_label: Label
 var note: Label
-var regulator_slider: VSlider
-var brake_slider: VSlider
-var direction_button: Button
 var view_button: Button
 var light_button: Button
-var diagram: Diagram
-var name_label: Label
+var whistling := false
+var space_brake := false
 
 
 func _ready() -> void:
@@ -70,8 +64,10 @@ func _ready() -> void:
 	_add_train(["loco", "open_wagon", "van", "open_wagon"], 3, 1, 70.0, {"Paint": "26272b", "WheelPaint": "1c1c1f"})
 	sounds = Sounds.new()
 	add_child(sounds)
+	for t in trains:
+		sounds.add_train(t)
 	_build_ui()
-	trains[0].regulator = 0.38
+	trains[0].regulator = 0.2
 	choose(0)
 	_pose_all()
 	_place_camera(1.0)
@@ -515,8 +511,6 @@ func _pose(t: Train, j: int, car: Dictionary) -> void:
 
 func choose(i: int) -> void:
 	current = i
-	if regulator_slider:
-		_sync_controls()
 
 
 func throw_points(end: Vector2i) -> void:
@@ -527,7 +521,7 @@ func throw_points(end: Vector2i) -> void:
 				say("A train is standing on those points")
 				return
 	plan.points[end] = 1 - plan.points[end]
-	sounds.clack.play()
+	sounds.clunk()
 
 
 # --- every frame ----------------------------------------------------------
@@ -541,20 +535,13 @@ func _process(delta: float) -> void:
 	if t.blocked != "":
 		say(t.blocked)
 		t.blocked = ""
-		_sync_controls()
 	_pose_all()
 	for i in trains.size():
 		var x: Train = trains[i]
-		steam[i].amount_ratio = clampf(0.12 + x.regulator * 0.9 * clampf(0.3 + absf(x.speed) / 6.0, 0.0, 1.0), 0.05, 1.0)
-	# Four exhaust beats to each turn of the driving wheels.
-	var beat := absf(t.rolled) / (TAU * DRIVER_R) * 4.0
-	if absf(beat - chuff_at) >= 1.0:
-		chuff_at = beat
-		if t.regulator > 0.02:
-			sounds.chuff(t.regulator, absf(t.speed))
-	if absf(t.rolled - clack_at) > 22.0:
-		clack_at = t.rolled
-		sounds.clack.play()
+		steam[i].amount_ratio = clampf(0.12 + x.effort() * 0.9 * clampf(0.3 + absf(x.speed) / 6.0, 0.0, 1.0), 0.05, 1.0)
+	for x in trains:
+		var at: Vector2 = x.behind(6.0)
+		sounds.run(x, cam.position.distance_to(Vector3(at.x, 3.0, at.y)), delta)
 	var goal := 1.0 if evening_on else 0.0
 	if evening != goal or delta == 0.0:
 		evening = move_toward(evening, goal, delta * 0.45)
@@ -564,9 +551,6 @@ func _process(delta: float) -> void:
 	_place_camera(delta)
 	note_time -= delta
 	note.visible = note_time > 0.0
-	speed_label.text = "%d" % roundi(t.km_h())
-	direction_button.disabled = t.speed != 0.0
-	diagram.queue_redraw()
 
 
 func _place_camera(delta: float) -> void:
@@ -594,7 +578,7 @@ func _place_camera(delta: float) -> void:
 		"Footplate":
 			# Leaning out of the cab, looking along the boiler.
 			var node: Node3D = stock[current][0].node
-			var side := 1.0 if t.reverser > 0.0 else -1.0
+			var side := 1.0 if t.reverser >= 0.0 else -1.0
 			eye = node.to_global(Vector3(-2.2, 3.7, 2.0))
 			target = node.to_global(Vector3(-2.2 + 14.0 * side, 2.7, 2.0))
 			fov = 58.0
@@ -629,16 +613,13 @@ func _keys(delta: float) -> void:
 	if Input.is_key_pressed(KEY_DOWN): turn -= 1.0
 	if turn != 0.0:
 		t.regulator = clampf(t.regulator + turn * delta * 0.5, 0.0, 1.0)
-		_sync_controls()
-	var braking := Input.is_key_pressed(KEY_SPACE)
-	if braking:
-		t.regulator = 0.0
+	if Input.is_key_pressed(KEY_SPACE):
+		t.regulator = move_toward(t.regulator, 0.0, delta * 3.0)
 		t.brake = move_toward(t.brake, 1.0, delta * 2.0)
-		_sync_controls()
-	elif drag != "brake" and t.brake > 0.0 and brake_slider.get_meta("key", false):
+		space_brake = true
+	elif space_brake:
 		t.brake = 0.0
-		_sync_controls()
-	brake_slider.set_meta("key", braking)
+		space_brake = false
 	var move := Vector2.ZERO
 	if Input.is_physical_key_pressed(KEY_A): move.x -= 1.0
 	if Input.is_physical_key_pressed(KEY_D): move.x += 1.0
@@ -677,12 +658,15 @@ func _unhandled_input(e: InputEvent) -> void:
 			_pan(-e.relative * distance * 0.0007)
 	elif e is InputEventMagnifyGesture:
 		distance = clampf(distance / e.factor, 11.0, 260.0)
+	elif e is InputEventKey and e.keycode == KEY_H and not e.echo:
+		blow(e.pressed)
 	elif e is InputEventKey and e.pressed and not e.echo:
 		match e.keycode:
 			KEY_R: reverse()
 			KEY_C: set_view((view + 1) % VIEWS.size())
 			KEY_L: toggle_evening()
-			KEY_H: sounds.whistle.play()
+			KEY_LEFT: _notch(-0.2)
+			KEY_RIGHT: _notch(0.2)
 			KEY_TAB: choose((current + 1) % trains.size())
 			KEY_U: ui.visible = not ui.visible
 
@@ -692,20 +676,33 @@ func reverse() -> void:
 	if t.speed != 0.0:
 		say("Stop before changing direction")
 		return
-	t.reverser = -t.reverser
-	_sync_controls()
+	t.reverser = -signf(t.reverser) if t.reverser != 0.0 else 1.0
+	sounds.notch()
+
+
+func _notch(by: float) -> void:
+	var t: Train = trains[current]
+	var to := clampf(snappedf(t.reverser + by, 0.2), -1.0, 1.0)
+	if to != t.reverser:
+		t.reverser = to
+		sounds.notch()
+
+
+func blow(on: bool) -> void:
+	whistling = on
+	sounds.whistle(on)
 
 
 func set_view(i: int) -> void:
 	view = i
 	if VIEWS[view] == "Follow":
 		distance = minf(distance, 48.0)
-	view_button.text = "Camera: " + VIEWS[view]
+	view_button.text = VIEWS[view] + (" camera" if view < 2 else "")
 
 
 func toggle_evening() -> void:
 	evening_on = not evening_on
-	light_button.text = "Light: " + ("Evening" if evening_on else "Day")
+	light_button.text = "Evening" if evening_on else "Daylight"
 
 
 func say(text: String) -> void:
@@ -713,7 +710,7 @@ func say(text: String) -> void:
 	note_time = 3.0
 
 
-# --- control panel --------------------------------------------------------
+# --- controls on screen ---------------------------------------------------
 
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
@@ -721,126 +718,72 @@ func _build_ui() -> void:
 	ui = Control.new()
 	ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ui.theme = _theme()
+	var th := Theme.new()
+	th.default_font = preload("res://assets/fonts/Cabin.ttf")
+	th.default_font_size = 20
+	th.set_color("font_color", "Label", Color("f2ead6"))
+	ui.theme = th
 	layer.add_child(ui)
 
-	var left := _panel(Control.PRESET_BOTTOM_LEFT, Vector2(20, -20))
-	var lv := VBoxContainer.new()
-	left.add_child(lv)
-	diagram = Diagram.new()
-	diagram.game = self
-	diagram.custom_minimum_size = Vector2(380, 180)
-	lv.add_child(diagram)
-	var hint := Label.new()
-	hint.text = "Click a yellow dot to change the points"
-	hint.add_theme_font_size_override("font_size", 13)
-	hint.modulate.a = 0.65
-	lv.add_child(hint)
+	for what in ["frame", "cab"]:
+		var c := Console.new()
+		c.setup(self, what)
+		ui.add_child(c)
+		c.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT if what == "frame" else Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_KEEP_SIZE)
+		c.position.x += 14.0 if what == "frame" else -14.0
 
-	var right := _panel(Control.PRESET_BOTTOM_RIGHT, Vector2(-20, -20))
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 18)
-	right.add_child(row)
-	regulator_slider = _lever(row, "Regulator", func(v): trains[current].regulator = v)
-	brake_slider = _lever(row, "Brake", func(v): trains[current].brake = v)
-	var col := VBoxContainer.new()
-	col.custom_minimum_size.x = 170
-	row.add_child(col)
-	name_label = Label.new()
-	col.add_child(name_label)
-	var sp := HBoxContainer.new()
-	col.add_child(sp)
-	speed_label = Label.new()
-	speed_label.add_theme_font_size_override("font_size", 46)
-	sp.add_child(speed_label)
-	var unit := Label.new()
-	unit.text = "km/h to scale"
-	unit.size_flags_vertical = Control.SIZE_SHRINK_END
-	unit.modulate.a = 0.65
-	sp.add_child(unit)
-	direction_button = _button(col, "Forward", reverse)
-	_button(col, "Whistle", func(): sounds.whistle.play())
-	_button(col, "Other train", func(): choose((current + 1) % trains.size()))
-
-	var top := _panel(Control.PRESET_TOP_RIGHT, Vector2(-20, 20))
-	var tr := HBoxContainer.new()
-	top.add_child(tr)
-	view_button = _button(tr, "Camera: Orbit", func(): set_view((view + 1) % VIEWS.size()))
-	light_button = _button(tr, "Light: Day", toggle_evening)
+	row.add_theme_constant_override("separation", 10)
+	ui.add_child(row)
+	view_button = _plate(row, "Orbit camera", func(): set_view((view + 1) % VIEWS.size()))
+	light_button = _plate(row, "Daylight", toggle_evening)
+	row.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 18)
+	row.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 
 	note = Label.new()
-	note.add_theme_stylebox_override("normal", _style(Color(0.08, 0.08, 0.075, 0.85), 12))
+	note.add_theme_stylebox_override("normal", enamel(16))
+	note.add_theme_font_size_override("font_size", 24)
+	ui.add_child(note)
 	note.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	note.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	note.position.y = 24
-	ui.add_child(note)
+	note.position.y = 26
+	note.visible = false
 
 
-func _panel(corner: int, shift: Vector2) -> PanelContainer:
-	var p := PanelContainer.new()
-	ui.add_child(p)
-	p.set_anchors_and_offsets_preset(corner)
-	p.grow_horizontal = Control.GROW_DIRECTION_BEGIN if shift.x < 0 else Control.GROW_DIRECTION_END
-	p.grow_vertical = Control.GROW_DIRECTION_BEGIN if shift.y < 0 else Control.GROW_DIRECTION_END
-	p.offset_left += shift.x
-	p.offset_right += shift.x
-	p.offset_top += shift.y
-	p.offset_bottom += shift.y
-	return p
-
-
-func _lever(parent: Node, text: String, changed: Callable) -> VSlider:
-	var col := VBoxContainer.new()
-	parent.add_child(col)
-	var s := VSlider.new()
-	s.max_value = 1.0
-	s.step = 0.01
-	s.custom_minimum_size = Vector2(64, 150)
-	s.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	s.focus_mode = Control.FOCUS_NONE
-	s.value_changed.connect(changed)
-	col.add_child(s)
-	var l := Label.new()
-	l.text = text
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(l)
-	return s
-
-
-func _button(parent: Node, text: String, action: Callable) -> Button:
+## An engraved brass plate that works as a button.
+func _plate(parent: Node, text: String, action: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
+	b.custom_minimum_size = Vector2(196, 56)
 	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	for state in [["normal", 1.0], ["hover", 1.14], ["pressed", 0.82]]:
+		var s := StyleBoxTexture.new()
+		s.texture = preload("res://assets/ui/plate.png")
+		s.set_texture_margin_all(20)
+		s.modulate_color = Color(state[1], state[1], state[1])
+		s.set_content_margin_all(12)
+		s.content_margin_left = 40
+		s.content_margin_right = 40
+		b.add_theme_stylebox_override(state[0], s)
+	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(c, Color("2a1b0a"))
 	b.pressed.connect(action)
 	parent.add_child(b)
 	return b
 
 
-func _style(c: Color, pad: float) -> StyleBoxFlat:
+## Vitreous enamel, as on a station sign.
+func enamel(pad: float) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
-	s.bg_color = c
-	s.set_corner_radius_all(4)
+	s.bg_color = Color("173a2c")
+	s.border_color = Color("e9e1c8")
+	s.set_border_width_all(2)
+	s.set_corner_radius_all(5)
+	s.set_expand_margin_all(2)
 	s.set_content_margin_all(pad)
+	s.content_margin_top = pad * 0.6
+	s.content_margin_bottom = pad * 0.6
+	s.shadow_color = Color(0, 0, 0, 0.45)
+	s.shadow_size = 6
 	return s
-
-
-func _theme() -> Theme:
-	var th := Theme.new()
-	th.default_font_size = 16
-	th.set_stylebox("panel", "PanelContainer", _style(Color(0.08, 0.08, 0.075, 0.82), 14))
-	th.set_stylebox("normal", "Button", _style(Color(0.2, 0.2, 0.19), 8))
-	th.set_stylebox("hover", "Button", _style(Color(0.28, 0.28, 0.26), 8))
-	th.set_stylebox("pressed", "Button", _style(Color(0.94, 0.72, 0.29), 8))
-	th.set_stylebox("disabled", "Button", _style(Color(0.14, 0.14, 0.135), 8))
-	th.set_color("font_color", "Button", Color("ece7da"))
-	th.set_color("font_disabled_color", "Button", Color("7d7a70"))
-	th.set_color("font_color", "Label", Color("ece7da"))
-	return th
-
-
-func _sync_controls() -> void:
-	var t: Train = trains[current]
-	regulator_slider.set_value_no_signal(t.regulator)
-	brake_slider.set_value_no_signal(t.brake)
-	direction_button.text = "Forward" if t.reverser > 0.0 else "Reverse"
-	name_label.text = ["Passenger train", "Goods train"][current]

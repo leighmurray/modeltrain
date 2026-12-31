@@ -1,53 +1,73 @@
 extends Control
-## The signal-box diagram: the plan in miniature, live trains, and points to click.
+## The signal-box diagram: the plan painted on cream enamel, with live trains.
+
+const FONT := preload("res://assets/fonts/Cabin.ttf")
+const INK := Color("26221d")
 
 var game
-const PAD := 14.0
 
 
 func to_panel(p: Vector2) -> Vector2:
-	var k := minf((size.x - PAD * 2.0) / 232.0, (size.y - PAD * 2.0) / 108.0)
-	return size / 2.0 + Vector2(p.x, p.y - 5.0) * k
+	var k := minf((size.x - 90.0) / 232.0, (size.y - 70.0) / 100.0)
+	return Vector2(size.x / 2.0, size.y / 2.0 + 14.0) + Vector2(p.x, p.y - 5.0) * k
+
+
+func _words(text: String, at: Vector2, px: int, colour := INK) -> void:
+	var w := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	draw_string(FONT, at - Vector2(w / 2.0, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, colour)
 
 
 func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color("e4dac0"))
+	draw_rect(Rect2(Vector2.ONE * 12.0, size - Vector2.ONE * 24.0), INK, false, 3.0)
+	_words("ELDERWICK  SIGNAL  BOX", Vector2(size.x / 2.0, 205), 38)
+	var a := to_panel(Vector2(-33, 41.5))
+	draw_rect(Rect2(a - Vector2(0, 17), Vector2(to_panel(Vector2(33, 0)).x - a.x, 20)), Color("a9a08a"))
+	_words("STATION", Vector2(size.x / 2.0, a.y - 26), 26)
 	var plan = game.plan
 	for e in plan.edges:
 		var line := PackedVector2Array()
-		for i in range(0, e.pts.size(), 12):
+		for i in range(0, e.pts.size(), 8):
 			line.append(to_panel(e.pts[i]))
 		line.append(to_panel(e.pts[-1]))
-		draw_polyline(line, Color("8d8a80"), 2.0, true)
+		draw_polyline(line, INK, 9.0, true)
+	var tunnel := PackedVector2Array()
+	for i in 40:
+		tunnel.append(to_panel(plan.at(4, lerpf(game.layout.tunnel[0], game.layout.tunnel[1], i / 39.0))))
+	draw_polyline(tunnel, Color("a9a08a"), 26.0, true)
+	draw_polyline(tunnel, INK, 4.0, true)
+	_words("TUNNEL", tunnel[20] + Vector2(-74, 30), 26)
+	var n := 0
 	for end in plan.points:
+		n += 1
 		var to: Vector2i = plan.links[end][plan.points[end]]
 		var line := PackedVector2Array()
-		for i in 12:
-			var d := 34.0 * i / 11.0
+		for i in 14:
+			var d := 30.0 * i / 13.0
 			line.append(to_panel(plan.at(to.x, d if to.y == 0 else plan.edges[to.x].len - d)))
-		draw_polyline(line, Color("f0b849"), 3.5, true)
+		draw_polyline(line, Color("d79a1e"), 11.0, true)
 		var c := to_panel(plan.end_pos(end))
-		draw_circle(c, 7.0, Color("1d1c1a"))
-		draw_circle(c, 5.0, Color("f0b849"))
+		draw_circle(c, 21.0, INK, true, -1.0, true)
+		draw_circle(c, 17.0, Color("f3c64a"), true, -1.0, true)
+		_words(str(n), c + Vector2(0, 9), 27)
 	for i in game.trains.size():
-		var t = game.trains[i]
 		var line := PackedVector2Array()
-		for p in t.samples():
+		for p in game.trains[i].samples():
 			line.append(to_panel(p))
-		var col := Color("ff6a4d") if i == game.current else Color("7fb3c8")
-		draw_polyline(line, col, 6.0, true)
-		draw_circle(line[0], 4.5, col.lightened(0.4))
+		var col := Color("c2261a") if i == game.current else Color("2c6486")
+		draw_polyline(line, INK, 21.0, true)
+		draw_polyline(line, col, 15.0, true)
+		draw_circle(line[0], 11.0, INK, true, -1.0, true)
+		draw_circle(line[0], 7.0, col.lightened(0.55), true, -1.0, true)
 
 
-func _gui_input(e: InputEvent) -> void:
-	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-		for end in game.plan.points:
-			if to_panel(game.plan.end_pos(end)).distance_to(e.position) < 16.0:
-				game.throw_points(end)
-				accept_event()
+func click(at: Vector2) -> void:
+	for end in game.plan.points:
+		if to_panel(game.plan.end_pos(end)).distance_to(at) < 34.0:
+			game.throw_points(end)
+			return
+	for i in game.trains.size():
+		for p in game.trains[i].samples():
+			if to_panel(p).distance_to(at) < 26.0:
+				game.choose(i)
 				return
-		for i in game.trains.size():
-			for p in game.trains[i].samples():
-				if to_panel(p).distance_to(e.position) < 9.0:
-					game.choose(i)
-					accept_event()
-					return

@@ -7,25 +7,28 @@ A realistic HO-scale (1:87) model railway in Godot 4.7, modelled in Blender. One
 - **Browser:** every push to `master` publishes a build to GitHub Pages (Settings > Pages > Source: GitHub Actions).
 - **Desktop:** builds are paused while a report of the Windows version relaunching itself on closing is investigated.
 
+Take hold of the regulator, reverser and brake and swing them, or use the keys. Pull the chain to whistle.
+The levers under the signal-box diagram work the points.
+
 | Key | |
 | --- | --- |
 | Up / Down | Regulator |
-| Space | Brake |
-| R | Forward / reverse, when stopped |
-| C | Camera: orbit, follow, lineside, footplate |
-| L | Day / evening |
-| H | Whistle |
-| Tab | Other train |
+| Left / Right | Notch the reverser |
+| R | Reverse direction, when stopped |
+| Space | Vacuum brake |
+| H | Whistle, for as long as it is held |
+| Tab | Drive the other train |
+| C / L | Camera / daylight and evening |
 | Drag, wheel, WASD | Look around, zoom, move |
 | U | Hide the controls |
-
-Click the yellow dots on the diagram to change the points.
 
 ## Rebuild the assets
 
     pip install bpy numpy scipy pillow
     python tools/textures.py        # material maps
     python tools/build_models.py    # vehicles, buildings, trees; also writes tools/models.blend
+    python tools/instruments.py     # gauge faces and brass plate
+    python tools/audio.py           # sounds, from the recordings in tools/recordings (needs ffmpeg)
     python tools/build_layout.py    # track, terrain, ballast, grass
 
 Edit `tools/models.blend` by hand and re-export it with
@@ -37,3 +40,6 @@ Edit `tools/models.blend` by hand and re-export it with
     godot --headless --path . --fixed-fps 60 -s tests/check.gd
 
 The workshop lighting images come from the CC0 `@pmndrs/assets` package.
+
+Sound sources and licences are in `tools/recordings/CREDITS.md`. The steam in the drain cocks and safety valves is adapted from
+a [Work With Sounds](https://commons.wikimedia.org/wiki/File:WWS_PrussianpassengersteamlocomotiveP-8.ogg) recording, CC BY 4.0. The typeface is Cabin (SIL Open Font License).
