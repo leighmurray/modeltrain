@@ -433,6 +433,21 @@ func _working(m) -> void:
 	await process_frame
 
 
+## Every button, card and tool answers with a sound that exists.
+func _sounds(m) -> void:
+	var missing := []
+	for id in m.sounds.TOUCH:
+		var n: int = m.sounds.TOUCH[id][1]
+		for k in maxi(n, 1):
+			var name: String = "%s_%d" % [id, k] if n else id
+			if not m.sounds.bank.has(name) or m.sounds.bank[name] == null:
+				missing.append(name)
+		m.sounds.touch(id)
+	ok(missing.is_empty(), "every touch has its sound %s" % [missing])
+	var silent: Array = m.ui.find_children("*", "Button", true, false).filter(func(b): return b.button_down.get_connections().is_empty())
+	ok(silent.is_empty(), "no button is silent (%d of %d)" % [silent.size(), m.ui.find_children("*", "Button", true, false).size()])
+
+
 ## Work the levers on screen with a mouse.
 func _controls(m) -> void:
 	var cab = m.ui.get_children().filter(func(c): return "kind" in c and c.kind == "cab")[0]
@@ -575,6 +590,7 @@ func _initialize() -> void:
 	_building(m)
 	await process_frame
 	await _working(m)
+	_sounds(m)
 	await _controls(m)
 	print("%d failed" % fails)
 	quit(1 if fails else 0)

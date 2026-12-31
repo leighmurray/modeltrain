@@ -131,6 +131,7 @@ var bank := {}
 var voices := {}
 var loops := {}
 var level := {}
+var digger: AudioStreamPlayer
 var pool: Array = []         # placed in the scene as they are needed
 var next := 0
 var passed := {}             # vehicle -> rail joints each axle has gone over
@@ -141,15 +142,18 @@ var horn_level := 0.0
 
 
 func _ready() -> void:
-	for id in ["simmer", "jet", "roar", "rolling", "brakes", "scrape", "whistle_hold", "clunk", "notch", "chime", "crash", "buffers_0", "buffers_1", "impact_0", "impact_1", "impact_2"]:
+	for id in ["simmer", "jet", "roar", "rolling", "brakes", "scrape", "whistle_hold", "clunk", "notch", "chime", "grip", "drawer_open", "drawer_shut", "digging", "pry", "coal", "crate", "offer", "till", "refuse", "crash", "buffers_0", "buffers_1", "impact_0", "impact_1", "impact_2"]:
 		bank[id] = load(AUDIO + id + ".wav")
 	for i in 4:
 		for l in ["slow", "mid", "fast"]:
 			bank["echo_%d" % i] = load(AUDIO + "echo_%d.wav" % i)
 			bank["chuff_%s_%d" % [l, i]] = load(AUDIO + "chuff_%s_%d.wav" % [l, i])
+	for row in [["press", 3], ["card", 4], ["hammer", 3], ["spade", 3]]:
+		for i in row[1]:
+			bank["%s_%d" % [row[0], i]] = load(AUDIO + "%s_%d.wav" % [row[0], i])
 	for i in 3:
 		bank["joint_%d" % i] = load(AUDIO + "joint_%d.wav" % i)
-	for id in ["simmer", "jet", "roar", "rolling", "brakes", "scrape", "whistle_hold"]:
+	for id in ["simmer", "jet", "roar", "rolling", "brakes", "scrape", "digging", "whistle_hold"]:
 		var s: AudioStreamWAV = bank[id]
 		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		s.loop_begin = 0
@@ -159,6 +163,10 @@ func _ready() -> void:
 		loops[id].stream = bank[id]
 		add_child(loops[id])
 		level[id] = FAR
+	digger = AudioStreamPlayer.new()
+	digger.stream = bank.digging
+	digger.volume_db = -14.0
+	add_child(digger)
 	for i in 14:
 		pool.append(source(null))
 		add_child(pool[i])
@@ -284,7 +292,37 @@ func toot(e) -> void:
 
 
 func chime() -> void:
-	_once("chime", -12.0)
+	_once("chime", -11.0)
+
+
+# How loud each of the interface's own sounds is, in decibels, and how many takes there are of it.
+const TOUCH := {"press": [-15.0, 3], "card": [-13.0, 4], "hammer": [-14.0, 3], "spade": [-12.0, 3], "drawer_open": [-13.0, 0], "drawer_shut": [-13.0, 0],
+	"grip": [-17.0, 0], "pry": [-13.0, 0], "offer": [-22.0, 0], "till": [-12.0, 0], "refuse": [-14.0, 0]}
+var last_take := {}
+
+
+## A sound made by the player's own hand, so it has no place in the scene.
+func touch(id: String) -> void:
+	var row: Array = TOUCH[id]
+	if row[1] == 0:
+		_once(id, row[0])
+		return
+	var k: int = (last_take.get(id, randi()) + 1 + randi() % (row[1] - 1)) % row[1]   # never the same take twice running
+	last_take[id] = k
+	_once("%s_%d" % [id, k], row[0])
+
+
+## Digging goes on for as long as the brush is held down.
+func dig(on: bool) -> void:
+	if on and not digger.playing:
+		digger.play(randf() * 1.5)
+	elif not on:
+		digger.stop()
+
+
+## Loading or emptying a wagon.
+func handle(cargo: String, at: Vector3, near: float) -> void:
+	_play("coal" if cargo == "coal" else "crate", near - 13.0, randf_range(0.95, 1.05), at)
 
 
 func drop(e) -> void:

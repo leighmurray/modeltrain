@@ -253,6 +253,10 @@ func _gui_input(e: InputEvent) -> void:
 		var id := _control_at(e.position)
 		if e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
 			held = id
+			if id in LEVERS or id == "Whistle":
+				game.sounds.touch("grip")
+			elif id == "Engine":
+				game.sounds.touch("press")
 			if id in LEVERS:
 				grab_offset = _angle_to(id, e.position) - _angle_of(id)
 			elif id == "Whistle":
@@ -271,7 +275,7 @@ func _gui_input(e: InputEvent) -> void:
 			if held == "Whistle":
 				game.blow(false)
 			elif held in LEVERS:
-				game.sounds.clunk()
+				game.sounds.touch("grip")
 			held = ""
 			accept_event()
 		elif e.pressed and id in LEVERS and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:

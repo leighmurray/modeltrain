@@ -264,6 +264,7 @@ func _drag() -> void:
 
 func _release() -> void:
 	if held and tool == "land":
+		game.sounds.dig(false)
 		game.land.solidify()
 		game.scenery.settle()
 		game.changed()
@@ -273,6 +274,7 @@ func _release() -> void:
 # --- land -----------------------------------------------------------------
 
 func _shape(delta: float) -> void:
+	game.sounds.dig(true)
 	if brush in ["raise", "lower", "level", "smooth"]:
 		var pace: float = {"raise": 9.0, "lower": 7.0, "level": 7.0, "smooth": 9.0}[brush]
 		game.land.sculpt(under, brush_size, brush, pace * delta, level_at)
@@ -314,6 +316,7 @@ func _place() -> void:
 	if why != "":
 		if last == Vector2.INF:
 			game.say(why)
+			game.sounds.touch("refuse")
 		return
 	var spec: Dictionary = Scenery.KINDS[kind]
 	if not game.spend(spec.get("price", 0)):
@@ -342,7 +345,7 @@ func _place() -> void:
 	if op.has("base"):
 		game.land.solidify()
 		game.scenery.settle()
-	game.sounds.knock(-14.0, 2.0)
+	game.sounds.touch("spade" if spec.box[0] < 1.6 or kind == "fence" else "hammer")
 	game.changed()
 
 
@@ -366,7 +369,7 @@ func _remove() -> void:
 		undos.append({"what": "lift", "edge": e, "data": game.plan.edges[e].duplicate(true)})
 		_lift(e)
 	_trim()
-	game.sounds.knock(-14.0, 2.0)
+	game.sounds.touch("pry")
 	game.changed()
 
 
@@ -588,13 +591,15 @@ func _click_track() -> void:
 		start = _snap(under)
 		if start.has("line") and start.has("beside"):
 			start.erase("beside")
+		game.sounds.touch("spade")
 		return
 	plan_now = _propose()
 	if plan_now.why != "":
 		game.say(plan_now.why)
+		game.sounds.touch("refuse")
 		return
 	var end := lay(plan_now.pts, start, plan_now.b)
-	game.sounds.clunk()
+	game.sounds.touch("hammer")
 	# carry on from where this piece stopped, unless it has joined something
 	if _joined(plan_now.b):
 		_stop_track()

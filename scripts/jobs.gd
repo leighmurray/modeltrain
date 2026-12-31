@@ -151,6 +151,7 @@ func _new_call() -> void:
 	var n := randi_range(1, mini(3, o[3]))
 	calls.append({"id": next_id, "cargo": o[2], "from": o[0].id, "to": o[1].id, "n": n, "loaded": 0, "done": 0, "pay": n * int(15 + _gap(o[0], o[1]) * 0.1)})
 	next_id += 1
+	game.sounds.touch("offer")
 
 
 func _new_person() -> void:
@@ -248,7 +249,7 @@ func _load(v, delta: float) -> void:
 			return
 		working[v] = 0.0
 		var at_place: Vector3 = v.body.global_position
-		game.sounds.knock(game.near(at_place) - 4.0, 3.0, at_place)
+		game.sounds.handle(v.spec.carries, at_place, game.near(at_place))
 		if unloading:
 			v.load = {}
 			delivered += 1

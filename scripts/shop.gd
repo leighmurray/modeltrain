@@ -127,7 +127,7 @@ func buy(kind: String) -> bool:
 		v.lift_from = Transform3D(Basis(Vector3.UP, -t.heading(t.origins[i]).angle()), Vector3(p.x, 30.0, p.y))
 	hint.text = "You have £%d" % game.money
 	game.say("%s bought" % spec.label)
-	game.sounds.chime()
+	game.sounds.touch("till")
 	if panel.visible:
 		game.toggle_shop()
 	game.show_spot(t.behind(t.length / 2.0))
@@ -158,7 +158,7 @@ func choose(v) -> void:
 			s.set_border_width_all(2)
 			s.set_corner_radius_all(4)
 			b.add_theme_stylebox_override(state, s)
-		b.pressed.connect(func(): paint(p))
+		b.pressed.connect(func(): game.sounds.touch("card"); paint(p))
 		bench.add_child(b)
 	game._plate(bench, "-", func(): number(-1), 56)
 	game._plate(bench, "+", func(): number(1), 56)
@@ -214,6 +214,7 @@ func sell() -> void:
 			if c.kind == v.spec.with and absi(v.train.cars.find(c) - v.train.cars.find(v)) == 1:
 				going.append(c)
 	game.earn(v.spec.price / 2)
+	game.sounds.touch("till")
 	for c in going:
 		game.withdraw(c)
 	show_page("mine")

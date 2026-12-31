@@ -189,17 +189,6 @@ def ironwork():
         t = np.arange(m) / SR
         y = sum(a * np.sin(2 * np.pi * fr * t + i) * np.exp(-t * d) for i, (fr, d, a) in enumerate(modes))
         return (y + noise * band(rng.standard_normal(m), lo, hi) * np.exp(-t * 60)) * np.clip(t / .0015, 0, 1)
-    save("notch", struck([(620, 46, .7), (1480, 60, .45), (2710, 85, .25), (230, 40, .8)], .22, 1.0, 500, 4000), .5)
-    a = struck([(96, 17, 1), (215, 24, .8), (530, 30, .45), (1240, 42, .25)], .5, 1.2, 120, 2200)
-    b = struck([(120, 20, .8), (330, 28, .6), (905, 35, .3)], .5, .9, 160, 2600)
-    y = np.zeros(int(.8 * SR))
-    y[: len(a)] += a
-    y[int(.16 * SR): int(.16 * SR) + len(b)] += .8 * b
-    save("clunk", valley(y, .3, .15), .75)
-    # the station bell, for a job done
-    t = np.arange(int(1.6 * SR)) / SR
-    y = sum(a * np.sin(2 * np.pi * f * t) * np.exp(-t * d) for f, d, a in ((1046, 3.2, 1), (1052, 3.4, .5), (2093, 5, .45), (2810, 7, .3), (4180, 11, .15)))
-    save("chime", valley(y * np.clip(t / .002, 0, 1), .4, .1), .6)
     # sprung buffers: a heavy knock with a short ring and the shackle dropping after it
     for k in range(2):
         a = struck([(88 + 9 * k, 15, 1), (190 + 21 * k, 20, .8), (437 + 40 * k, 13, .4), (1010 + 90 * k, 16, .22), (2230, 30, .1)], .8, 1.4, 140, 1900)
@@ -240,22 +229,85 @@ def ironwork():
     save("brakes", loop(.5 * y / y.std() + grind / grind.std()), .5)
 
 
+def take(name, a, b, pitch=1.0, lo=70, hi=None, gate=1.6, tail=.05):
+    """Cut a moment out of a recording, take the room's hum away, and play it back at `pitch`."""
+    whole = load(name + ".ogg")
+    k = np.abs(spec(whole))
+    hum = np.percentile(k, 12, axis=1)[:, None]
+    x = whole[int(a * SR):int(b * SR)]
+    q = spec(np.concatenate([np.zeros(WIN), x, np.zeros(WIN)]))
+    m = np.abs(q)
+    q = q * np.sqrt(np.maximum(1 - (gate * hum / np.maximum(m, 1e-9)) ** 2, .0004))
+    x = istft(q, SR, nperseg=WIN, noverlap=WIN - HOP)[1][WIN:WIN + len(x)]
+    x = band(x, lo, hi) if hi else band(x, lo)
+    if pitch != 1.0:
+        n = int(len(x) / pitch)
+        x = np.interp(np.linspace(0, len(x) - 1, n), np.arange(len(x)), band(x, None, min(20000, 21000 / pitch)) if pitch > 1 else x)
+    n = min(int(tail * SR), len(x) // 2)
+    x[:40] *= np.linspace(0, 1, 40)
+    x[-n:] *= np.linspace(1, 0, n) ** 1.5
+    return x
+
+
+def lay(parts, secs):
+    """Place cuts along a line: [(seconds, cut, level)]."""
+    y = np.zeros(int(secs * SR))
+    for at, x, g in parts:
+        i = int(at * SR)
+        n = min(len(x), len(y) - i)
+        y[i:i + n] += g * x[:n] / np.abs(x).max()
+    return y
+
+
+def controls():
+    """What the hands touch. All of it is recorded: see tools/recordings/CREDITS.md."""
+    clock, card, bell, wire, anvil, shovel = "time_clock_wws", "card_catalogue_wws", "signal_bell_wws", "engine_telegraph_wws", "anvil_wws", "shovel_wws"
+    # brass plates: the small release catch of a time clock
+    for i, t in enumerate((2.02, 4.77, 7.75)):
+        save(f"press_{i}", take(clock, t, t + .16, 1.0, 260, 9000, 2.2, .09), .55)
+    # catalogue cards, thumbed over
+    for i, t in enumerate((6.13, 11.13, 30.38, 33.67)):
+        save(f"card_{i}", take(card, t, t + .20, .95, 180, None, 1.8, .10), .55)
+    save("drawer_open", take(card, .92, 2.95, 1.0, 110, None, 1.7, .35), .5)
+    save("drawer_shut", take(card, 19.38, 20.1, 1.0, 80, None, 1.7, .25), .65)
+    # a point lever: the clock's main stroke slowed to the weight of a signal-box frame
+    save("clunk", valley(lay([(0, take(clock, 9.50, 10.15, .62, 60, 3600, 1.6, .3), 1), (.16, take(clock, 7.75, 7.95, .55, 60, 2600, 1.8, .15), .7)], 1.15), .25, .1), .8)
+    # the reverser's latch dropping into its notch, and a hand closing on a lever
+    save("notch", take(clock, 10.90, 11.08, 1.22, 220, 8000, 2.0, .1), .55)
+    save("grip", take(card, 15.95, 16.13, .8, 90, 3200, 1.8, .1), .4)
+    # building: two taps of a hammer, a spade in the ground, a bar lifting something out
+    for i, (a, b) in enumerate(((1.92, 2.53), (5.27, 5.96), (10.72, 11.26))):
+        save(f"hammer_{i}", lay([(0, take(anvil, a, a + .35, .92, 120, 9000, 1.5, .25), .75), (.24, take(anvil, b, b + .4, .92, 120, 9000, 1.5, .3), 1)], .75), .55)
+    for i, (a, b) in enumerate(((9.95, 10.38), (10.40, 10.85), (2.10, 2.62))):
+        save(f"spade_{i}", take(shovel, a, b, .85, 110, None, 1.5, .18), .6)
+    save("digging", loop(take(shovel, 9.0, 12.0, .85, 110, None, 1.5, .1), .5), .5)
+    save("pry", take(shovel, 17.72, 18.3, .8, 100, 7000, 1.6, .3), .55)
+    # coal going into a wagon, and crates or churns going into the others
+    save("coal", take(shovel, 8.95, 12.1, .78, 80, 8000, 1.4, .6), .7)
+    save("crate", lay([(0, take(card, 41.15, 41.6, .6, 60, 3000, 1.6, .2), .9), (.55, take(card, 42.6, 42.95, .55, 60, 2600, 1.6, .2), 1)], 1.3), .7)
+    # bells: one stroke offers a job, the signal bell's double beat pays for one
+    save("offer", take(wire, 14.97, 16.3, .9, 300, None, 1.4, .6), .4)
+    save("chime", take(bell, 2.68, 5.05, 1.0, 180, None, 1.3, .7), .6)
+    save("till", lay([(0, take(clock, 6.32, 7.2, 1.0, 120, 11000, 1.6, .3), .9), (.12, take(wire, 17.52, 18.9, 1.15, 500, None, 1.4, .5), .6)], 1.6), .65)
+    save("refuse", take(wire, 9.40, 9.72, .5, 120, 2600, 1.6, .2), .45)
+
+
 def whistle():
-    """Three bells of a chime whistle; steam noise tracks each note."""
-    n = int(4.6 * SR)
-    t = np.arange(n) / SR
-    y = np.zeros(n)
-    for fr, a in ((415.3, 1), (523.3, .85), (659.3, .7)):
-        w = band(rng.standard_normal(n), None, 6)
-        ph = 2 * np.pi * np.cumsum(fr * (1 + .0022 * w / w.std())) / SR
-        g = band(rng.standard_normal(n), None, 18)
-        g = 1 + .16 * g / g.std()
-        for h, b in ((1, 1), (2, .16), (3, .22), (4, .05), (5, .06)):
-            y += a * b * g * np.sin(h * ph + h)
-        breath = band(rng.standard_normal(n), fr * .9, fr * 1.12)
-        y += a * .28 * breath / breath.std()
-    air = band(rng.standard_normal(n), 1400, 7000)
-    y = y / y.std() + .20 * air / air.std()
+    """A chime whistle made from three notes of a real one, blown on a traction engine."""
+    y = np.zeros(int(5.4 * SR))
+    for fr, a, at in ((622.3, 1, 7.62), (740.0, .85, 9.95), (932.3, .7, 13.95)):
+        x = take("traction_engine_whistle_wws", at, at + 1.22, 1.0, 250, None, 1.2, .005)
+        m = np.abs(np.fft.rfft(x))
+        note = np.argmax(m) * SR / len(x)
+        n = len(x)
+        x = loop(x, .3)
+        x = np.tile(x, 6)
+        t = np.arange(len(y)) * fr / note
+        y += a * np.interp(t, np.arange(len(x)), x) / x.std()
+        # steam rushing past the lip, which slowing the note down has dulled
+        g = band(np.abs(np.interp(t, np.arange(len(x)), x)), None, 20)
+        air = band(rng.standard_normal(len(y)), fr * 1.5, 8500)
+        y += a * .16 * air / air.std() * (g / g.mean())
     save("whistle_hold", loop(y, .5), .55)
 
 
@@ -263,4 +315,5 @@ if __name__ == "__main__":
     steam_loops(exhaust())
     wheels()
     ironwork()
+    controls()
     whistle()

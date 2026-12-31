@@ -357,6 +357,7 @@ func earn(n: int) -> void:
 func spend(n: int) -> bool:
 	if n > money:
 		say("That costs £%d and you have £%d" % [n, money])
+		sounds.touch("refuse")
 		return false
 	money -= n
 	return true
@@ -1222,6 +1223,7 @@ func toggle_shop() -> void:
 	if builder.open:
 		toggle_build()
 	shop.open(not shop.panel.visible)
+	sounds.touch("drawer_open" if shop.panel.visible else "drawer_shut")
 	jobs.board.visible = not shop.panel.visible
 	for c in consoles:
 		c.visible = not shop.panel.visible
@@ -1350,6 +1352,7 @@ func _plate(parent: Node, text: String, action: Callable, width := 196) -> Butto
 		b.add_theme_stylebox_override(state[0], s)
 	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
 		b.add_theme_color_override(c, Color("2a1b0a"))
+	b.button_down.connect(func(): sounds.touch("press"))
 	b.pressed.connect(action)
 	parent.add_child(b)
 	return b
@@ -1357,6 +1360,7 @@ func _plate(parent: Node, text: String, action: Callable, width := 196) -> Butto
 
 func toggle_build() -> void:
 	builder.set_open(not builder.open)
+	sounds.touch("drawer_open" if builder.open else "drawer_shut")
 	build_button.text = "Drive" if builder.open else "Build"
 	for c in consoles:
 		c.visible = not builder.open
@@ -1379,6 +1383,7 @@ func timber(pad: float) -> StyleBoxTexture:
 
 ## A printed catalogue card.
 func paper(b: Button) -> void:
+	b.button_down.connect(func(): sounds.touch("card"))
 	for state in [["normal", Color("e9dfc6")], ["hover", Color("f6eed9")], ["pressed", Color("d8c9a4")]]:
 		var s := StyleBoxFlat.new()
 		s.bg_color = state[1]
