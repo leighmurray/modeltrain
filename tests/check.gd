@@ -163,12 +163,12 @@ func _tunnel(m) -> void:
 	m.fug = 0.0
 	for i in 90:
 		m._process(DT)
-	ok(m.gloom > 0.5 and not passenger[0].steam.emitting and m.fug > 0.05 and m.mouths[0].emitting, "the cab darkens and smoke gathers under the hill")
+	ok(m.gloom > 0.5 and m.fug > 0.05 and m.plume.puffs.size() > 0 and m.plume.puffs.all(func(p): return p[0].distance_to(passenger[0].body.global_position) > 12.0), "the cab darkens and smoke gathers under the hill")
 	ok(passenger[0].headlamp.visible and not goods[0].headlamp.visible, "its headlamp lights in the tunnel, and only there by day")
 	lay(m, [[passenger, 4, 1, 300.0], [goods, 3, 1, 70.0]])
 	for i in 60 * 40:
 		m._tunnel_smoke(DT)
-	ok(not m.mouths[0].emitting, "and clears once the train has gone")
+	ok(m.fug < 0.03, "and clears once the train has gone")
 
 
 func _crashes(m) -> void:
@@ -354,7 +354,12 @@ func _controls(m) -> void:
 	_mouse(cab, Vector3(-12.4, 2.6, 0.5), "up")
 	m.whistling = true
 	m._process(DT)
-	ok(m.engine().whistle.emitting, "steam shows at the engine's whistles")
+	lay(m, [[passenger, 4, 1, 90.0], [goods, 4, 1, 300.0]])
+	m.plume.puffs.clear()
+	for i in 6:
+		m.plume.run(DT)
+	var bell: Vector3 = m.engine().body.to_global(m.engine().spec.whistle)
+	ok(m.plume.puffs.any(func(p): return p[0].distance_to(bell) < 2.0), "steam shows at the engine's whistles")
 	m.whistling = false
 	ok(blowing and not m.whistling, "the whistle blows while its chain is held")
 	lay(m, [[passenger, 4, 1, 160.0], [goods, 4, 1, 300.0]])   # clear of the points

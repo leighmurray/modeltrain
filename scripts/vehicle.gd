@@ -48,11 +48,9 @@ var body: RigidBody3D
 var bogies: Array = []
 var wheels: Array = []
 var rods := {}
-var steam: GPUParticles3D
 var fire: OmniLight3D         # glow of the firebox on the tunnel walls
 var headlamp: SpotLight3D     # throws its beam from whichever end is leading
 var lenses: Array = []       # front and rear headlamp glasses
-var whistle: GPUParticles3D  # the jet of steam at the whistles
 
 # slack in the couplings: the vehicle surges on its buffers after a jolt
 var shift := 0.0
