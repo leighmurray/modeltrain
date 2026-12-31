@@ -555,6 +555,10 @@ func _meetings(m) -> void:
 		for i in 60 * 120:
 			m.crew.run(DT)
 			m.railway.step(DT)
+			m._pose_all()
+			m.people.run(DT)
+			m.guards.run(DT)
+			m.jobs.run(DT)
 			for e in gone:
 				if e.crew:
 					gone[e] += absf(e.speed) * DT
