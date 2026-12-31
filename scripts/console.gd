@@ -42,8 +42,8 @@ func setup(g, what: String) -> void:
 	game = g
 	kind = what
 	if kind == "frame":
-		centre = Vector2(0, 5.3)
-		span = Vector2(20.4, 16.6)
+		centre = Vector2(0, 8.25)
+		span = Vector2(20.4, 10.6)
 	custom_minimum_size = span * PX_PER_UNIT
 	size = custom_minimum_size
 	mouse_filter = Control.MOUSE_FILTER_PASS
@@ -199,11 +199,6 @@ func _dress_frame() -> void:
 	plan_quad.material_override = m
 	plan_quad.position = Vector3(0, 8.15, 0.0)
 	model.add_child(plan_quad)
-	var white := Color("e9e3d2")
-	for i in 3:
-		var x := -5.0 + 5.0 * i
-		_text(str(i + 1), Vector3(0, 2.7, 0.24), 0.80, Color("2a1c0c"), parts["Lever%d" % i])
-		labels[i] = _text("", Vector3(x + 2.12, -1.15, 2.34), 0.62, white)
 
 
 # --- picking ---------------------------------------------------------------
@@ -226,10 +221,6 @@ func _control_at(at: Vector2) -> String:
 		if Rect2(_on_screen(Vector3(4.6, 2.05, 0.3)), Vector2.ZERO).expand(_on_screen(Vector3(12.0, -0.75, 0.3))).has_point(at):
 			return "Engine"
 		return ""
-	for i in 3:
-		var x := -5.0 + 5.0 * i
-		if Rect2(_on_screen(Vector3(x - 1.2, 4.0, 1.5)), Vector2.ZERO).expand(_on_screen(Vector3(x + 3.4, -2.2, 1.5))).has_point(at):
-			return "Lever%d" % i
 	return "Plan" if _plan_rect().has_point(at) else ""
 
 
@@ -266,10 +257,6 @@ func _gui_input(e: InputEvent) -> void:
 			elif id == "Plan":
 				var r := _plan_rect()
 				diagram.click((e.position - r.position) / r.size * diagram.size)
-			elif id.begins_with("Lever"):
-				var ends: Array = game.plan.points.keys()
-				if int(id.right(1)) < ends.size():
-					game.throw_points(ends[int(id.right(1))])
 			accept_event()
 		elif e.button_index == MOUSE_BUTTON_LEFT:
 			if held == "Whistle":
@@ -365,7 +352,7 @@ func _describe(id: String) -> String:
 		return "Whistle   hold to blow, or H"
 	if id == "Engine":
 		return "Drive the other train   Tab"
-	return "Points lever %d" % (int(id.right(1)) + 1)
+	return ""
 
 
 func _move_cab(delta: float) -> void:
@@ -387,16 +374,6 @@ func _needle(id: String, f: float, delta: float, rate: float) -> void:
 	parts[id].rotation.z = -(_ease(id, clampf(f, 0.0, 1.03), delta, rate) - 0.5) * DIAL_SWEEP
 
 
-func _move_frame(delta: float, k: float) -> void:
-	var ends: Array = game.plan.points.keys()
-	for i in 3:
-		parts["Lever%d" % i].visible = i < ends.size()
-		labels[i].visible = i < ends.size()
-		if i >= ends.size():
-			continue
-		var over: bool = game.plan.points[ends[i]] == 1
-		parts["Lever%d" % i].rotation.x = _ease("Lever%d" % i, 0.50 if over else -0.26, delta, 12.0)
-		labels[i].text = "REVERSE" if over else "NORMAL"
-		labels[i].pixel_size = (0.50 if over else 0.56) / 96.0
+func _move_frame(_delta: float, k: float) -> void:
 	plan_quad.material_override.emission_energy_multiplier = lerpf(0.05, 0.30, k)
 	diagram.queue_redraw()

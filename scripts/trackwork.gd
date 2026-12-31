@@ -10,6 +10,7 @@ const TOP := [Vector2(-0.04, 0.786), Vector2(-0.032, 0.8), Vector2(0.032, 0.8), 
 var game
 var made := {}              # edge -> Node3D
 var stops := {}             # open end -> [body, resting place]
+var levers := {}            # points -> { "node", "arm", "arrow", "over", "turn" }: the hand lever beside them
 var sleeper: Mesh
 var chair: Mesh
 var stone: Mesh
@@ -32,6 +33,7 @@ func rebuild() -> void:
 	for e in game.plan.alive():
 		_make(e)
 	_fit_stops()
+	_fit_levers()
 
 
 ## Rebuild some edges, and any that share a turnout with them.
@@ -50,6 +52,7 @@ func touch(which: Array) -> void:
 		if e < game.plan.edges.size() and game.plan.edges[e]:
 			_make(e)
 	_fit_stops()
+	_fit_levers()
 
 
 func _drop(e: int) -> void:
@@ -180,7 +183,7 @@ func _make(id: int) -> void:
 		var h: Vector2 = plan.heading(id, d)
 		var side := Vector2(-h.y, h.x)
 		var tone := Color(1, 0.97, 0.93) * r.randf_range(0.72, 1.15)
-		var under: Array = plan.nearest(p, 2.75, id)
+		var under: Array = _beneath(p, 2.75, id)
 		if not under.is_empty():
 			# the other road's timbers carry this one through the turnout
 			if under[0] > 0.55:
@@ -218,7 +221,7 @@ func _make(id: int) -> void:
 		var turn := Transform3D(Basis(Vector3(h.x, 0, h.y), Vector3.UP, Vector3(-h.y, 0, h.x)), Vector3(p.x, 0, p.y))
 		for k in range(0, loose.size(), 16):
 			var at := turn * Vector3(loose[k + 3], loose[k + 7], loose[k + 11])
-			var under: Array = plan.nearest(Vector2(at.x, at.z), 2.3, id)
+			var under: Array = _beneath(Vector2(at.x, at.z), 2.3, id)
 			if not under.is_empty():
 				continue
 			var b := turn.basis * Basis(Vector3(loose[k], loose[k + 4], loose[k + 8]), Vector3(loose[k + 1], loose[k + 5], loose[k + 9]), Vector3(loose[k + 2], loose[k + 6], loose[k + 10]))
@@ -229,6 +232,15 @@ func _make(id: int) -> void:
 			node.add_child(_many(tiles[k], plain[k].slice(a, a + 16 * 6), not game.web))
 	if stones.size():
 		node.add_child(_many(stone, stones, not game.web))
+
+
+## An earlier track running alongside or under this spot. One that merely ends here, where ours
+## carries on from it, does not count.
+func _beneath(p: Vector2, reach: float, id: int) -> Array:
+	var hit: Array = game.plan.nearest(p, reach, id)
+	if not hit.is_empty() and hit[0] > 0.02 and (hit[2] < 0.05 or hit[2] > game.plan.edges[hit[1]].len - 0.05):
+		return []
+	return hit
 
 
 ## Buffer stops stand at every loose end. A hard knock can carry them away.
@@ -252,3 +264,77 @@ func _fit_stops() -> void:
 		add_child(b)
 		game._put("buffer_stop", Vector3.ZERO, 0.0, b)
 		stops[end] = [b, b.global_transform]
+
+
+## A hand lever stands beside every set of points, with an arrow on it that shows which way they lie.
+func _fit_levers() -> void:
+	for l in levers.values():
+		l.node.queue_free()
+	levers.clear()
+	var plan = game.plan
+	for end in plan.points:
+		var h: Vector2 = plan.end_heading(end)
+		var at: Vector2 = plan.end_pos(end)
+		var best := Vector2.INF
+		var most := -INF
+		for back in [0.6, 3.0, 6.0]:
+			for side in [1.0, -1.0]:
+				# clear of every track, and of what stands beside them
+				var p: Vector2 = at - h * back + Vector2(-h.y, h.x) * 3.1 * side
+				var near: Array = plan.nearest(p, 6.0)
+				var score: float = (near[0] if not near.is_empty() else 6.0) * 2.0 - back * 0.25
+				if game.scenery and game.scenery.under(p, 0.6) >= 0:
+					score -= 4.0
+				if score > most:
+					most = score
+					best = p
+		var n: Node3D = game._put("point_lever", Vector3(best.x, 0.0, best.y), 0.0, self)
+		var over := (at - h * 1.0 - best).dot(Vector2(-h.y, h.x)) > 0.0
+		n.rotation.y = -h.angle() + (0.0 if over else PI)      # its rod reaches towards the points
+		var l := {"node": n, "arm": n.find_child("Arm*", true, false), "arrow": n.find_child("Arrow*", true, false), "ways": [], "lean": 0.0}
+		for i in plan.links[end].size():
+			var to: Vector2i = plan.links[end][i]
+			var far: float = minf(16.0, plan.edges[to.x].len)
+			var d: Vector2 = plan.at(to.x, far if to.y == 0 else plan.edges[to.x].len - far) - at
+			l.ways.append([h.angle_to(d), h.angle()])
+		levers[end] = l
+		_set_lever(end, 1000.0)
+
+
+func run(delta: float) -> void:
+	if levers.size() != game.plan.points.size():
+		_fit_levers()
+	for end in levers:
+		if game.plan.points.has(end):
+			_set_lever(end, delta)
+
+
+func _set_lever(end: Vector2i, delta: float) -> void:
+	var l: Dictionary = levers[end]
+	var on: int = clampi(game.plan.points[end], 0, l.ways.size() - 1)
+	# left or right of the others, shown plainly rather than at the slight angle of the track itself
+	var mine: float = l.ways[on][0]
+	var middle: float = l.ways.reduce(func(a, w): return a + w[0], 0.0) / l.ways.size()
+	var hand := 1.0 if mine > middle else -1.0
+	l.lean = move_toward(l.lean, hand, delta * 6.0)
+	var back: bool = absf(angle_difference(l.node.rotation.y, -l.ways[on][1])) > 1.0
+	l.arm.rotation.z = l.lean * 0.85 * (1.0 if back else -1.0)
+	l.arrow.global_rotation = Vector3(0, -(l.ways[on][1] + l.lean * 0.62), 0)
+
+
+## The points whose lever, or whose blades, are nearest to a place on the screen, or (-1, -1).
+func points_at(cam: Camera3D, spot: Vector2) -> Vector2i:
+	var found := Vector2i(-1, -1)
+	var best := 26.0
+	for end in levers:
+		var p: Vector2 = game.plan.end_pos(end)
+		for w in [levers[end].node.global_position + Vector3.UP * 1.6, Vector3(p.x, 0.7, p.y)]:
+			if cam.is_position_behind(w) or game.hidden(Vector2(w.x, w.z)):
+				continue
+			# as big a target as the lever looks, and never too small to hit
+			var reach := maxf(20.0, cam.unproject_position(w).distance_to(cam.unproject_position(w + cam.global_basis.y * 1.6)))
+			var d := cam.unproject_position(w).distance_to(spot) * 26.0 / reach
+			if d < best:
+				best = d
+				found = end
+	return found

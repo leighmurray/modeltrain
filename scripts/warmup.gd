@@ -52,7 +52,7 @@ func setup(g) -> void:
 func _gather() -> void:
 	props = Node3D.new()
 	game.add_child(props)
-	var kinds := Vehicle.KINDS.keys() + Scenery.KINDS.keys() + ["figure3", "figure1", "figure2", "sitting1", "sitting2", "sitting3", "railwayman", "arm", "flag", "gate", "crossing", "buffer_stop"]
+	var kinds := Vehicle.KINDS.keys() + Scenery.KINDS.keys() + ["figure3", "point_lever", "figure1", "figure2", "sitting1", "sitting2", "sitting3", "railwayman", "arm", "flag", "gate", "crossing", "buffer_stop"]
 	var n := 0
 	for k in kinds:
 		if not ResourceLoader.exists(game.MODELS + k + ".glb"):

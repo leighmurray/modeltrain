@@ -771,10 +771,24 @@ func _controls(m) -> void:
 	ok(blowing and not m.whistling, "the whistle blows while its chain is held")
 	lay(m, [[passenger, 4, 1, 160.0], [goods, 4, 1, 300.0]])   # clear of the points
 	var was: Array = m.plan.points.values()
-	for i in 3:
-		_mouse(frame, frame.parts["Lever%d" % i].global_position + Vector3(0, 3, 0), "down")
-		_mouse(frame, frame.parts["Lever%d" % i].global_position + Vector3(0, 3, 0), "up")
-	ok(range(3).all(func(i): return m.plan.points.values()[i] != was[i]), "each signal-box lever throws its points (%s)" % m.note.text)
+	m.works.rebuild()
+	ok(m.works.levers.size() == m.plan.points.size() and m.works.levers.size() > 3, "every set of points has a lever beside it (%d)" % m.works.levers.size())
+	var good := true
+	for end in m.works.levers:
+		var lever: Node3D = m.works.levers[end].node
+		var p := Vector2(lever.global_position.x, lever.global_position.z)
+		if m.plan.nearest(p, 2.6).size():
+			good = false
+		var arrow: float = m.works.levers[end].arrow.global_rotation.y
+		m.cam.look_at_from_position(lever.global_position + Vector3(6, 14, 12), lever.global_position)
+		if m.works.points_at(m.cam, m.cam.unproject_position(lever.global_position + Vector3.UP * 1.6)) != end:
+			good = false
+		m.throw_points(end)
+		m.works.run(1.0)
+		if absf(angle_difference(arrow, m.works.levers[end].arrow.global_rotation.y)) < 1.0:
+			good = false
+	ok(good, "clear of the trains, easy to pick out, and its arrow swings over")
+	ok(range(was.size()).all(func(i): return m.plan.points.values()[i] != was[i]), "each throws its own points (%s)" % m.note.text)
 
 
 func _mouse(on, spot: Vector3, what: String) -> void:

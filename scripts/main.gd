@@ -51,6 +51,7 @@ var guards: Guards
 var people: Passengers
 var water: ShaderMaterial
 var table_under := -1        # the turntable the pointer is on
+var points_under := Vector2i(-1, -1)   # and the points
 var hill_parts: Array = []   # portals and tunnel lining, there only with the hill
 var next_vehicle := 1
 var saving := true
@@ -962,6 +963,7 @@ func _process(delta: float) -> void:
 		return
 	_keys(delta)
 	tables.run(delta)
+	works.run(delta)
 	crew.run(delta)
 	railway.step(delta)
 	_pose_all()
@@ -986,7 +988,7 @@ func _process(delta: float) -> void:
 	rerail_button.visible = railway.is_wrecked()
 	# A hand shows that a coupling can be parted; the couplings themselves say nothing.
 	var parting: bool = not hook.is_empty() and drag == "" and hook[0] in railway.trains and hook[1] < hook[0].cars.size() - 1
-	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if parting or table_under >= 0 and drag == "" else Input.CURSOR_ARROW)
+	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if parting or (table_under >= 0 or points_under.x >= 0) and drag == "" else Input.CURSOR_ARROW)
 	var goal: float = life.dusk() if life.ticking else (1.0 if evening_on else 0.0)
 	sun.rotation_degrees.x = lerpf(-41.0, -9.0 - 44.0 * sin(PI * clampf((life.hour - 5.0) / 16.0, 0.12, 0.88)), 1.0) if life.ticking else -41.0
 	sun.rotation_degrees.y = lerpf(80.0, -40.0, clampf((life.hour - 5.0) / 16.0, 0.0, 1.0)) if life.ticking else 38.0
@@ -1109,6 +1111,8 @@ func _unhandled_input(e: InputEvent) -> void:
 				_find_hook(e.position)
 			elif e.position.distance_to(press_at) < 6.0 and not hook.is_empty():
 				uncouple(hook[0], hook[1])
+			elif e.position.distance_to(press_at) < 6.0 and points_under.x >= 0:
+				throw_points(points_under)
 			elif e.position.distance_to(press_at) < 6.0 and table_under >= 0:
 				tables.turn(table_under)
 		match e.button_index:
@@ -1185,6 +1189,7 @@ func _find_hook(at: Vector2) -> void:
 	hook = []
 	var spot: Vector2 = builder.on_land(at) if not tables.ids().is_empty() else Vector2.INF
 	table_under = tables.under(spot) if spot != Vector2.INF else -1
+	points_under = works.points_at(cam, at)
 	var best := 20.0
 	for t in railway.trains:
 		if t.held:

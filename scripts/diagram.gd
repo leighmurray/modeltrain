@@ -67,9 +67,7 @@ func _draw() -> void:
 		draw_circle(c, 26.0, Color("e4dac0"), true, -1.0, true)
 		var d := Vector2.from_angle(game.tables.angle(id)) * 28.0
 		draw_line(c - d, c + d, INK, 9.0, true)
-	var n := 0
 	for end in plan.points:
-		n += 1
 		var to: Vector2i = plan.links[end][plan.points[end]]
 		var line := PackedVector2Array()
 		if not plan.edges[to.x]:
@@ -79,9 +77,8 @@ func _draw() -> void:
 			line.append(to_panel(plan.at(to.x, d if to.y == 0 else plan.edges[to.x].len - d)))
 		draw_polyline(line, Color("d79a1e"), 11.0, true)
 		var c := to_panel(plan.end_pos(end))
-		draw_circle(c, 21.0, INK, true, -1.0, true)
-		draw_circle(c, 17.0, Color("f3c64a"), true, -1.0, true)
-		_words(str(n), c + Vector2(0, 9), 27)
+		draw_circle(c, 17.0, INK, true, -1.0, true)
+		draw_circle(c, 12.0, Color("f3c64a"), true, -1.0, true)
 	for t in game.railway.trains:
 		var line := PackedVector2Array()
 		for p in t.samples():

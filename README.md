@@ -8,7 +8,8 @@ A realistic HO-scale (1:87) model railway in Godot 4.7, modelled in Blender. One
 - **Desktop:** builds are paused while a report of the Windows version relaunching itself on closing is investigated.
 
 Take hold of the regulator, reverser and brake and swing them, or use the keys. Pull the chain to whistle.
-The levers under the signal-box diagram work the points.
+Click a set of points, or the hand lever beside it, to change it. The white arrow shows which way it lies. The dots on the
+signal-box diagram do the same.
 
 | Key | |
 | --- | --- |

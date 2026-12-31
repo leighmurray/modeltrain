@@ -1553,6 +1553,31 @@ def m_turntable(c):  # the pit is fixed; the bridge turns about the origin and l
     p.done()
 
 
+def m_point_lever(c):  # stands beside a set of points; X runs along the track, the points lie towards -Y
+    p = Part(c, "Stand")
+    for x in (-.45, .45):  # two long timbers out from under the track
+        p.box("Sleeper", x - .16, x + .16, -1.7, .75, .42, .6, .015)
+    p.box("Iron", -.6, .6, -.28, .28, .58, .72, .02)
+    for y in (-.2, .2):
+        p.prism("Iron", [(-.32, .7), (.32, .7), (.12, 1.12), (-.12, 1.12)], y - .04, y + .04, "y", .01)
+    p.tube("Steel", [(0, -.1, .7), (0, -2.2, .66)], .04)  # the rod to the blades
+    p.cyl("Iron", (0, .62, 1.35), .05, 1.6, seg=10)  # post for the arrow
+    p.box("Iron", -.16, .16, .46, .78, .56, .64, .01)
+    p.done()
+    a = Part(c, "Arm", (0, 0, .98))  # falls to one side or the other
+    a.cyl("Iron", (0, 0, 0), .11, .44, "y", seg=14, bevel=.015)
+    a.tube("Iron", [(0, 0, 0), (0, 0, 1.0)], .055, 10)
+    a.lathe("Iron", (0, 0, .5), [(0, 0), (.2, .03), (.26, .16), (.2, .29), (0, .32)], "z", 20, 60)
+    a.tube("White", [(0, 0, 1.0), (0, 0, 1.42)], .06, 10)
+    a.done()
+    w = Part(c, "Arrow", (0, .62, 2.16))  # points the way a train will go
+    out = [(1.0, 0), (.38, .42), (.38, .15), (-.85, .15), (-.85, -.15), (.38, -.15), (.38, -.42)]
+    w.prism("Black", [(x * 1.09 + (.02 if x > 0 else -.02), y * 1.22) for x, y in out], -.05, .03, "z", .005)
+    w.prism("White", out, .02, .06, "z", .005)
+    w.prism("White", out, -.08, -.04, "z", .005)
+    w.done()
+
+
 def m_church(c):
     p = Part(c, "Church")
     p.box("StoneWall", -6, 3.4, -2.3, 2.3, -1.5, 4.4, .02)
@@ -1882,7 +1907,7 @@ def m_cab_controls(c):
         q.done()
 
 
-def m_lever_frame(c):  # signal-box diagram in its case, with one lever for each set of points
+def m_lever_frame(c):  # signal-box diagram in its case
     p = Part(c, "Case")
     for a, b, q, r in ((-9.5, 9.5, 3.5, 4.3), (-9.5, 9.5, 12.0, 12.8), (-9.5, -8.7, 4.2, 12.1), (8.7, 9.5, 4.2, 12.1)):
         p.box("CabWood", a, b, -.55, .5, q, r, .14, seg=3)
@@ -1892,18 +1917,7 @@ def m_lever_frame(c):  # signal-box diagram in its case, with one lever for each
         for z in (4.3, 12.0):
             p.box("CabBrass", x - .5, x + .5, -.6, -.5, z - .5, z + .5, .03)
             turned(p, "CabSteel", x, -.6, z, [(.13, 0), (.13, .05), (0, .07)], 14)
-    p.box("CabBlack", -9.8, 9.8, -2.2, .5, -2.4, .1, .12)
-    p.box("CabBrass", -9.8, 9.8, -2.26, -2.1, -.12, .06, .03)
-    for x in (-5, 0, 5):
-        p.box("Groove", x - .45, x + .45, -2.0, 0, .08, .13, 0)
-        p.box("CabPlate", x + .95, x + 3.3, -2.32, -2.1, -1.75, -.55, .04)
     p.done()
-    for i, x in enumerate((-5, 0, 5)):
-        q = Part(c, f"Lever{i}", (x, -1.0, -1.6))
-        q.box("CabBlack", -.3, .3, -.14, .14, 0, 3.7, .05)
-        q.box("CabBrass", -.36, .36, -.22, -.1, 2.35, 3.05, .03)
-        q.lathe("CabSteel", (0, 0, 3.6), [(.2, 0), (.26, .1), (.33, .7), (.34, 1.2), (.24, 1.7), (0, 1.76)], "z", 24, 60)
-        q.done()
 
 
 def build():
