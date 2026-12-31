@@ -331,27 +331,14 @@ def controls():
     save("refuse", take(wire, 9.40, 9.72, .5, 120, 2600, 1.6, .2), .45)
 
 
-def pea_whistle():
-    """The guard's whistle. A round chamber blown at the lip, with a pea rattling round inside that
-    chops the note about forty times a second and pulls it up and down as it passes the slot."""
-    n = int(1.5 * SR)
-    t = np.arange(n) / SR
-    # one short pip, a breath, then the long blast, each swelling and falling with the breath
-    env = np.zeros(n)
-    for a, b, top in ((.0, .17, .8), (.30, 1.18, 1.0)):
-        env += top * np.clip((t - a) / .022, 0, 1) * np.clip((b - t) / .05, 0, 1)
-    wander = band(rng.standard_normal(n), None, 7)
-    rate = 41 + 7 * env + 4 * wander / np.abs(wander).max()
-    pea = np.cumsum(rate) / SR
-    chop = .5 + .5 * np.sin(2 * np.pi * pea)
-    gate = .28 + .72 * chop ** 1.4
-    f = 2620 + 190 * env + 75 * np.sin(2 * np.pi * pea + .8) + 14 * band(rng.standard_normal(n), None, 60) * 8
-    ph = 2 * np.pi * np.cumsum(f) / SR
-    tone = np.sin(ph) + .16 * np.sin(2 * ph + .4) + .07 * np.sin(3 * ph)
-    air = band(rng.standard_normal(n), 1900, 9500)
-    lip = band(rng.standard_normal(n), 2300, 3300)
-    y = env * gate * (tone + .22 * air / air.std() + .30 * lip / lip.std())
-    save("guard_whistle", valley(y, .5, .14), .7)
+def guard_whistle():
+    """The guard's whistle: one blast on a real one, without the rumble under it, and a little of the
+    open air round it."""
+    y = band(load("coach_whistle_connersaw8.flac"), 700, None)[int(.06 * SR):]
+    n = int(.004 * SR)
+    y[:n] *= np.linspace(0, 1, n)
+    y[-n * 8:] *= np.linspace(1, 0, n * 8)
+    save("guard_whistle", valley(np.concatenate([y, np.zeros(int(.35 * SR))]), .5, .14), .7)
 
 
 def whistle():
@@ -378,5 +365,5 @@ if __name__ == "__main__":
     wheels()
     ironwork()
     controls()
-    pea_whistle()
+    guard_whistle()
     whistle()

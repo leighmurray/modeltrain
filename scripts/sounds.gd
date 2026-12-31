@@ -338,7 +338,7 @@ func door(at: Vector3, near: float) -> void:
 
 ## The guard's whistle: the pea kind, sharp and warbling.
 func guard(at: Vector3, near: float) -> void:
-	_play("guard_whistle", near - 5.0, randf_range(0.98, 1.02), at)
+	_play("guard_whistle", near - 11.4, randf_range(0.98, 1.02), at)
 
 
 func handle(cargo: String, at: Vector3, near: float) -> void:

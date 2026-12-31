@@ -4,6 +4,7 @@
 | --- | --- | --- |
 | `steam_engine_huntsville.ogg` | [Steam engine.ogg](https://commons.wikimedia.org/wiki/File:Steam_engine.ogg), narrow-gauge 0-4-0 climbing a grade at Huntsville, Ontario; from pdsounds.org | Public domain |
 | `big_steam_engine_steaq.flac` | [Big Steam Engine, perfect loop](https://freesound.org/people/steaq/sounds/594215/) by steaq, Freesound | See the licence on its page |
+| `coach_whistle_connersaw8.flac` | [Coach whistle1](https://freesound.org/people/connersaw8/sounds/161662/) by connersaw8, Freesound | See the licence on its page |
 | `p8_locomotive_wws.ogg` | [Prussian P8 passenger locomotive](https://commons.wikimedia.org/wiki/File:WWS_PrussianpassengersteamlocomotiveP-8.ogg), Work With Sounds project | CC BY 4.0 |
 | `time_clock_wws.ogg` | [Clocking-in machine](https://commons.wikimedia.org/wiki/File:WWS_Clocking-inmachine.ogg), Work With Sounds project | CC BY 4.0 |
 | `card_catalogue_wws.ogg` | [Card catalogue](https://commons.wikimedia.org/wiki/File:WWS_Cardcatalog.ogg), Work With Sounds project | CC BY 4.0 |
