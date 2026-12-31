@@ -366,6 +366,24 @@ func _drive_on(m, id: int, road: int) -> void:
 	passenger[0].brake = 0.0
 
 
+## Wheels lose their grip under too much steam, and find it when the regulator is eased.
+func _slipping(m) -> void:
+	lay(m, [[passenger, 0, 1, 90.0], [goods, 3, 1, 70.0]])
+	var e = passenger[0]
+	e.regulator = 0.5
+	run(m, 3.0)
+	var fair: float = e.speed
+	ok(e.slip == 0.0 and fair > 2.0, "half regulator pulls away cleanly")
+	lay(m, [[passenger, 0, 1, 90.0], [goods, 3, 1, 70.0]])
+	e.spun = 0.0
+	e.regulator = 1.0
+	run(m, 3.0)
+	ok(e.slip > 8.0 and e.spun > 10.0 and e.speed < fair, "full regulator from rest spins the wheels and gets away slower")
+	e.regulator = 0.3
+	run(m, 1.5)
+	ok(e.slip == 0.0, "easing it brings the grip back")
+
+
 ## An engine goes on the turntable, round, and back out facing the other way.
 func _turning(m) -> void:
 	var tt = m.tables
@@ -424,8 +442,48 @@ func _turning(m) -> void:
 	ok(m.tables.ids().size() == 1 and m.plan.alive().size() == n and m.land.at(8, 4) > -0.9, "and undone, pit and all")
 
 
+## Passengers use the doors and each finds a seat of their own.
+func _seats(m, ids: Dictionary) -> void:
+	var j = m.jobs
+	var f = m.people
+	f.reset()
+	m.guards.reset()
+	passenger[1].riders = {}
+	passenger[2].riders = {}
+	j.waiting = {ids.station: {ids.halt: 5}}
+	var opened := 0.0
+	var through := true
+	for i in 60 * 25:
+		j.run(DT)
+		f.run(DT)
+		for v in f.doors:
+			for d in f.doors[v].values():
+				opened = maxf(opened, d.open)
+		for p in f.folk:
+			# anyone in the wall of the coach must be in an open doorway
+			var at: Vector3 = p.v.body.to_local(p.node.global_position)
+			if absf(at.z) > 1.35 and absf(at.z) < 1.6 and (absf(at.x - f.DOORS[p.door]) > 0.2 or f.hold(p.v, p.door, p.side) < 0.7):
+				through = false
+	var sat: Array = f.folk.filter(func(p): return p.state == "seated")
+	var places := {}
+	for p in sat:
+		places[[p.v, p.seat]] = true
+	ok(sat.size() == 5 and places.size() == 5, "five passengers board and each has a seat of their own")
+	ok(opened == 1.0 and through, "and nobody goes in except by an open door")
+	ok(f.doors.values().all(func(c): return c.values().all(func(d): return d.open == 0.0 and d.node != null)), "the doors are shut after them")
+	passenger[1].riders = {ids.station: 1, ids.halt: 2}
+	passenger[2].riders = {}
+	f.run(DT)
+	ok(f.folk.size() == 3, "the people in the seats match the numbers after loading")
+	for i in 60 * 20:
+		j.run(DT)
+		f.run(DT)
+	ok(f.folk.size() == 2 and j._count(passenger[1].riders) == 2, "one gets off and the others stay put")
+
+
 ## The guard gets down, waits for everyone, whistles, and gets back in.
 func _guard(m, ids: Dictionary) -> void:
+	_seats(m, ids)
 	var j = m.jobs
 	var g = m.guards
 	g.reset()
@@ -439,13 +497,14 @@ func _guard(m, ids: Dictionary) -> void:
 	for i in 60 * 30:
 		g.run(DT)
 		j.run(DT)
+		m.people.run(DT)
 		m.life.run(DT)
 		var s: Dictionary = g.out.get(m.railway.trains[0], {})
 		if s.get("phase", "") == "watch":
 			stood = stood or s.node.visible
 		if s.get("whistles", 0) == 1 and on == 0:
 			on = i
-			good = j.waiting.get(ids.station, {}).is_empty() and not passenger[1].riders.has(ids.station) and not m.life.walkers.any(func(w): return w[5])
+			good = j.waiting.get(ids.station, {}).is_empty() and not passenger[1].riders.has(ids.station) and not m.people.crossing(m.railway.trains[0])
 		if s.get("phase", "") == "aboard":
 			break
 	ok(stood, "the guard gets down at the station")
@@ -455,6 +514,7 @@ func _guard(m, ids: Dictionary) -> void:
 	for i in 60 * 14:
 		g.run(DT)
 		j.run(DT)
+		m.people.run(DT)
 		m.life.run(DT)
 	ok(j._count(j.waiting.get(ids.station, {})) == 0, "if the train stays he opens up again for latecomers")
 	g.reset()
@@ -476,6 +536,7 @@ func _working(m) -> void:
 	j.next_call = 999.0
 	for i in 60 * 6:
 		j.run(DT)
+		m.people.run(DT)
 		m.life.run(DT)
 	ok(passenger[1].riders == {ids.halt: 3} or j._count(passenger[1].riders) + j._count(passenger[2].riders) == 3, "passengers get off and others get on")
 	ok(j.carried == 2, "and are counted as carried")
@@ -524,6 +585,7 @@ func _working(m) -> void:
 		if m.railway.trains[0].speed > 0.5 and not m.guards.out.is_empty():
 			early = true
 		j.run(DT)
+		m.people.run(DT)
 		m.life.run(DT)
 		top = maxf(top, m.railway.trains[0].speed)
 		var st: Dictionary = m.crew.state.get(passenger[0], {})
@@ -731,6 +793,7 @@ func _first(m) -> void:
 	r.derailing = true
 
 	_shunting(m)
+	_slipping(m)
 	await _crashes(m)
 
 

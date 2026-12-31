@@ -21,6 +21,7 @@ static func source(s: AudioStream) -> AudioStreamPlayer3D:
 
 
 class Voice extends Node:
+	const RUN_DB := -6.1
 	var train                 # the engine this voice belongs to
 	var bank: Dictionary
 	var loops := {}
@@ -41,7 +42,7 @@ class Voice extends Node:
 		bank = b
 
 	func _ready() -> void:
-		for id in ["simmer", "jet", "roar"]:
+		for id in ["simmer", "jet", "roar", "run_5", "run_10"]:
 			loops[id] = _player(bank[id])
 			level[id] = FAR
 			loops[id].volume_db = FAR
@@ -58,9 +59,9 @@ class Voice extends Node:
 		return p
 
 	func _beats() -> int:
-		return floori(train.rolled / turn_of * 4.0)
+		return floori(train.turned / turn_of * 4.0)
 
-	func _hold(id: String, amount: float, top_db: float, near: float, delta: float, pitch := 1.0) -> void:
+	func _hold(id: String, amount: float, top_db: float, near: float, delta: float, pitch := 1.0, beat_part := 0.0) -> void:
 		var want := FAR if amount < 0.004 else top_db + linear_to_db(clampf(amount, 0.0, 1.0)) + near
 		level[id] = lerpf(level[id], want, 1.0 - exp(-delta * 9.0))
 		var p: AudioStreamPlayer3D = loops[id]
@@ -70,14 +71,18 @@ class Voice extends Node:
 		p.volume_db = level[id]
 		p.pitch_scale = pitch
 		if not p.playing:
-			p.play(randf() * 2.0)
+			var from := randf() * 2.0
+			if beat_part > 0.0:      # come in on the beat
+				var one: float = p.stream.get_length() * beat_part
+				from = one * (posmod(beat, 8) + fposmod(train.turned / turn_of * 4.0, 1.0))
+			p.play(from)
 
 	func run(near: float, delta: float, cover: float, with_us: bool) -> void:
 		# From outside, an engine under the hill is muffled and reaches us mostly as echo.
 		var outside := near
 		if not with_us:
 			near -= 15.0 * cover
-		var v := absf(train.speed)
+		var v := absf(train.rim)
 		var steam: float = train.effort()
 		var rate := v / turn_of * 4.0
 		var moving := v > 0.05
@@ -90,10 +95,11 @@ class Voice extends Node:
 		if now != beat:
 			beat = now
 			if steam > 0.02:
-				_chuff(rate, steam, near)
+				if rate < 4.6:
+					_chuff(rate, steam, near + linear_to_db(maxf(0.05, 1.0 - smoothstep(3.6, 4.6, rate))))
 				if cover > 0.05 and (rate < 4.5 or beat % 2 == 0):
 					_echo(steam, (near if with_us else outside - 4.0) + linear_to_db(cover))
-		var turn: float = train.rolled / turn_of * 4.0
+		var turn: float = train.turned / turn_of * 4.0
 		var pulse := pow(0.5 + 0.5 * cos(TAU * (turn - 0.15)), 2.0)
 
 		_hold("simmer", 1.0 if not moving else 0.5, -25.0, near, delta)
@@ -103,7 +109,12 @@ class Voice extends Node:
 		var air := clampf((last_vacuum - train.vacuum) / maxf(delta, 0.001) / 17.0, 0.0, 1.0)
 		last_vacuum = train.vacuum
 		_hold("jet", maxf(blow * 0.6, maxf(0.45 if train.blowing else 0.0, air * 0.16)) if not train.wrecked else train.pressure / 200.0, -11.0, near, delta, 1.25 if train.blowing else 1.0)
-		_hold("roar", steam * smoothstep(5.0, 15.0, rate), -15.0, near, delta, 0.9 + 0.02 * rate)
+		# Up to about four beats a second each is played on the stroke. Above that they come too fast
+		# for single sounds, and two recordings of an engine running are played at the pace of the wheels.
+		var loud := pow(steam, 0.55) if steam > 0.02 else 0.0
+		_hold("run_5", loud * smoothstep(3.6, 4.6, rate) * (1.0 - smoothstep(7.0, 8.6, rate)), RUN_DB, near, delta, clampf(rate / 5.0, 0.6, 1.8), 1.0 / 17.0)
+		_hold("run_10", loud * smoothstep(7.0, 8.6, rate), RUN_DB, near, delta, clampf(rate / 10.0, 0.6, 1.7), 1.0 / 34.0)
+		_hold("roar", steam * smoothstep(9.0, 20.0, rate), -21.0, near, delta, 0.9 + 0.01 * rate)
 
 	## The same beat coming back off the brickwork.
 	func _echo(steam: float, near: float) -> void:
@@ -117,12 +128,11 @@ class Voice extends Node:
 	## One stroke's exhaust up the chimney. Four to a turn, each with its own character.
 	func _chuff(rate: float, steam: float, near: float) -> void:
 		var q := posmod(beat, 4)
-		var length := "slow" if rate < 2.4 else ("mid" if rate < 5.5 else "fast")
+		var length := "slow" if rate < 2.0 else "mid"
 		var p: AudioStreamPlayer3D = chuffs[next_chuff]
 		next_chuff = (next_chuff + 1) % chuffs.size()
 		p.stream = bank["chuff_%s_%d" % [length, q]]
-		# Beats run together into a roar as the wheels gather speed.
-		p.volume_db = near - 17.0 + 9.0 * pow(steam, 0.55) - 7.0 * smoothstep(5.0, 15.0, rate) + randf_range(-0.8, 0.8)
+		p.volume_db = near - 18.0 + 9.0 * pow(steam, 0.55) + randf_range(-0.8, 0.8)
 		p.pitch_scale = lerpf(0.90, 1.04, steam) * randf_range(0.985, 1.015)
 		p.play()
 
@@ -142,10 +152,10 @@ var horn_level := 0.0
 
 
 func _ready() -> void:
-	for id in ["simmer", "jet", "roar", "rolling", "brakes", "scrape", "whistle_hold", "clunk", "notch", "chime", "grip", "drawer_open", "drawer_shut", "digging", "turntable", "guard_whistle", "pry", "coal", "crate", "offer", "refuse", "crash", "buffers_0", "buffers_1", "impact_0", "impact_1", "impact_2"]:
+	for id in ["simmer", "jet", "roar", "run_5", "run_10", "rolling", "brakes", "scrape", "whistle_hold", "clunk", "notch", "chime", "grip", "drawer_open", "drawer_shut", "digging", "turntable", "guard_whistle", "door", "pry", "coal", "crate", "offer", "refuse", "crash", "buffers_0", "buffers_1", "impact_0", "impact_1", "impact_2"]:
 		bank[id] = load(AUDIO + id + ".wav")
 	for i in 4:
-		for l in ["slow", "mid", "fast"]:
+		for l in ["slow", "mid"]:
 			bank["echo_%d" % i] = load(AUDIO + "echo_%d.wav" % i)
 			bank["chuff_%s_%d" % [l, i]] = load(AUDIO + "chuff_%s_%d.wav" % [l, i])
 	for row in [["press", 3], ["card", 4], ["hammer", 3], ["spade", 3]]:
@@ -153,7 +163,7 @@ func _ready() -> void:
 			bank["%s_%d" % [row[0], i]] = load(AUDIO + "%s_%d.wav" % [row[0], i])
 	for i in 3:
 		bank["joint_%d" % i] = load(AUDIO + "joint_%d.wav" % i)
-	for id in ["simmer", "jet", "roar", "rolling", "brakes", "scrape", "digging", "turntable", "whistle_hold"]:
+	for id in ["simmer", "jet", "roar", "run_5", "run_10", "rolling", "brakes", "scrape", "digging", "turntable", "whistle_hold"]:
 		var s: AudioStreamWAV = bank[id]
 		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		s.loop_begin = 0
@@ -321,6 +331,11 @@ func dig(on: bool) -> void:
 
 
 ## Loading or emptying a wagon.
+## A carriage door slamming.
+func door(at: Vector3, near: float) -> void:
+	_play("door", near - 13.0, randf_range(0.93, 1.06), at)
+
+
 ## The guard's whistle: the pea kind, sharp and warbling.
 func guard(at: Vector3, near: float) -> void:
 	_play("guard_whistle", near - 5.0, randf_range(0.98, 1.02), at)

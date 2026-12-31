@@ -1,11 +1,10 @@
 extends Node3D
-## The small things that keep going by themselves: people getting on and off, traffic in the
-## lane, crossing gates, signals, grazing animals, and the time of day.
+## The small things that keep going by themselves: traffic in the lane, crossing
+## gates, signals, grazing animals, and the time of day.
 
 const HOUR := 24.0            # seconds in a game hour by day; nights pass at double speed
 
 var game
-var walkers: Array = []       # [figure, from, to, seconds so far, seconds in all, getting on a train?]
 var traffic: Array = []       # { node, k (place along the lane), way, wait, speed }
 var grazers := {}             # item -> [target, rest]
 var hour := 9.0
@@ -17,9 +16,6 @@ func setup(g) -> void:
 
 
 func reset() -> void:
-	for w in walkers:
-		w[0].queue_free()
-	walkers.clear()
 	for t in traffic:
 		t.node.queue_free()
 	traffic.clear()
@@ -44,39 +40,10 @@ func dusk() -> float:
 func run(delta: float) -> void:
 	if ticking:
 		hour = fmod(hour + delta / HOUR * (2.0 if hour > 21.0 or hour < 5.0 else 1.0), 24.0)
-	_walk(delta)
 	_gates(delta)
 	_drive(delta)
 	_signals(delta)
 	_graze(delta)
-
-
-# --- people ---------------------------------------------------------------
-
-func _send(from: Vector3, to: Vector3, boarding := false) -> void:
-	var f: Node3D = game._put("figure%d" % randi_range(1, 3), from, 0.0, self)
-	walkers.append([f, from, to, 0.0, maxf(from.distance_to(to) / 3.4, 0.4), boarding])
-
-
-func board(from: Vector3, door: Vector3) -> void:
-	_send(from, Vector3(door.x, from.y, door.z).lerp(from, 0.08), true)
-
-
-func alight(s: Dictionary, door: Vector3) -> void:
-	var back := Vector2(randf_range(-8, 8), -4.1).rotated(-s.turn)
-	_send(Vector3(door.x, 1.75, door.z), Vector3(s.x + back.x, 1.75, s.z + back.y))
-
-
-func _walk(delta: float) -> void:
-	for w in walkers:
-		w[3] += delta
-		var k: float = clampf(w[3] / w[4], 0.0, 1.0)
-		var go: Vector3 = w[2] - w[1]
-		w[0].position = w[1].lerp(w[2], k) + Vector3.UP * absf(sin(w[3] * 9.0)) * 0.05
-		w[0].rotation.y = atan2(-go.z, go.x)
-		if k >= 1.0:
-			w[0].queue_free()
-	walkers = walkers.filter(func(w): return w[3] < w[4])
 
 
 # --- the lane -------------------------------------------------------------

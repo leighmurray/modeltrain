@@ -95,51 +95,78 @@ def save(name, x, peak):
 # --- exhaust ---------------------------------------------------------------
 
 def beats():
-    x = load("steam_engine_huntsville.ogg", 12, 41)
-    env = np.abs(band(x, 350, 2500))
-    env = band(env, None, 14)
-    peaks, _ = find_peaks(env, distance=int(.2 * SR), prominence=np.percentile(env, 70) * .35)
-    gap = int(np.median(np.diff(peaks)))
-    pre, post = int(gap * .34), int(gap * .66)
-    cuts = [np.abs(spec(x[p - pre:p + post])) for p in peaks if p - pre > 0 and p + post < len(x)]
-    n = min(c.shape[1] for c in cuts)
-    cuts = np.stack([c[:, :n] for c in cuts])
-    print(f"{len(cuts)} beats, {SR / gap:.2f} a second")
-    floor = np.percentile(cuts, 22, axis=(0, 2))[:, None]
-    out = []
-    for q in range(4):  # the four strokes of a turn differ slightly; average each over the run
-        m = np.sqrt((cuts[q::4] ** 2).mean(0))
-        m = np.sqrt(np.maximum(m ** 2 - (1.25 * floor) ** 2, 0))
-        out.append(smooth_freq(m))
-    return out, floor
+    """Every beat of "Big Steam Engine", cut out whole. It is a loop of 17 beats, so the last runs on
+    into the first."""
+    x = load("big_steam_engine_steaq.flac")
+    n = len(x)
+    # rumble too deep for most loudspeakers only uses up the room for the rest
+    x = band(np.tile(x, 3), 52, None)[n:2 * n]
+    env = band(np.abs(np.tile(band(x, 300, 6000), 3)), None, 11)[n:2 * n]
+    gap = n / 17
+    # the evenly spaced comb that sits best on the beats, then each beat's own summit near it
+    comb = [env[((np.arange(17) + k / 60) * gap).astype(int) % n].sum() for k in range(60)]
+    at = []
+    for k in range(17):
+        c = int((k + int(np.argmax(comb)) / 60) * gap)
+        w = np.arange(c - int(.3 * gap), c + int(.3 * gap))
+        at.append(int(w[env[w % n].argmax()]))
+    loud = [env[a % n] for a in at]
+    print(f"17 beats, {SR / gap:.2f} a second, loudest to quietest {max(loud) / min(loud):.2f}")
+    return x, at, gap
+
+
+def cut(x, at, before, after):
+    """One beat with soft edges, so that neighbours laid side by side add up to a whole."""
+    w = np.arange(at - before, at + after) % len(x)
+    y = x[w].copy()
+    f = int(.03 * SR)
+    y[:f] *= np.sin(np.linspace(0, np.pi / 2, f)) ** 2
+    y[-f:] *= np.cos(np.linspace(0, np.pi / 2, f)) ** 2
+    return y
 
 
 def exhaust():
-    shapes, floor = beats()
+    x, at, gap = beats()
     f = np.fft.rfftfreq(WIN, 1 / SR)[:, None]
-    body = 1 + 2.1 * np.exp(-((np.log2(np.maximum(f, 1) / 175)) / .62) ** 2)  # a bigger engine than the one recorded
-    air = 1 / (1 + (f / 5200) ** 2)
-    keep = 1 / (1 + (62 / np.maximum(f, 1)) ** 6)
-    for q, m in enumerate(shapes):
-        m = m * body * keep * air
-        e = np.sqrt((m ** 2).sum(0))
-        a, b = 0, int(e.argmax())
-        a = max(0, b - 7)
-        m = m[:, a:]
-        for name, length, decay, dull in (("slow", .78, 2.4, 1.0), ("mid", .42, 2.0, .95), ("fast", .22, 1.4, .8)):
-            n = int(length * SR)
-            y = from_shape(m * (1 / (1 + (f / (6500 * dull)) ** 2)), n)
-            t = np.linspace(0, 1, n)
-            rise = {"slow": .050, "mid": .028, "fast": .016}[name]
-            y *= np.clip(t * length / rise, 0, 1) ** 1.3 * np.exp(-decay * t) * np.clip((1 - t) / .3, 0, 1) ** 1.2
-            # the thump of the blast in the chimney
-            th = np.arange(n) / SR
-            thump = np.sin(2 * np.pi * (92 * th - 60 * th ** 2) + q) * np.exp(-th * (9 if name == "slow" else 16)) * np.clip(th / .02, 0, 1)
-            y = y / np.abs(y).max() + .30 * thump
+    before, after = int(gap * .42), int(gap * .70)
+    whole = [cut(x, a, before, after) for a in at]
+    floor = np.percentile(np.abs(spec(x)), 12, axis=1)[:, None]
+
+    # running: the recording itself, and the same beats laid twice as close together
+    peak = np.abs(x).max()
+    save("run_5", x, .85)
+    n = len(x)
+    tight = np.zeros(n)
+    for k in range(34):
+        b = whole[(k * 7) % 17] * (1.0 if k % 2 else .88)
+        b = b[int(gap * .12):int(gap * .85)] * np.hanning(int(gap * .85) - int(gap * .12)) ** .6
+        w = (int(k * n / 34) + np.arange(len(b))) % n
+        tight[w] += b
+    save("run_10", tight * x.std() / tight.std(), min(.85 * np.abs(tight).max() / tight.std() * x.std() / peak, .97))
+
+    # starting away: single beats, drawn out as the wheels turn slower. The four strokes of a turn differ.
+    order = np.argsort([(b ** 2).mean() for b in whole])
+    pick = [whole[order[k]] for k in (14, 6, 11, 3)]
+    for q, b in enumerate(pick):
+        low, high = band(b, None, 190), band(b, 190, None)
+        m = np.abs(spec(high))
+        m = np.sqrt(np.maximum(m ** 2 - (.8 * floor) ** 2, 0))
+        for name, length, decay in (("slow", .80, 2.6), ("mid", .40, 1.6)):
+            k = int(length * SR)
+            t = np.arange(k) / SR
+            y = from_shape(m, k)
+            y *= high.std() / y.std()
+            # the deep part only half as drawn out, so that it stays a thud and does not sink out of hearing
+            slow = min(length / (len(b) / SR), 1.7)
+            deep = np.interp(np.arange(k) / slow, np.arange(len(low)), low, right=0)
+            y = y * np.exp(-decay * t) * 1.5 + deep
+            y *= np.clip(t / .012, 0, 1) * np.clip((length - t) / (.3 * length), 0, 1)
             if name == "mid":
                 save(f"echo_{q}", bore(y), .8)
-            save(f"chuff_{name}_{q}", valley(y, .45 if name != "fast" else .22, .20), (.86, .74, .80, .72)[q])
-    return floor
+            save(f"chuff_{name}_{q}", valley(y, .4, .16), (.88, .76, .82, .74)[q])
+    # the simmer between beats comes from the quieter recording
+    y = load("steam_engine_huntsville.ogg", 12, 41)
+    return np.percentile(np.abs(spec(y)), 9, axis=1)[:, None]
 
 
 # --- everything else -------------------------------------------------------
@@ -281,6 +308,11 @@ def controls():
     for i, (a, b) in enumerate(((9.95, 10.38), (10.40, 10.85), (2.10, 2.62))):
         save(f"spade_{i}", take(shovel, a, b, .85, 110, None, 1.5, .18), .6)
     save("digging", loop(take(shovel, 9.0, 12.0, .85, 110, None, 1.5, .1), .5), .5)
+    # a carriage door: the latch, and the slam of a heavy wooden frame
+    slam = take(card, 19.38, 20.1, .55, 45, 2600, 1.5, .25)
+    t = np.arange(int(.4 * SR)) / SR
+    thud = np.sin(2 * np.pi * (105 * t - 70 * t ** 2)) * np.exp(-t * 17)
+    save("door", valley(lay([(0, slam, .8), (.0, thud, .6), (.05, take(clock, 9.50, 9.75, .8, 160, 5200, 1.7, .12), .5)], .8), .4, .14), .75)
     save("pry", take(shovel, 17.72, 18.3, .8, 100, 7000, 1.6, .3), .55)
     # a turntable: iron wheels grinding round a rail, with the bridge creaking over them
     n = int(5.6 * SR)

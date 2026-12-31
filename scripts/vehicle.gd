@@ -19,7 +19,7 @@ const KINDS := {
 		"solid": [[-3.7, 5.5, 1.38, 0.45, 2.04], [-2.0, 5.0, 0.88, 2.04, 4.1], [-3.8, -1.9, 1.35, 2.04, 4.5], [4.0, 4.7, 0.3, 4.1, 5.0], [-3.0, 5.0, 0.95, 0.02, 0.45]]},
 	"tender": {"label": "Tender", "front": 3.35, "rear": 3.77, "pivots": [1.8, -1.8], "axles": [2.0, 0.0, -2.0], "half": 3.2, "mass": 34.0, "skin": "Paint", "colour": "1d3557",
 		"solid": [[-3.2, 3.2, 1.38, 0.9, 3.4], [-2.6, 2.6, 1.0, 0.02, 0.9]]},
-	"coach": {"label": "Coach", "front": 8.90, "rear": 8.90, "pivots": [5.6, -5.6], "axles": [6.8, 4.4, -4.4, -6.8], "half": 8.3, "mass": 31.0, "skin": "Paint", "colour": "5e1519", "seats": 12,
+	"coach": {"label": "Coach", "front": 8.90, "rear": 8.90, "pivots": [5.6, -5.6], "axles": [6.8, 4.4, -4.4, -6.8], "half": 8.3, "mass": 31.0, "skin": "Paint", "colour": "5e1519", "seats": 16,
 		"solid": [[-8.3, 8.3, 1.50, 1.0, 3.9], [-8.2, 8.2, 1.00, 3.9, 4.4], [4.0, 7.2, 1.1, 0.02, 1.0], [-7.2, -4.0, 1.1, 0.02, 1.0]]},
 	"open_wagon": {"label": "Coal wagon", "front": 3.92, "rear": 3.92, "pivots": [1.85, -1.85], "axles": [1.85, -1.85], "half": 3.35, "mass": 9.0, "skin": "WagonGrey", "colour": "9a9c98", "carries": "coal",
 		"solid": [[-3.35, 3.35, 1.42, 1.0, 3.05], [-2.4, 2.4, 1.0, 0.02, 1.0]]},
@@ -42,6 +42,12 @@ var spec: Dictionary
 var title: String:
 	get: return "No. %d  %s" % [number, spec.label.to_upper()]
 var train = null            # the train it belongs to, or null when wrecked
+var slip := 0.0             # how much faster the driving wheels are going than the rails, cm/s
+var spun := 0.0             # distance they have turned for nothing
+var turned: float:          # mileage of the driving wheels
+	get: return rolled + spun
+var rim: float:             # speed of their rims
+	get: return speed + slip * signf(reverser)
 var face := 1               # 1 when it points towards the front of its train
 var rolled := 0.0           # its own mileage, forwards positive
 var body: RigidBody3D
@@ -113,6 +119,20 @@ func pull() -> float:
 	return signf(reverser) * effort() * spec.pull * pressure / 192.0
 
 
+## The pull that reaches the rails. The wheels can only push so hard before they lose their grip,
+## and once spinning they push less, until the regulator is eased and they bite again.
+func traction(delta: float) -> float:
+	var at_rim := pull() * maxf(0.0, 1.0 - (absf(speed) + slip) / 46.0)
+	var rail := 1.0 + 0.05 * sin(rolled * 0.13) + 0.03 * sin(rolled * 0.41)     # cleaner here, greasier there
+	var holds: float = spec.pull * 0.72 * rail
+	if slip <= 0.0 and absf(at_rim) <= holds:
+		return pull()
+	var skid: float = spec.pull * 0.40
+	slip = maxf(0.0, slip + (absf(at_rim) - skid) / spec.pull * 85.0 * delta)
+	spun += slip * signf(reverser) * delta
+	return signf(pull()) * minf(absf(at_rim), skid) if pull() != 0.0 else 0.0
+
+
 func boiler_ready() -> bool:
 	return train != null and lift >= 1.0
 
@@ -123,7 +143,7 @@ func boil(delta: float) -> void:
 		pressure = move_toward(pressure, 0.0, 14.0 * delta)
 		return
 	# The fireman keeps up with moderate working; hard running draws the boiler down.
-	pressure += (0.55 * (200.0 - pressure) / 8.0 - 2.4 * effort() * absf(speed) / 32.0) * delta
+	pressure += (0.55 * (200.0 - pressure) / 8.0 - 2.4 * effort() * minf(absf(rim), 40.0) / 32.0) * delta
 	if pressure > 198.0:
 		blowing = true
 	if blowing:

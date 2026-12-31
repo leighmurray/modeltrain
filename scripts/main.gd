@@ -20,6 +20,7 @@ const Shop = preload("res://scripts/shop.gd")
 const Warmup = preload("res://scripts/warmup.gd")
 const Turntables = preload("res://scripts/turntables.gd")
 const Guards = preload("res://scripts/guards.gd")
+const Passengers = preload("res://scripts/passengers.gd")
 
 signal ready_to_play
 
@@ -47,6 +48,7 @@ var crew: Crew
 var shop: Shop
 var tables: Turntables
 var guards: Guards
+var people: Passengers
 var water: ShaderMaterial
 var table_under := -1        # the turntable the pointer is on
 var hill_parts: Array = []   # portals and tunnel lining, there only with the hill
@@ -123,6 +125,9 @@ func _ready() -> void:
 	tables = Turntables.new()
 	add_child(tables)
 	tables.setup(self)
+	people = Passengers.new()
+	add_child(people)
+	people.setup(self)
 	guards = Guards.new()
 	add_child(guards)
 	guards.setup(self)
@@ -253,6 +258,7 @@ func _lay_out(which: String) -> void:
 		_add_train([["saddle", 7], ["open_wagon", 11], ["open_wagon", 12], ["van", 21]], 1, 1, 210.0)
 	tables.refresh()
 	guards.reset()
+	people.reset()
 	if own:
 		_first_turntable()
 	for e in engines:
@@ -880,13 +886,13 @@ func _pose(t, j: int) -> void:
 		var dir: float = (t.behind(at - 1.2 * car.face) - t.behind(at + 1.2 * car.face)).angle()
 		car.bogies[b].rotation.y = -wrapf(dir - body, -PI, PI)
 	for w in car.wheels:
-		w[0].rotation.z = -car.rolled / w[1]
+		w[0].rotation.z = -(car.turned if w[1] == car.spec.get("driver", 0.0) else car.rolled) / w[1]
 	if car.rods.is_empty():
 		return
 	var radius: float = car.spec.driver
 	var crank: float = car.spec.crank
 	var reach: float = car.spec.rod
-	var a: float = car.rolled / radius
+	var a: float = car.turned / radius
 	for side in ["L", "R"]:
 		# Pins start at the bottom on the left and a quarter turn round on the right.
 		var start := Vector2(0, -crank) if side == "L" else Vector2(-crank, 0)
@@ -945,6 +951,7 @@ func _process(delta: float) -> void:
 	railway.step(delta)
 	_pose_all()
 	life.run(delta)
+	people.run(delta)
 	guards.run(delta)
 	jobs.run(delta)
 	for e in engines:

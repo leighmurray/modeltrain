@@ -216,7 +216,6 @@ func _board(v, delta: float) -> void:
 		if working[v] < 0.42:
 			return
 		working[v] = 0.0
-		var door: Vector3 = v.body.to_global(Vector3(randf_range(-6.5, 6.5), 0.95, 0))
 		if what == "off":
 			for d in v.riders.keys():
 				if d == s.id or not game.scenery.items.has(d):
@@ -224,7 +223,8 @@ func _board(v, delta: float) -> void:
 					if v.riders[d] <= 0:
 						v.riders.erase(d)
 					carried += 1
-					game.life.alight(s, door)
+					var back := Vector2(s.x, s.z) + Vector2(randf_range(-8, 8), -4.1).rotated(-s.turn)
+					game.people.alight(v, d, Vector3(back.x, 1.75, back.y))
 					break
 		else:
 			var d: int = waiting[s.id].keys().filter(func(k): return waiting[s.id][k] > 0).pick_random()
@@ -232,10 +232,8 @@ func _board(v, delta: float) -> void:
 			if waiting[s.id][d] <= 0:
 				waiting[s.id].erase(d)
 			v.riders[d] = v.riders.get(d, 0) + 1
-			var from := _slot(s, _count(waiting[s.id]))
-			# the nearest door, more or less
-			var along := clampf(v.body.to_local(from).x + randf_range(-1.5, 1.5), -6.5, 6.5)
-			game.life.board(from, v.body.to_global(Vector3(along, 0.95, 0)))
+			var k := _count(waiting[s.id])
+			game.people.board(v, d, _slot(s, k), _look(s, k))
 		return
 
 
@@ -295,6 +293,11 @@ func _slot(s: Dictionary, n: int) -> Vector3:
 	return Vector3(q.x, 1.75, q.y)
 
 
+## Which of the figures the nth person is.
+static func _look(s: Dictionary, n: int) -> int:
+	return 1 + (s.id + n * 7) % 3
+
+
 func _show_crowds() -> void:
 	for id in crowds.keys():
 		if not game.scenery.items.has(id):
@@ -306,7 +309,7 @@ func _show_crowds() -> void:
 		if not crowds.has(s.id):
 			var made := []
 			for k in CROWD:
-				var f: Node3D = game._put("figure%d" % (1 + (s.id + k * 7) % 3), _slot(s, k), PI / 2.0 - PI + s.turn + sin(k * 9.0) * 0.8, self)
+				var f: Node3D = game._put("figure%d" % _look(s, k), _slot(s, k), PI / 2.0 - PI + s.turn + sin(k * 9.0) * 0.8, self)
 				made.append(f)
 			crowds[s.id] = made
 		for k in CROWD:

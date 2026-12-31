@@ -151,7 +151,7 @@ func pull_away(delta: float) -> void:
 	if not driven.is_empty():
 		wanted = 21.0 * (1.0 - driven.map(func(e): return e.brake).max())
 		for e in driven:
-			pull += e.pull() * e.face
+			pull += e.traction(delta) * e.face
 	vacuum = move_toward(vacuum, wanted, (17.0 if wanted < vacuum else 8.0) * delta)
 	var grip := 1.0 - vacuum / 21.0
 	speed += pull * (1.0 - absf(speed) / TOP_SPEED) / mass() * delta

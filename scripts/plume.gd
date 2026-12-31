@@ -86,7 +86,7 @@ func _engine(e, delta: float) -> void:
 	if not stoking.has(e):
 		stoking[e] = [randf_range(4.0, 22.0), 0.0]
 	if not beats.has(e):
-		beats[e] = floori(e.rolled / (TAU * e.spec.driver) * 4.0)
+		beats[e] = floori(e.turned / (TAU * e.spec.driver) * 4.0)
 	# The fireman puts a round on now and then, and the chimney blackens for a while.
 	var fire: Array = stoking[e]
 	fire[0] -= delta
@@ -95,10 +95,10 @@ func _engine(e, delta: float) -> void:
 	fire[1] = move_toward(fire[1], 1.0 if fire[0] < 7.0 else 0.0, delta * (0.8 if fire[0] < 7.0 else 0.28))
 
 	var under: float = game.depth(e.body.to_global(Vector3(e.spec.chimney.x, 0, 0)))
-	var v := absf(e.speed)
+	var v := absf(e.rim)
 	var steam: float = e.effort()
 	var rate: float = v / (TAU * e.spec.driver) * 4.0
-	var beat := floori(e.rolled / (TAU * e.spec.driver) * 4.0)
+	var beat := floori(e.turned / (TAU * e.spec.driver) * 4.0)
 	var top: Vector3 = e.body.to_global(e.spec.chimney)
 	var with := _going(e)
 	if e.wrecked:

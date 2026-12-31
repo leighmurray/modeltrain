@@ -135,17 +135,17 @@ func _go(g: Dictionary, phase: String) -> void:
 	g.quiet = 0.0
 
 
-## Is anyone still on the way across the platform to this train?
+## Is anyone still crossing the platform to this train, or getting down?
 func _boarding(g: Dictionary) -> bool:
-	return game.life.walkers.any(func(w): return w[5] and w[2].distance_to(g.spot) < 45.0)
+	return game.people.crossing(g.coach.train)
 
 
 ## The end door of his coach, at the height of the platform.
 func _door(g: Dictionary) -> Vector3:
 	var b: Node3D = g.coach.body
 	var e: Vector3 = g.engine.body.global_position
-	var one := b.to_global(Vector3(7.2, 0, 0))
-	var two := b.to_global(Vector3(-7.2, 0, 0))
+	var one := b.to_global(Vector3(7.7, 0, 0))
+	var two := b.to_global(Vector3(-7.7, 0, 0))
 	var d := one if one.distance_to(e) > two.distance_to(e) else two
 	return Vector3(d.x, 1.75, d.z)
 
@@ -174,6 +174,10 @@ func _get_down(g: Dictionary) -> void:
 
 
 func _walk(g: Dictionary, from: Vector3, to: Vector3, delta: float) -> void:
+	var here: Vector3 = g.coach.body.to_local(_door(g))
+	if game.people.hold(g.coach, 3 if here.x > 0.0 else 0, game.people._side(g.coach, g.spot)) < 0.7:
+		g.time = 0.0       # until the door is open
+		return
 	g.node.position = from.lerp(to, clampf(g.time / WALK, 0.0, 1.0)) + Vector3.UP * absf(sin(g.time * 9.0)) * 0.05
 	var go := to - from
 	_face(g, atan2(-go.z, go.x), delta)

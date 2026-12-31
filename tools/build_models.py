@@ -404,8 +404,8 @@ def m_coach(c):
         p.box("Black", -L, L, s * (W - .16) - .05, s * (W - .16) + .05, 1.05, 1.42, .012)
         y0, y1 = sorted((s * (W - .07), s * W))
         out = s * W
-        p.box("Paint", -L, L, y0, y1, 1.42, 2.62, .02)
-        p.box("Paint", -L, L, y0, y1, 3.5, 3.86, .012)
+        p.box("Paint", -L, L, y0, y1, 1.42, 1.79, .02)
+        p.box("Paint", -L, L, y0, y1, 3.77, 3.86, .012)
         bays, x = [], -L + .12
         plan = "DWWDWWDWWDWWD"
         widths = {"D": .86, "W": 1.42}
@@ -415,10 +415,40 @@ def m_coach(c):
         for k in plan:
             bays.append((k, x, x + widths[k]))
             x += widths[k] + gap
-        edges = [-L] + [v for b in bays for v in (b[1] + .1, b[2] - .1)] + [L]
-        for a, b in zip(edges[::2], edges[1::2]):
-            p.box("Paint", a, b, y0, y1, 2.58, 3.54, .008)
-        for k, a, b in bays:
+        # four of the five doors on each side are parts of their own, hinged on their left edge
+        leaves = [b for b in bays if b[0] == "D" and abs(b[1] + b[2]) > 1]
+        fixed = [b for b in bays if b not in leaves]
+        walls = [-L] + [v for b in leaves for v in b[1:]] + [L]
+        for a, b in zip(walls[::2], walls[1::2]):
+            p.box("Paint", a, b, y0, y1, 1.77, 2.62, .008)
+            p.box("Paint", a, b, y0, y1, 3.5, 3.79, .008)
+            inside = [v for f in fixed if f[1] > a and f[2] < b for v in (f[1] + .1, f[2] - .1)]
+            edges = [a] + inside + [b]
+            for e, g in zip(edges[::2], edges[1::2]):
+                p.box("Paint", e, g, y0, y1, 2.58, 3.54, .008)
+            for z, h, mat in ((2.53, .022, "Lining"), (3.6, .022, "Lining"), (2.5, .01, "LiningRed"), (3.64, .01, "LiningRed")):
+                p.box(mat, a + .01, b - .01, out - .002, out + .0035, z, z + h, 0)
+        for n, (k, a, b) in enumerate(leaves):
+            d = Part(c, f"Door{n}{'R' if s < 0 else 'L'}", (a, s * W, 0))
+            w = b - a - .012
+            ya, yb = sorted((-s * .07, 0))
+            d.box("Paint", .006, w, ya, yb, 1.795, 2.62, .01)
+            d.box("Paint", .006, w, ya, yb, 3.5, 3.765, .008)
+            for e, g in ((.006, .1), (w - .094, w)):
+                d.box("Paint", e, g, ya, yb, 2.58, 3.54, .008)
+            for r in ((.1, w - .094, 2.62, 2.66), (.1, w - .094, 3.46, 3.5), (.1, .14, 2.62, 3.5), (w - .134, w - .094, 2.62, 3.5)):
+                d.box("Teak", r[0], r[1], ya + .01, yb - .012, r[2], r[3], .008)
+            d.box("Teak", .02, w - .014, *sorted((-s * .07, -s * .085)), 1.81, 2.6, .004)
+            d.box("Glass", .1, w - .094, *sorted((-s * .05, -s * .045)), 2.64, 3.48, 0)
+            for z, h, mat in ((2.53, .022, "Lining"), (3.6, .022, "Lining")):
+                d.box(mat, .012, w - .006, *sorted((-s * .002, s * .0035)), z, z + h, 0)
+            for z in (1.9, 2.4, 3.62):
+                d.box("Black", -.05, .07, *sorted((-s * .01, s * .02)), z, z + .05, .004)
+            d.tube("Brass", [(w - .06, 0, 2.42), (w - .06, s * .05, 2.42), (w - .18, s * .05, 2.42)], .016)
+            d.done()
+            p.box("Black", a, b, s * (W + .02) - .1, s * (W + .02) + .1, 1.0, 1.04, .006)
+            p.tube("Brass", [(b + .09, out, 2.25), (b + .09, out + s * .06, 2.27), (b + .09, out + s * .06, 2.98), (b + .09, out, 3.0)], .014)
+        for k, a, b in fixed:
             a, b = a + .1, b - .1
             for q in ((a, b, 2.62, 2.66), (a, b, 3.46, 3.5), (a, a + .04, 2.62, 3.5), (b - .04, b, 2.62, 3.5)):
                 p.box("Teak", q[0], q[1], y0 + .01, y1 - .012, q[2], q[3], .008)
@@ -431,7 +461,7 @@ def m_coach(c):
                 p.tube("Brass", [(b + .02, out, 2.42), (b + .02, out + s * .05, 2.42), (b - .1, out + s * .05, 2.42)], .016)
                 p.tube("Brass", [(b + .19, out, 2.25), (b + .19, out + s * .06, 2.27), (b + .19, out + s * .06, 2.98), (b + .19, out, 3.0)], .014)
                 p.box("Black", a - .1, b + .1, s * (W + .02) - .1, s * (W + .02) + .1, 1.0, 1.04, .006)
-        for z, h, m in ((2.53, .022, "Lining"), (1.55, .022, "Lining"), (3.6, .022, "Lining"), (2.5, .01, "LiningRed"), (3.64, .01, "LiningRed")):
+        for z, h, m in ((1.55, .022, "Lining"),):
             p.box(m, -L + .03, L - .03, out - .002, out + .0035, z, z + h, 0)
         p.box("RoofGrey", -L - .02, L + .02, s * (W + .03) - .04, s * (W + .03) + .04, 3.84, 3.92, .012)
         # truss rods and battery boxes
@@ -441,7 +471,17 @@ def m_coach(c):
         p.box("Black", -1.3, .3, s * .75, s * 1.25, .65, 1.25, .03)
         p.box("Black", .8, 1.7, s * .75, s * 1.2, .7, 1.25, .03)
         p.rivets("Black", [(x, s * 1.25, z) for x in span(-1.22, .22, .18) for z in (.72, 1.18)], (0, s, 0), .014)
-        p.box("Seat", -L + .3, L - .3, *sorted((s * .55, s * 1.35)), 1.42, 1.95, .05)
+        # benches facing each other across every window, either side of the gangway
+        for k, a, b in bays:
+            if k == "W":
+                x = (a + b) / 2
+                for d in (-1, 1):
+                    q0, q1 = sorted((s * .42, s * 1.38))
+                    p.box("Seat", *sorted((x + d * .24, x + d * .64)), q0, q1, 2.2, 2.36, .04)
+                    p.box("Teak", *sorted((x + d * .30, x + d * .62)), q0 + .04, q1 - .04, 1.79, 2.2, .01)
+                    p.box("Seat", *sorted((x + d * .62, x + d * .70)), q0, q1, 2.3, 2.98, .03)
+                    p.box("Teak", *sorted((x + d * .60, x + d * .72)), q0 - .01, q1, 2.98, 3.03, .012)
+        p.tube("Brass", [(-7.1, s * 1.2, 3.62), (7.1, s * 1.2, 3.62)], .016)
     p.cyl("Black", (3.0, 0, .85), .22, 1.5, "x", seg=20, bevel=.03)
     for x in (-L, L):
         d = 1 if x > 0 else -1
@@ -454,10 +494,8 @@ def m_coach(c):
             p.box("Lamp" if False else "PlateRed", *sorted((x, x + d * .05)), y - .05, y + .05, 3.3, 3.42, .01)
         for z in (1.8, 2.15, 2.5, 2.85, 3.2):
             p.tube("Black", [(x, -1.05, z), (x + d * .08, -1.05, z), (x + d * .08, -.8, z), (x, -.8, z)], .015, 6)
-    for x in span(-7.0, 7.0, 1.55):  # partitions, seats, passengers' lamps
-        p.box("Teak", x - .03, x + .03, -1.42, 1.42, 1.42, 3.8, 0)
-        for d in (-1, 1):
-            p.box("Seat", *sorted((x + d * .04, x + d * .2)), -1.3, 1.3, 1.9, 2.75, .04)
+    p.box("Wood", -L + .08, L - .08, -W + .08, W - .08, 1.72, 1.79, 0)  # the floor
+    p.box("Leather", -L + .1, L - .1, -.3, .3, 1.79, 1.796, 0)  # a runner down the gangway
     for x in span(-6.2, 6.2, 1.55):
         p.cyl("Lamp", (x, 0, 4.02), .12, .03, seg=14)
     p.prism("RoofGrey", arch(W + .06, 3.88, .5, .05, 26), -L - .06, L + .06, sharp=30)
@@ -1031,6 +1069,34 @@ def m_figure2(c):
 
 def m_figure3(c):
     figure(c, "CoatGrey", "CoatGrey", "CoatGrey", .0, True)
+
+
+def sitting(c, coat, legs, hat, skirt=False):  # the origin is where they sit
+    p = Part(c, "Figure")
+    for y in (-.085, .085):
+        p.tube(coat if skirt else legs, [(-.02, y, .07), (.38, y * 1.1, .09), (.43, y * 1.1, .03), (.42, y * 1.1, -.42)], .1 if skirt else .076, 8)
+        p.ball("Black", (.47, y * 1.1, -.47), .07, (1.6, .9, .7), 1)
+    p.lathe(coat, (0, 0, 0), [(0, 0), (.17, .0), (.165, .2), (.15, .3)], "z", 14, 80)
+    p.ball(coat, (0, 0, .37), .2, (.75, 1.05, 1.45))
+    for y in (-.23, .23):
+        p.tube(coat, [(0, y * .85, .56), (.05, y * 1.1, .3), (.27, y * .55, .22)], .055, 8)
+        p.ball("Skin", (.3, y * .5, .21), .05, sub=1)
+    p.cyl("Skin", (0, 0, .64), .055, .14, seg=8)
+    p.ball("Skin", (.01, 0, .78), .105, (1, .85, 1.15))
+    p.lathe(hat, (0, 0, .83), [(.19, 0), (.19, .015), (.11, .025), (.105, .12), (.07, .14), (0, .14)], "z", 16)
+    p.done()
+
+
+def m_sitting1(c):
+    sitting(c, "CoatTan", "CoatGrey", "Leather")
+
+
+def m_sitting2(c):
+    sitting(c, "CoatRed", "CoatGrey", "CoatNavy", True)
+
+
+def m_sitting3(c):
+    sitting(c, "CoatGrey", "CoatGrey", "CoatGrey")
 
 
 def m_fence(c):  # 4 cm bay of post-and-rail along X
