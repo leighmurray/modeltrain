@@ -9,16 +9,13 @@ const FAR := -60.0
 
 
 class Voice extends Node:
-	var train
+	var train                 # the engine this voice belongs to
 	var bank: Dictionary
 	var loops := {}
 	var level := {}
 	var chuffs: Array = []
-	var knocks: Array = []
 	var next_chuff := 0
-	var next_knock := 0
 	var beat := 0
-	var axles: Array = []     # [distance behind the front, joints passed, is the engine]
 	var cocks := 0.0
 	var was_moving := false
 	var last_vacuum := 21.0
@@ -28,20 +25,13 @@ class Voice extends Node:
 		bank = b
 
 	func _ready() -> void:
-		for id in ["simmer", "jet", "roar", "rolling", "brakes"]:
+		for id in ["simmer", "jet", "roar"]:
 			loops[id] = _player(bank[id])
 			level[id] = FAR
 			loops[id].volume_db = FAR
 		for i in 6:
 			chuffs.append(_player(null))
-		for i in 6:
-			knocks.append(_player(null))
 		beat = _beats()
-		for c in train.cars.size():
-			var at: Array = {"loco": [2.15, 0.0, -2.15], "coach": [6.8, 4.4, -4.4, -6.8]}.get(train.cars[c], [1.85, -1.85])
-			for a in at:
-				var d: float = train.origins[c] - a
-				axles.append([d, floori((train.rolled - d) / JOINT), c == 0])
 
 	func _player(s: AudioStream) -> AudioStreamPlayer:
 		var p := AudioStreamPlayer.new()
@@ -88,23 +78,8 @@ class Voice extends Node:
 			blow = (0.25 + 0.75 * pulse) * smoothstep(0.0, 1.0, cocks) * (0.4 + 0.6 * steam)
 		var air := clampf((last_vacuum - train.vacuum) / maxf(delta, 0.001) / 17.0, 0.0, 1.0)
 		last_vacuum = train.vacuum
-		_hold("jet", maxf(blow * 0.6, maxf(0.45 if train.blowing else 0.0, air * 0.16)), -11.0, near, delta, 1.25 if train.blowing else 1.0)
+		_hold("jet", maxf(blow * 0.6, maxf(0.45 if train.blowing else 0.0, air * 0.16)) if not train.wrecked else train.pressure / 200.0, -11.0, near, delta, 1.25 if train.blowing else 1.0)
 		_hold("roar", steam * smoothstep(5.0, 15.0, rate), -15.0, near, delta, 0.9 + 0.02 * rate)
-		_hold("rolling", smoothstep(0.0, 26.0, v), -12.0, near, delta, 0.75 + 0.022 * v)
-		var grip: float = 1.0 - train.vacuum / 21.0
-		_hold("brakes", smoothstep(0.15, 0.7, grip) * smoothstep(0.2, 3.0, v) * (1.0 - 0.6 * smoothstep(6.0, 20.0, v)), -23.0, near, delta, 0.86 + 0.012 * v)
-
-		for a in axles:
-			var j := floori((train.rolled - a[0]) / JOINT)
-			if j != a[1]:
-				a[1] = j
-				if v > 0.6:
-					var p: AudioStreamPlayer = knocks[next_knock]
-					next_knock = (next_knock + 1) % knocks.size()
-					p.stream = bank["joint_%d" % (randi() % 3)]
-					p.volume_db = near - 21.0 + 7.0 * smoothstep(1.0, 20.0, v) - a[0] * 0.10 + (2.0 if a[2] else 0.0) + randf_range(-1.5, 1.0)
-					p.pitch_scale = randf_range(0.93, 1.06) * (0.88 if a[2] else 1.0)
-					p.play()
 
 	## One stroke's exhaust up the chimney. Four to a turn, each with its own character.
 	func _chuff(rate: float, steam: float, near: float) -> void:
@@ -121,38 +96,129 @@ class Voice extends Node:
 
 var bank := {}
 var voices := {}
+var loops := {}
+var level := {}
+var pool: Array = []
+var next := 0
+var passed := {}             # vehicle -> rail joints each axle has gone over
 var horn: AudioStreamPlayer
 var horn_on := false
 var horn_level := 0.0
 
 
 func _ready() -> void:
-	for id in ["simmer", "jet", "roar", "rolling", "brakes", "whistle_hold", "clunk", "notch"]:
+	for id in ["simmer", "jet", "roar", "rolling", "brakes", "scrape", "whistle_hold", "clunk", "notch", "crash", "buffers_0", "buffers_1", "impact_0", "impact_1", "impact_2"]:
 		bank[id] = load(AUDIO + id + ".wav")
 	for i in 4:
 		for l in ["slow", "mid", "fast"]:
 			bank["chuff_%s_%d" % [l, i]] = load(AUDIO + "chuff_%s_%d.wav" % [l, i])
 	for i in 3:
 		bank["joint_%d" % i] = load(AUDIO + "joint_%d.wav" % i)
-	for id in ["simmer", "jet", "roar", "rolling", "brakes", "whistle_hold"]:
+	for id in ["simmer", "jet", "roar", "rolling", "brakes", "scrape", "whistle_hold"]:
 		var s: AudioStreamWAV = bank[id]
 		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		s.loop_begin = 0
 		s.loop_end = int(s.get_length() * s.mix_rate)
+	for id in ["rolling", "brakes", "scrape"]:
+		loops[id] = AudioStreamPlayer.new()
+		loops[id].stream = bank[id]
+		add_child(loops[id])
+		level[id] = FAR
+	for i in 14:
+		pool.append(AudioStreamPlayer.new())
+		add_child(pool[i])
 	horn = AudioStreamPlayer.new()
 	horn.stream = bank.whistle_hold
 	add_child(horn)
 
 
-func add_train(t) -> void:
-	var v := Voice.new(t, bank)
-	voices[t] = v
+func add_engine(e) -> void:
+	var v := Voice.new(e, bank)
+	voices[e] = v
 	add_child(v)
 
 
-## `distance` is from the camera to the engine, in centimetres.
-func run(t, distance: float, delta: float) -> void:
-	voices[t].run(clampf(-7.0 * log(distance / 34.0) / log(2.0), -26.0, 3.0) + 6.5, delta)
+## `near` is how loud things are where the engine stands, in decibels.
+func run(e, near: float, delta: float) -> void:
+	voices[e].run(near, delta)
+
+
+## Wheels on rail joints, rumble and brakes, for every vehicle whether hauled or loose.
+func run_wheels(railway, near_at: Callable, delta: float) -> void:
+	var roll := FAR
+	var squeal := FAR
+	var fast := 0.0
+	for t in railway.trains:
+		var v := absf(t.speed)
+		if v < 0.05:
+			continue
+		var here: float = near_at.call(t.cars[t.cars.size() / 2].body.global_position)
+		var amount := smoothstep(0.0, 26.0, v)
+		if amount > 0.004 and here - 12.0 + linear_to_db(amount) > roll:
+			roll = here - 12.0 + linear_to_db(amount)
+			fast = v
+		var grip: float = 1.0 - t.vacuum / 21.0
+		var bite := smoothstep(0.15, 0.7, grip) * smoothstep(0.2, 3.0, v) * (1.0 - 0.6 * smoothstep(6.0, 20.0, v))
+		bite = maxf(bite, 0.5 * smoothstep(15.0, 20.0, v) * (1.0 if t.radius(t.length * 0.5) < 80.0 else 0.0))   # flanges in a curve
+		if bite > 0.004:
+			squeal = maxf(squeal, here - 23.0 + linear_to_db(bite))
+		for c in t.cars:
+			var axles: Array = c.spec.axles
+			if not passed.has(c):
+				passed[c] = axles.map(func(a): return floori((c.rolled + a) / JOINT))
+			for i in axles.size():
+				var j := floori((c.rolled + axles[i]) / JOINT)
+				if j != passed[c][i]:
+					passed[c][i] = j
+					if v > 0.6:
+						_play("joint_%d" % (randi() % 3), near_at.call(c.body.global_position) - 21.0 + 7.0 * smoothstep(1.0, 20.0, v) + (2.0 if c.is_engine else 0.0) + randf_range(-1.5, 1.0), randf_range(0.93, 1.06) * (0.88 if c.is_engine else 1.0))
+	var scraping := FAR
+	for v in railway.vehicles:
+		if v.wrecked and not v.body.sleeping and v.body.get_contact_count() > 0:
+			var s := smoothstep(0.6, 14.0, v.body.linear_velocity.length())
+			if s > 0.01:
+				scraping = maxf(scraping, near_at.call(v.body.global_position) - 9.0 + linear_to_db(s))
+	_loop("rolling", roll, 0.75 + 0.022 * fast, delta)
+	_loop("brakes", squeal, 0.86 + 0.012 * fast, delta)
+	_loop("scrape", scraping, 1.0, delta)
+
+
+func _loop(id: String, want: float, pitch: float, delta: float) -> void:
+	level[id] = lerpf(level[id], want, 1.0 - exp(-delta * 9.0))
+	var p: AudioStreamPlayer = loops[id]
+	if level[id] < -52.0:
+		p.stop()
+		return
+	p.volume_db = level[id]
+	p.pitch_scale = pitch
+	if not p.playing:
+		p.play(randf() * 2.0)
+
+
+## Play a short sound on the next free player of a small shared pool.
+func _play(id: String, db: float, pitch := 1.0) -> void:
+	var p: AudioStreamPlayer = pool[next]
+	next = (next + 1) % pool.size()
+	p.stream = bank[id]
+	p.volume_db = db
+	p.pitch_scale = pitch
+	p.play()
+
+
+## Buffers meeting, then the shock running back through the couplings.
+func clash(near: float, force: float) -> void:
+	var db := near - 24.0 + 14.0 * clampf(force / 10.0, 0.0, 1.0)
+	_play("buffers_%d" % (randi() % 2), db, randf_range(0.94, 1.05))
+	for i in 2:
+		get_tree().create_timer(0.07 + 0.09 * i).timeout.connect(func(): _play("buffers_%d" % (i % 2), db - 6.0 - 4.0 * i, randf_range(1.0, 1.12)))
+
+
+func crash(near: float, force: float) -> void:
+	_play("crash", near - 19.0 + 10.0 * clampf(force / 25.0, 0.0, 1.0), lerpf(1.12, 0.86, clampf(force / 30.0, 0.0, 1.0)))
+
+
+func knock(near: float, force: float) -> void:
+	_play("impact_%d" % (randi() % 3), near - 30.0 + 18.0 * clampf(force / 14.0, 0.0, 1.0), randf_range(0.85, 1.12))
 
 
 func _process(delta: float) -> void:

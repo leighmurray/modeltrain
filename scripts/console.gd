@@ -258,7 +258,7 @@ func _gui_input(e: InputEvent) -> void:
 			elif id == "Whistle":
 				game.blow(true)
 			elif id == "Engine":
-				game.choose((game.current + 1) % game.trains.size())
+				game.choose((game.current + 1) % game.engines.size())
 			elif id == "Plan":
 				var r := _plan_rect()
 				diagram.click((e.position - r.position) / r.size * diagram.size)
@@ -295,12 +295,14 @@ func _swing(id: String, at: Vector2) -> void:
 
 
 func _value(id: String) -> float:
-	var t = game.trains[game.current]
+	var t = game.engine()
 	return {"Regulator": t.regulator, "Reverser": t.reverser, "Brake": t.brake}[id]
 
 
 func _set_value(id: String, v: float) -> void:
-	var t = game.trains[game.current]
+	var t = game.engine()
+	if t.wrecked:
+		return
 	v = clampf(v, LEVERS[id].from, LEVERS[id].to)
 	match id:
 		"Regulator": t.regulator = v if v > 0.02 else 0.0
@@ -357,7 +359,7 @@ func _describe(id: String) -> String:
 
 
 func _move_cab(delta: float) -> void:
-	var t = game.trains[game.current]
+	var t = game.engine()
 	for id in LEVERS:
 		var a := _ease(id, _angle_of(id), delta, 30.0 if held == id else 11.0)
 		parts[id].rotation.z = -a
@@ -368,7 +370,7 @@ func _move_cab(delta: float) -> void:
 	_needle("NeedleSteam", (t.pressure + shake * 1.2) / 250.0, delta, 5.0)
 	_needle("NeedleSpeed", (t.km_h() + shake * 0.4) / 100.0, delta, 6.0)
 	_needle("NeedleVacuum", (t.vacuum + shake * 0.12) / 30.0, delta, 9.0)
-	labels.name.text = ["No. 41  PASSENGER", "No. 41  GOODS"][game.current]
+	labels.name.text = t.title
 
 
 func _needle(id: String, f: float, delta: float, rate: float) -> void:

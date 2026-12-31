@@ -2,7 +2,7 @@ extends Node3D
 ## Model Train: an HO-scale layout. One unit is one centimetre on the baseboard.
 
 const TrackPlan = preload("res://scripts/track.gd")
-const Train = preload("res://scripts/train.gd")
+const Railway = preload("res://scripts/railway.gd")
 const Surfaces = preload("res://scripts/surfaces.gd")
 const Sounds = preload("res://scripts/sounds.gd")
 const Console = preload("res://scripts/console.gd")
@@ -21,8 +21,8 @@ const SPOTS: Array[Vector3] = [
 var plan: TrackPlan
 var surf := Surfaces.new()
 var layout: Dictionary
-var trains: Array = []
-var stock: Array = []        # per train: list of { node, bogies, wheels, motion }
+var railway: Railway
+var engines: Array = []      # the vehicles that can be driven
 var current := 0
 var web := false
 
@@ -32,7 +32,8 @@ var env: Environment
 var sky: PanoramaSkyMaterial
 var sun: DirectionalLight3D
 var sounds: Sounds
-var steam: Array = []
+var shake := 0.0
+var dust: GPUParticles3D
 var night_lights: Array = []  # [light, energy]
 var view := 0
 var yaw := 0.45
@@ -49,6 +50,11 @@ var ui: Control
 var note: Label
 var view_button: Button
 var light_button: Button
+var crash_button: Button
+var rerail_button: Button
+var hook_tag: Label
+var hook := []               # [train, index] of the coupling under the pointer
+var press_at := Vector2.ZERO
 var whistling := false
 var space_brake := false
 
@@ -60,14 +66,24 @@ func _ready() -> void:
 	_build_light()
 	_build_scenery()
 	_build_people()
+	railway = Railway.new()
+	railway.plan = plan
+	railway.tunnel = Vector2(layout.tunnel[0], layout.tunnel[1])
+	add_child(railway)
 	_add_train(["loco", "coach", "coach"], 4, 1, 470.0, {})
 	_add_train(["loco", "open_wagon", "van", "open_wagon"], 3, 1, 70.0, {"Paint": "26272b", "WheelPaint": "1c1c1f"})
+	_build_stops()
+	dust = _make_dust()
 	sounds = Sounds.new()
 	add_child(sounds)
-	for t in trains:
-		sounds.add_train(t)
+	for e in engines:
+		sounds.add_engine(e)
+	railway.said.connect(say)
+	railway.clash.connect(func(at, force): sounds.clash(near(at), force))
+	railway.crash.connect(_on_crash)
+	railway.knock.connect(func(at, force): sounds.knock(near(at), force))
 	_build_ui()
-	trains[0].regulator = 0.2
+	engines[0].regulator = 0.2
 	choose(0)
 	_pose_all()
 	_place_camera(1.0)
@@ -198,6 +214,49 @@ func _mesh_of(model: String) -> Mesh:
 	return mesh
 
 
+## Give scenery a solid surface for wreckage to land on.
+func _solid(n: Node) -> void:
+	for m in n.find_children("*", "MeshInstance3D", true, false):
+		var shape: ConcavePolygonShape3D = m.mesh.create_trimesh_shape()
+		shape.backface_collision = true
+		var b := StaticBody3D.new()
+		var c := CollisionShape3D.new()
+		c.shape = shape
+		b.add_child(c)
+		m.add_child(b)
+
+
+func _solid_trees() -> void:
+	var b := StaticBody3D.new()
+	for i in 3:
+		var data := FileAccess.get_file_as_bytes("res://assets/scatter/tree%d.bin" % i).to_float32_array()
+		for k in range(0, data.size(), 16):
+			var c := CollisionShape3D.new()
+			c.shape = CylinderShape3D.new()
+			c.shape.radius = 0.32
+			c.shape.height = 8.0
+			c.position = Vector3(data[k + 3], data[k + 7] + 3.8, data[k + 11])
+			b.add_child(c)
+	add_child(b)
+
+
+## The buffer stops can be carried away, so they are a loose body held in place.
+func _build_stops() -> void:
+	var b := RigidBody3D.new()
+	b.mass = 3.0
+	b.freeze = true
+	b.position = Vector3(60.6, plan.rail_top, 56.4)
+	var c := CollisionShape3D.new()
+	c.shape = BoxShape3D.new()
+	c.shape.size = Vector3(1.6, 1.5, 2.6)
+	c.position = Vector3(-0.9, 0.85, 0)
+	b.add_child(c)
+	add_child(b)
+	_put("buffer_stop", Vector3.ZERO, 0.0, b)
+	railway.stops = b
+	railway.stops_home = b.global_transform
+
+
 func _build_scenery() -> void:
 	var land: Node3D = load(MODELS + "terrain.glb").instantiate()
 	var earth := ShaderMaterial.new()
@@ -205,12 +264,18 @@ func _build_scenery() -> void:
 	for k in [["ground_a", "ground_albedo"], ["ground_n", "ground_normal"], ["rock_a", "rock_albedo"], ["rock_n", "rock_normal"]]:
 		earth.set_shader_parameter(k[0], surf.tex(k[1]))
 	earth.set_shader_parameter("noise_map", surf.noise)
+	if web:
+		earth.set_shader_parameter("gravel_gain", 0.95)
 	for m in land.find_children("*", "MeshInstance3D", true, false):
 		var terrain: bool = m.mesh.surface_get_material(0).resource_name == "Terrain"
 		m.set_surface_override_material(0, earth if terrain else surf.get_material("Fascia"))
 	add_child(land)
+	_solid(land)
 	for m in ["rails", "bed", "baseboard"]:
-		_put(m, Vector3.ZERO)
+		var n := _put(m, Vector3.ZERO)
+		if m != "rails":
+			_solid(n)
+	_solid_trees()
 
 	_scatter("sleepers", _mesh_of("sleeper"))
 	_scatter("chairs", _mesh_of("chair"), false)
@@ -240,8 +305,9 @@ func _build_scenery() -> void:
 	add_child(pond)
 
 	for p in layout.portals:
-		_put("portal", Vector3(p[0], 0.0, p[1]), p[2])
+		_solid(_put("portal", Vector3(p[0], 0.0, p[1]), p[2]))
 	var station := _put("station", Vector3(0, 0, 44.1))
+	_solid(station)
 	_sign(station, "ELDERWICK", Vector3(0, 4.56, -6.17), 0.0062, Color("f3ecd8"))
 	for x in [-19.0, 19.0]:
 		var board := Node3D.new()
@@ -256,16 +322,15 @@ func _build_scenery() -> void:
 		_lamp(station, Vector3(x, 5.2, -4.4), 15.0, 9.0)
 	for x in [-4.5, 4.5]:
 		_lamp(station, Vector3(x, 4.7, -3.6), 9.0, 5.0)
-	_put("signal_box", Vector3(50, 0.1, 40.0))
+	_solid(_put("signal_box", Vector3(50, 0.1, 40.0)))
 	_lamp(self, Vector3(50, 4.5, 40.0), 7.0, 4.0)
 	_put("signal", Vector3(-63.5, 0, 42.9), PI)
 	_put("signal", Vector3(66, 0, 49.4))
-	_put("buffer_stop", Vector3(60.6, plan.rail_top, 56.4))
 	_put("crossing", Vector3(-106.4, plan.rail_top, 22.0), atan2(-cos(asin(22.0 / 46.0)), 22.0 / 46.0))
 	var turns := [0.25, 0.1, -0.5, -0.15]
 	for i in layout.houses.size():
 		var h: Array = layout.houses[i]
-		_put("house_brick" if i % 2 == 0 else "house_stone", Vector3(h[0], h[1], h[2]), turns[i])
+		_solid(_put("house_brick" if i % 2 == 0 else "house_stone", Vector3(h[0], h[1], h[2]), turns[i]))
 		_lamp(self, Vector3(h[0], h[1] + 3.0, h[2] + 4.5), 8.0, 1.6)
 
 	var tops := []
@@ -298,6 +363,11 @@ func _build_floor() -> void:
 	m.roughness = 0.55
 	f.material_override = m
 	add_child(f)
+	var ground := StaticBody3D.new()
+	var c := CollisionShape3D.new()
+	c.shape = WorldBoundaryShape3D.new()
+	ground.add_child(c)
+	f.add_child(ground)
 
 
 func _box(parent: Node3D, at: Vector3, size: Vector3, surface: String) -> void:
@@ -366,38 +436,93 @@ func _build_people() -> void:
 # --- trains ---------------------------------------------------------------
 
 func _add_train(kinds: Array, edge: int, dir: int, front_at: float, liveries: Dictionary) -> void:
-	var t := Train.new(plan, kinds, edge, dir, front_at)
-	trains.append(t)
-	var cars := []
-	for k in kinds:
+	for v in railway.add(kinds, edge, dir, front_at):
 		var paint := liveries.duplicate()
-		if k == "coach":
+		if v.kind == "coach":
 			paint["Paint"] = "5e1519"
-		var n := _put(k, Vector3.ZERO, 0.0, self, paint)
-		var car := {"node": n, "bogies": [], "wheels": [], "rods": {}}
+		var b: RigidBody3D = v.make_body()
+		railway.add_child(b)
+		b.body_entered.connect(func(other): railway.touched(v, other))
+		var n := _put(v.kind, Vector3.ZERO, 0.0, b, paint)
 		for m in n.find_children("*", "MeshInstance3D", true, false):
 			var id := String(m.name)
 			m.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 			if id.begins_with("Bogie"):
-				car.bogies.append(m)
+				v.bogies.append(m)
 			elif id.begins_with("Drv"):
-				car.wheels.append([m, DRIVER_R])
+				v.wheels.append([m, DRIVER_R])
 			elif id.begins_with("Pony"):
-				car.wheels.append([m, 0.5])
+				v.wheels.append([m, 0.5])
 			elif id.begins_with("Axle"):
-				car.wheels.append([m, 0.53])
+				v.wheels.append([m, 0.53])
 			elif id.begins_with("Coupling") or id.begins_with("Connecting") or id.begins_with("Crosshead"):
-				car.rods[id.get_slice("_", 0).get_slice(".", 0)] = [m, m.position]
-		car.bogies.sort_custom(func(a, b): return a.position.x > b.position.x)
-		if k == "coach":
+				v.rods[id.get_slice("_", 0).get_slice(".", 0)] = [m, m.position]
+		v.bogies.sort_custom(func(a, c): return a.position.x > c.position.x)
+		if v.kind == "coach":
 			for x in [-5.0, 0.0, 5.0]:
 				_lamp(n, Vector3(x, 3.5, 0), 6.0, 2.6)
-		if k == "loco":
+		if v.is_engine:
+			v.title = "No. 41  " + ("GOODS" if "van" in kinds else "PASSENGER")
+			engines.append(v)
 			_lamp(n, Vector3(6.4, 2.3, 0), 10.0, 1.6)
 			_lamp(n, Vector3(-2.6, 2.6, 0), 3.2, 3.0, Color("ff7a33"))
-			steam.append(_make_steam(n))
-		cars.append(car)
-	stock.append(cars)
+			v.steam = _make_steam(n)
+
+
+## A burst of ballast dust, moved to wherever something lands.
+func _make_dust() -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.amount = 60
+	p.lifetime = 2.2
+	p.one_shot = true
+	p.explosiveness = 0.92
+	p.emitting = false
+	p.local_coords = false
+	p.visibility_aabb = AABB(Vector3.ONE * -30.0, Vector3.ONE * 60.0)
+	var m := ParticleProcessMaterial.new()
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	m.emission_sphere_radius = 2.0
+	m.direction = Vector3.UP
+	m.spread = 80.0
+	m.initial_velocity_min = 2.0
+	m.initial_velocity_max = 9.0
+	m.gravity = Vector3(0, -2.0, 0)
+	m.damping_min = 3.0
+	m.damping_max = 6.0
+	m.angle_max = 360.0
+	m.scale_min = 1.5
+	m.scale_max = 4.5
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0.0, 0.1, 1.0])
+	fade.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0.5), Color(1, 1, 1, 0)])
+	var ft := GradientTexture1D.new()
+	ft.gradient = fade
+	m.color_ramp = ft
+	p.process_material = m
+	var quad := QuadMesh.new()
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = Color(0.46, 0.39, 0.30)
+	mat.albedo_texture = _puff_texture()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+	quad.material = mat
+	p.draw_pass_1 = quad
+	add_child(p)
+	return p
+
+
+func _on_crash(at: Vector3, force: float) -> void:
+	dust.global_position = at - Vector3.UP * 0.8
+	dust.restart()
+	shake = maxf(shake, clampf(force / 22.0, 0.2, 1.0))
+	sounds.crash(near(at), force)
+
+
+## How loud something is from where the camera stands, in decibels.
+func near(at: Vector3) -> float:
+	return clampf(-7.0 * log(maxf(cam.position.distance_to(at), 1.0) / 34.0) / log(2.0), -26.0, 3.0) + 6.5
 
 
 func _make_steam(loco: Node3D) -> GPUParticles3D:
@@ -470,29 +595,36 @@ func _puff_texture() -> ImageTexture:
 
 
 func _pose_all() -> void:
-	for i in trains.size():
-		var t: Train = trains[i]
+	for t in railway.trains:
 		for j in t.cars.size():
-			_pose(t, j, stock[i][j])
+			_pose(t, j)
 
 
-func _pose(t: Train, j: int, car: Dictionary) -> void:
-	var p := t.pivots(j)
+func _pose(t, j: int) -> void:
+	var car = t.cars[j]
+	var p: Array = t.pivots(j)
 	var f: Vector2 = p[0]
 	var r: Vector2 = p[1]
 	var mid := (f + r) / 2.0
 	var body := (f - r).angle()
-	car.node.position = Vector3(mid.x, plan.rail_top, mid.y)
-	car.node.rotation.y = -body
+	var place := Transform3D(Basis(Vector3.UP, -body), Vector3(mid.x, plan.rail_top, mid.y))
+	# Vehicles lean out of a curve and dip on their springs when they are jolted.
+	place.basis = place.basis * Basis(Vector3.RIGHT, _lean(t, j) * car.face) * Basis(Vector3.BACK, -car.shift * car.face * 0.03)
+	if car.lift < 1.0:
+		var k := smoothstep(0.0, 1.0, car.lift)
+		var q: Transform3D = car.lift_from.interpolate_with(place, k)
+		q.origin.y = lerpf(car.lift_from.origin.y, place.origin.y, k) + 13.0 * sin(PI * k)
+		place = q
+	car.body.global_transform = place
 	for b in car.bogies.size():
-		var at: float = t.origins[j] - Train.STOCK[t.cars[j]].pivots[b]
-		var dir := (t.behind(at - 1.2) - t.behind(at + 1.2)).angle()
+		var at: float = t.origins[j] - car.shift - car.face * car.spec.pivots[b]
+		var dir: float = (t.behind(at - 1.2 * car.face) - t.behind(at + 1.2 * car.face)).angle()
 		car.bogies[b].rotation.y = -wrapf(dir - body, -PI, PI)
 	for w in car.wheels:
-		w[0].rotation.z = -t.rolled / w[1]
+		w[0].rotation.z = -car.rolled / w[1]
 	if car.rods.is_empty():
 		return
-	var a := t.rolled / DRIVER_R
+	var a: float = car.rolled / DRIVER_R
 	for side in ["L", "R"]:
 		# Pins start at the bottom on the left and a quarter turn round on the right.
 		var start := Vector2(0, -CRANK) if side == "L" else Vector2(-CRANK, 0)
@@ -509,13 +641,25 @@ func _pose(t: Train, j: int, car: Dictionary) -> void:
 		head[0].position = Vector3(cross_x, 1.12, head[1].z)
 
 
+func _lean(t, j: int) -> float:
+	if absf(t.speed) < 2.0:
+		return 0.0
+	var d: float = t.origins[j]
+	var turn: float = t.heading(d + 1.5).angle_to(t.heading(d - 1.5)) / 3.0
+	return -clampf(turn * t.speed * t.speed * 0.0062, -0.06, 0.06)
+
+
+func engine():
+	return engines[current]
+
+
 func choose(i: int) -> void:
 	current = i
 
 
 func throw_points(end: Vector2i) -> void:
 	var at := plan.end_pos(end)
-	for t in trains:
+	for t in railway.trains:
 		for p in t.samples():
 			if p.distance_to(at) < 3.0:
 				say("A train is standing on those points")
@@ -529,19 +673,17 @@ func throw_points(end: Vector2i) -> void:
 func _process(delta: float) -> void:
 	delta = minf(delta, 0.05)
 	_keys(delta)
-	var t: Train = trains[current]
-	for x in trains:
-		x.step(delta, trains)
-	if t.blocked != "":
-		say(t.blocked)
-		t.blocked = ""
+	railway.step(delta)
 	_pose_all()
-	for i in trains.size():
-		var x: Train = trains[i]
-		steam[i].amount_ratio = clampf(0.12 + x.effort() * 0.9 * clampf(0.3 + absf(x.speed) / 6.0, 0.0, 1.0), 0.05, 1.0)
-	for x in trains:
-		var at: Vector2 = x.behind(6.0)
-		sounds.run(x, cam.position.distance_to(Vector3(at.x, 3.0, at.y)), delta)
+	for e in engines:
+		e.steam.amount_ratio = 0.9 if e.wrecked and e.pressure > 5.0 else clampf(0.12 + e.effort() * 0.9 * clampf(0.3 + absf(e.speed) / 6.0, 0.0, 1.0), 0.05, 1.0)
+	for e in engines:
+		sounds.run(e, near(e.body.global_position), delta)
+	sounds.run_wheels(railway, near, delta)
+	rerail_button.visible = railway.is_wrecked()
+	hook_tag.visible = not hook.is_empty() and drag == "" and hook[0] in railway.trains and hook[1] < hook[0].cars.size() - 1
+	if hook_tag.visible:
+		hook_tag.position = cam.unproject_position(_hook_place(hook[0], hook[1])) + Vector2(-hook_tag.size.x / 2.0, -52)
 	var goal := 1.0 if evening_on else 0.0
 	if evening != goal or delta == 0.0:
 		evening = move_toward(evening, goal, delta * 0.45)
@@ -554,15 +696,20 @@ func _process(delta: float) -> void:
 
 
 func _place_camera(delta: float) -> void:
-	var t: Train = trains[current]
-	var nose := t.behind(4.0)
-	var middle := t.behind(minf(t.length * 0.32, 20.0))
+	var e = engine()
+	var loco: Node3D = e.body
+	var nose := Vector2(loco.global_position.x, loco.global_position.z)
+	var middle := loco.global_position + Vector3.UP * 1.8
+	if e.train and e.lift >= 1.0:   # look a little way back along the train
+		var o: float = e.train.origins[e.train.cars.find(e)]
+		var m: Vector2 = e.train.behind(clampf(e.train.length * 0.5, o - 12.0, o + 12.0))
+		middle = Vector3(m.x, 2.6, m.y)
 	var target := focus
 	var eye: Vector3
 	var fov := 32.0
 	match VIEWS[view]:
 		"Follow":
-			focus = focus.lerp(Vector3(middle.x, 2.6, middle.y), 1.0 - exp(-delta * 5.0))
+			focus = focus.lerp(middle, 1.0 - exp(-delta * 5.0))
 			target = focus
 			eye = target + _orbit()
 		"Lineside":
@@ -572,18 +719,21 @@ func _place_camera(delta: float) -> void:
 					best = i
 			spot = best
 			eye = SPOTS[spot]
-			var look := t.behind(6.0)
-			target = Vector3(look.x, 2.8, look.y)
+			target = loco.global_position + Vector3.UP * 2.0
 			fov = clampf(rad_to_deg(2.0 * atan(9.5 / eye.distance_to(target))), 14.0, 48.0)
 		"Footplate":
 			# Leaning out of the cab, looking along the boiler.
-			var node: Node3D = stock[current][0].node
-			var side := 1.0 if t.reverser >= 0.0 else -1.0
+			var node := loco
+			var side := 1.0 if e.reverser >= 0.0 else -1.0
 			eye = node.to_global(Vector3(-2.2, 3.7, 2.0))
 			target = node.to_global(Vector3(-2.2 + 14.0 * side, 2.7, 2.0))
 			fov = 58.0
 		_:
 			eye = target + _orbit()
+	if shake > 0.0:
+		shake = maxf(0.0, shake - delta * 1.1)
+		var j := shake * shake * eye.distance_to(target) * 0.012
+		eye += Vector3(randf_range(-j, j), randf_range(-j, j), randf_range(-j, j))
 	cam.look_at_from_position(eye, target)
 	cam.fov = lerpf(cam.fov, fov, 1.0 - exp(-delta * 6.0)) if VIEWS[view] != "Lineside" else fov
 	# Close work with a real lens throws the rest of the layout out of focus.
@@ -607,7 +757,7 @@ func _orbit() -> Vector3:
 # --- input ----------------------------------------------------------------
 
 func _keys(delta: float) -> void:
-	var t: Train = trains[current]
+	var t = engine()
 	var turn := 0.0
 	if Input.is_key_pressed(KEY_UP): turn += 1.0
 	if Input.is_key_pressed(KEY_DOWN): turn -= 1.0
@@ -639,6 +789,12 @@ func _pan(by: Vector2) -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton:
+		if e.button_index == MOUSE_BUTTON_LEFT:
+			if e.pressed:
+				press_at = e.position
+				_find_hook(e.position)
+			elif e.position.distance_to(press_at) < 6.0 and not hook.is_empty():
+				uncouple(hook[0], hook[1])
 		match e.button_index:
 			MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT:
 				drag = "orbit" if e.pressed else ""
@@ -649,6 +805,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			MOUSE_BUTTON_WHEEL_DOWN:
 				distance = minf(distance * 1.1, 260.0)
 	elif e is InputEventMouseMotion:
+		_find_hook(e.position)
 		if drag == "orbit":
 			yaw -= e.relative.x * 0.005
 			pitch = clampf(pitch + e.relative.y * 0.004, 0.03, 1.45)
@@ -665,14 +822,17 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_R: reverse()
 			KEY_C: set_view((view + 1) % VIEWS.size())
 			KEY_L: toggle_evening()
+			KEY_X: _uncouple_engine()
+			KEY_T: railway.rerail()
+			KEY_K: toggle_crashes()
 			KEY_LEFT: _notch(-0.2)
 			KEY_RIGHT: _notch(0.2)
-			KEY_TAB: choose((current + 1) % trains.size())
+			KEY_TAB: choose((current + 1) % engines.size())
 			KEY_U: ui.visible = not ui.visible
 
 
 func reverse() -> void:
-	var t: Train = trains[current]
+	var t = engine()
 	if t.speed != 0.0:
 		say("Stop before changing direction")
 		return
@@ -681,11 +841,62 @@ func reverse() -> void:
 
 
 func _notch(by: float) -> void:
-	var t: Train = trains[current]
+	var t = engine()
 	var to := clampf(snappedf(t.reverser + by, 0.2), -1.0, 1.0)
 	if to != t.reverser:
 		t.reverser = to
 		sounds.notch()
+
+
+# --- couplings ------------------------------------------------------------
+
+func _hook_place(t, i: int) -> Vector3:
+	var p: Vector2 = t.behind(t.origins[i] + t.cars[i].behind())
+	return Vector3(p.x, plan.rail_top + 1.3, p.y)
+
+
+## Is the pointer over a coupling?
+func _find_hook(at: Vector2) -> void:
+	hook = []
+	var best := 20.0
+	for t in railway.trains:
+		if t.held:
+			continue
+		for i in t.cars.size() - 1:
+			var p := _hook_place(t, i)
+			if cam.is_position_behind(p):
+				continue
+			var d := cam.unproject_position(p).distance_to(at)
+			if d < best:
+				best = d
+				hook = [t, i]
+
+
+func uncouple(t, i: int) -> void:
+	if not t in railway.trains or i >= t.cars.size() - 1:
+		return
+	if absf(t.speed) > 3.0:
+		say("Slow down before uncoupling")
+		return
+	sounds.clash(near(_hook_place(t, i)), 1.5)
+	railway.trains.append(t.cut(i))
+	hook = []
+	say("Uncoupled")
+
+
+## Cut the engine off from whatever it is hauling.
+func _uncouple_engine() -> void:
+	var e = engine()
+	if e.wrecked or e.train.cars.size() < 2:
+		say("Nothing is coupled to this engine")
+		return
+	var i: int = e.train.cars.find(e)
+	uncouple(e.train, i if i < e.train.cars.size() - 1 else i - 1)
+
+
+func toggle_crashes() -> void:
+	railway.derailing = not railway.derailing
+	crash_button.text = "Crashes on" if railway.derailing else "Crashes off"
 
 
 func blow(on: bool) -> void:
@@ -737,6 +948,15 @@ func _build_ui() -> void:
 	ui.add_child(row)
 	view_button = _plate(row, "Orbit camera", func(): set_view((view + 1) % VIEWS.size()))
 	light_button = _plate(row, "Daylight", toggle_evening)
+	crash_button = _plate(row, "Crashes on", toggle_crashes)
+	rerail_button = _plate(ui, "Re-rail", railway.rerail)
+	rerail_button.position = Vector2(18, 18)
+	rerail_button.visible = false
+	hook_tag = Label.new()
+	hook_tag.text = "Uncouple"
+	hook_tag.add_theme_stylebox_override("normal", enamel(10))
+	hook_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(hook_tag)
 	row.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 18)
 	row.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 

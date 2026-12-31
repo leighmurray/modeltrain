@@ -50,15 +50,22 @@ func _draw() -> void:
 		draw_circle(c, 21.0, INK, true, -1.0, true)
 		draw_circle(c, 17.0, Color("f3c64a"), true, -1.0, true)
 		_words(str(n), c + Vector2(0, 9), 27)
-	for i in game.trains.size():
+	for t in game.railway.trains:
 		var line := PackedVector2Array()
-		for p in game.trains[i].samples():
+		for p in t.samples():
 			line.append(to_panel(p))
-		var col := Color("c2261a") if i == game.current else Color("2c6486")
+		var col := Color("c2261a") if game.engine() in t.cars else (Color("2c6486") if not t.engines().is_empty() else Color("6d6250"))
 		draw_polyline(line, INK, 21.0, true)
 		draw_polyline(line, col, 15.0, true)
-		draw_circle(line[0], 11.0, INK, true, -1.0, true)
-		draw_circle(line[0], 7.0, col.lightened(0.55), true, -1.0, true)
+		for e in t.engines():
+			var c := to_panel(t.behind(t.origins[t.cars.find(e)]))
+			draw_circle(c, 11.0, INK, true, -1.0, true)
+			draw_circle(c, 7.0, col.lightened(0.55), true, -1.0, true)
+	for v in game.railway.vehicles:
+		if v.wrecked:
+			var c := to_panel(Vector2(v.body.global_position.x, v.body.global_position.z))
+			for d in [Vector2(9, 9), Vector2(9, -9)]:
+				draw_line(c - d, c + d, Color("c2261a"), 7.0, true)
 
 
 func click(at: Vector2) -> void:
@@ -66,8 +73,9 @@ func click(at: Vector2) -> void:
 		if to_panel(game.plan.end_pos(end)).distance_to(at) < 34.0:
 			game.throw_points(end)
 			return
-	for i in game.trains.size():
-		for p in game.trains[i].samples():
-			if to_panel(p).distance_to(at) < 26.0:
-				game.choose(i)
-				return
+	for t in game.railway.trains:
+		for e in t.engines():
+			for p in t.samples():
+				if to_panel(p).distance_to(at) < 26.0:
+					game.choose(game.engines.find(e))
+					return

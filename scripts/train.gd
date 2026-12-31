@@ -1,51 +1,55 @@
 extends RefCounted
-## A train standing on a run of edges. Distances are centimetres; forward is towards the locomotive.
+## Vehicles coupled together on a run of track. cars[0] is at the front; positive speed is
+## towards it. Distances are centimetres.
 
 const TrackPlan = preload("res://scripts/track.gd")
 
-# front and rear overhang from the vehicle's origin, and where its two pivots sit
-const STOCK := {
-	"loco": {"front": 6.12, "rear": 6.32, "pivots": [2.6, -2.6]},
-	"coach": {"front": 8.90, "rear": 8.90, "pivots": [5.6, -5.6]},
-	"open_wagon": {"front": 3.92, "rear": 3.92, "pivots": [1.85, -1.85]},
-	"van": {"front": 3.92, "rear": 3.92, "pivots": [1.85, -1.85]},
-}
-const MAX_SPEED := 30.0
-const CLEARANCE := 3.1
+const TOP_SPEED := 32.0
+const DERAIL_K := 2.9        # an engine leaves a curve of radius r above DERAIL_K * sqrt(r)
 
 var plan: TrackPlan
 var cars: Array = []
-var origins: Array = []   # distance of each car's origin behind the front of the train
+var origins: Array = []      # distance of each vehicle's origin behind the front of the train
 var length := 0.0
-var segs: Array = []      # [edge, dir], rear first
-var offset := 0.0         # from the start of segs[0] to the rear of the train
-var speed := 0.0          # signed, cm/s
-var regulator := 0.0      # 0..1
-var reverser := 1.0       # 1 full forward gear, 0 mid-gear, -1 full backward gear
-var brake := 0.0          # 0..1, how far the brake handle is over
-var vacuum := 21.0        # inches of mercury in the train pipe; the brakes are off at 21
-var blowing := false      # safety valves lifting
-var pressure := 192.0     # boiler, pounds per square inch
-var rolled := 0.0
-var blocked := ""
+var segs: Array = []         # [edge, dir], rear first
+var offset := 0.0            # from the start of segs[0] to the rear of the train
+var speed := 0.0
+var vacuum := 21.0           # inches of mercury in the train pipe; the brakes are off at 21
+var held := false            # still being lifted into place
 
 
-func _init(p: TrackPlan, kinds: Array, edge: int, dir: int, front_at: float) -> void:
+func _init(p: TrackPlan, vehicles: Array, edge: int, dir: int, front_at: float, place := true) -> void:
 	plan = p
-	cars = kinds
-	for k in kinds:
-		origins.append(length + STOCK[k].front)
-		length += STOCK[k].front + STOCK[k].rear
+	cars = vehicles
+	_measure()
 	segs = [[edge, dir]]
 	offset = front_at - length
-	_settle()
+	if place:
+		settle()
+
+
+func _measure() -> void:
+	origins = []
+	length = 0.0
+	for c in cars:
+		c.train = self
+		origins.append(length + c.ahead())
+		length += c.ahead() + c.behind()
+
+
+func mass() -> float:
+	return cars.reduce(func(a, c): return a + c.spec.mass, 0.0)
+
+
+func engines() -> Array:
+	return cars.filter(func(c): return c.is_engine)
 
 
 func _seg_len(s: Array) -> float:
 	return plan.edges[s[0]].len
 
 
-func _total() -> float:
+func total() -> float:
 	var t := 0.0
 	for s in segs:
 		t += _seg_len(s)
@@ -68,11 +72,12 @@ func _grow(front: bool) -> bool:
 	return true
 
 
-func _settle() -> bool:
+## Extend or trim `segs` to cover the train. False if the rails ran out.
+func settle() -> bool:
 	var ok := true
-	while offset + length > _total():
+	while offset + length > total():
 		if not _grow(true):
-			offset = _total() - length
+			offset = total() - length
 			ok = false
 			break
 	while offset < 0.0:
@@ -83,7 +88,7 @@ func _settle() -> bool:
 	while segs.size() > 1 and offset > _seg_len(segs[0]):
 		offset -= _seg_len(segs[0])
 		segs.pop_front()
-	while segs.size() > 1 and _total() - _seg_len(segs[-1]) > offset + length:
+	while segs.size() > 1 and total() - _seg_len(segs[-1]) > offset + length:
 		segs.pop_back()
 	return ok
 
@@ -99,10 +104,27 @@ func behind(d: float) -> Vector2:
 	return Vector2.ZERO
 
 
-## [pivot points front and rear] of car i.
+func heading(d: float) -> Vector2:
+	return (behind(d - 0.6) - behind(d + 0.6)).normalized()
+
+
+## One end of the train as [edge, distance along it, outward direction].
+func end_at(front: bool) -> Array:
+	var x := offset + length if front else offset
+	for i in segs.size():
+		var l := _seg_len(segs[i])
+		if x < l - 0.0001 or i == segs.size() - 1 or (front and x <= l):
+			var d: int = segs[i][1]
+			return [segs[i][0], x if d > 0 else l - x, d if front else -d]
+		x -= l
+	return []
+
+
+## [pivot points front and rear] of vehicle i, in its own terms.
 func pivots(i: int) -> Array:
-	var p: Array = STOCK[cars[i]].pivots
-	return [behind(origins[i] - p[0]), behind(origins[i] - p[1])]
+	var c = cars[i]
+	var o: float = origins[i] - c.shift
+	return [behind(o - c.face * c.spec.pivots[0]), behind(o - c.face * c.spec.pivots[1])]
 
 
 func samples() -> PackedVector2Array:
@@ -113,61 +135,92 @@ func samples() -> PackedVector2Array:
 	return out
 
 
-func km_h() -> float:
-	return absf(speed) * 0.036 * 87.0
+## Radius of the curve at distance d behind the front; large on straight track.
+func radius(d: float) -> float:
+	var turn := absf(heading(d - 1.5).angle_to(heading(d + 1.5)))
+	return 3.0 / maxf(turn, 0.0001)
 
 
-## How hard the engine is working, 0..1. Notching up towards mid-gear uses less steam.
-func effort() -> float:
-	return regulator * pow(absf(reverser), 0.6)
-
-
-func step(delta: float, others: Array) -> void:
-	# Heavy trains gather way slowly and coast a long way.
-	var weight := 1.0 + 0.10 * (cars.size() - 1)
+## Work out the new speed. Moving is left to the railway, which knows what is in the way.
+func pull_away(delta: float) -> void:
+	var driven := engines()
 	# The brake handle lets air into the train pipe; the ejector takes longer to draw it out.
-	var wanted := 21.0 * (1.0 - brake)
+	# Vehicles left without an engine have no vacuum, so their brakes hold them.
+	var wanted := 0.0
+	var pull := 0.0
+	if not driven.is_empty():
+		wanted = 21.0 * (1.0 - driven.map(func(e): return e.brake).max())
+		for e in driven:
+			pull += e.pull() * e.face
 	vacuum = move_toward(vacuum, wanted, (17.0 if wanted < vacuum else 8.0) * delta)
 	var grip := 1.0 - vacuum / 21.0
-	var steam := effort()
-	# The fireman keeps up with moderate working; hard running draws the boiler down.
-	pressure += (0.55 * (200.0 - pressure) / 8.0 - 2.4 * steam * absf(speed) / MAX_SPEED) * delta
-	if pressure > 198.0:
-		blowing = true
-	if blowing:
-		pressure -= 1.5 * delta
-		blowing = pressure > 191.0
-	var pull: float = signf(reverser) * steam * 7.0 * (1.0 - absf(speed) / MAX_SPEED) * pressure / 192.0
-	speed += pull / weight * delta
-	var drag: float = (0.15 + 0.004 * speed * speed + 14.0 * grip) * delta
-	speed = move_toward(speed, 0.0, drag)
-	if absf(speed) < 0.02 and steam < 0.02:
+	speed += pull * (1.0 - absf(speed) / TOP_SPEED) / mass() * delta
+	speed = move_toward(speed, 0.0, (0.15 + 0.004 * speed * speed + 14.0 * grip) * delta)
+	if absf(speed) < 0.02 and absf(pull) < 8.0:
 		speed = 0.0
-	if speed == 0.0:
-		return
-	var lead := 0.0 if speed > 0.0 else length
-	var before := behind(lead)
-	var old := [segs.duplicate(), offset]
-	offset += speed * delta
-	if not _settle():
-		_halt("End of the line")
-		return
-	var after := behind(lead)
-	for o in others:
-		if o == self:
+
+
+## Move by `by`. False if the end of the line got in the way.
+func advance(by: float) -> bool:
+	offset += by
+	var ok := settle()
+	for c in cars:
+		c.rolled += by * c.face
+	return ok
+
+
+# --- joining and parting ---------------------------------------------------
+
+func flip() -> void:
+	offset = total() - offset - length
+	segs.reverse()
+	segs = segs.map(func(s): return [s[0], -s[1]])
+	cars.reverse()
+	for c in cars:
+		c.face = -c.face
+		c.shift = -c.shift
+	speed = -speed
+	_measure()
+
+
+## Couple `other` on. `front` says which end of this train meets it, `its_front` which end of the other.
+func join(other, front: bool, its_front: bool) -> void:
+	if front == its_front:
+		other.flip()
+	var rear = self if front else other
+	var lead = other if front else self
+	var tail := total() - offset - length   # how far our front is from the end of our run
+	var run: Array = rear.segs.duplicate()
+	for i in lead.segs.size():
+		if i == 0 and lead.segs[0] == run[-1]:
 			continue
-		for p in o.samples():
-			var d := after.distance_to(p)
-			if d < CLEARANCE and d < before.distance_to(p):
-				segs = old[0]
-				offset = old[1]
-				_halt("Line blocked by another train")
-				return
-	blocked = ""
-	rolled += speed * delta
+		run.append(lead.segs[i])
+	cars = lead.cars + rear.cars
+	segs = run
+	_measure()
+	if not front:
+		offset = total() - tail - length
+	vacuum = minf(vacuum, other.vacuum)
+	settle()
 
 
-func _halt(why: String) -> void:
-	speed = 0.0
-	regulator = 0.0
-	blocked = why
+## Cut the train behind vehicle i and return the part left behind.
+func cut(i: int):
+	var rest = get_script().new(plan, cars.slice(i + 1), segs[0][0], segs[0][1], 0.0, false)
+	rest.segs = segs.map(func(s): return s.duplicate())
+	rest.offset = offset
+	rest.speed = speed
+	rest.vacuum = vacuum
+	cars = cars.slice(0, i + 1)
+	offset += rest.length
+	_measure()
+	settle()
+	rest.settle()
+	return rest
+
+
+## Send a shock down the couplings from one end; each vehicle feels it a moment later.
+func jolt(from_front: bool, push: float) -> void:
+	for i in cars.size():
+		var k: int = i if from_front else cars.size() - 1 - i
+		cars[k].jolts.append([0.05 * i, push * pow(0.72, i)])

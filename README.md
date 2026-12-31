@@ -17,10 +17,19 @@ The levers under the signal-box diagram work the points.
 | R | Reverse direction, when stopped |
 | Space | Vacuum brake |
 | H | Whistle, for as long as it is held |
+| X | Uncouple the engine (or click any coupling) |
+| T | Re-rail after a crash |
+| K | Crashes on / off |
 | Tab | Drive the other train |
 | C / L | Camera / daylight and evening |
 | Drag, wheel, WASD | Look around, zoom, move |
 | U | Hide the controls |
+
+## Shunting and crashes
+
+Touch another train below about 15 km/h and it couples up. Between that and about 30 km/h the buffers clash and the
+vehicles rebound. Any faster and they leave the rails, as they do if an engine takes a curve above about 60 km/h or runs
+hard into the buffer stops. The limits are the constants at the top of `scripts/railway.gd`, and `DERAIL_K` in `scripts/train.gd`.
 
 ## Rebuild the assets
 

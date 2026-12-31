@@ -5,6 +5,7 @@ uniform sampler2D ground_n : hint_normal, filter_linear_mipmap_anisotropic, repe
 uniform sampler2D rock_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable;
+uniform float gravel_gain = 2.1;
 varying vec3 wpos;
 
 void vertex() {
@@ -17,7 +18,7 @@ void fragment() {
 	vec2 guv = wpos.xz * 0.075;
 	vec3 soil = texture(ground_a, guv).rgb;
 	vec3 grass = soil * mix(vec3(0.42, 0.55, 0.20), vec3(0.95, 0.85, 0.42), smoothstep(0.35, 0.8, n.r));
-	vec3 gravel = mix(vec3(dot(soil, vec3(0.4))), soil, 0.45) * 2.1 * (0.75 + 0.5 * f.g);
+	vec3 gravel = mix(vec3(dot(soil, vec3(0.4))), soil, 0.45) * gravel_gain * (0.75 + 0.5 * f.g);
 	vec2 ruv = vec2(wpos.x + wpos.z * 0.8, wpos.y * 1.25) * 0.07;
 	vec3 rock = mix(texture(rock_a, ruv).rgb, texture(rock_a, wpos.xz * 0.07).rgb, 0.3);
 	float k = smoothstep(0.35, 0.65, COLOR.g + (f.r - 0.5) * 0.5);

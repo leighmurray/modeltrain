@@ -180,6 +180,34 @@ def ironwork():
     y[: len(a)] += a
     y[int(.16 * SR): int(.16 * SR) + len(b)] += .8 * b
     save("clunk", valley(y, .3, .15), .75)
+    # sprung buffers: a heavy knock with a short ring and the shackle dropping after it
+    for k in range(2):
+        a = struck([(88 + 9 * k, 15, 1), (190 + 21 * k, 20, .8), (437 + 40 * k, 13, .4), (1010 + 90 * k, 16, .22), (2230, 30, .1)], .8, 1.4, 140, 1900)
+        b = struck([(760 + 70 * k, 32, .5), (1890, 40, .35), (3150, 55, .2)], .3, .5, 700, 5000)
+        i = int((.11 + .03 * k) * SR)
+        a[i:i + len(b)] += .28 * b
+        save(f"buffers_{k}", valley(a, .4, .2), .85)
+    # wreckage: sheet and frame steel, every piece ringing at its own unrelated pitch
+    def steel(count, lo, hi, damp):
+        return [(fr, damp * (.6 + fr / 1500) * rng.uniform(.6, 1.6), rng.uniform(.2, 1) * (lo / fr) ** .45) for fr in np.exp(rng.uniform(np.log(lo), np.log(hi), count))]
+    for k in range(3):
+        save(f"impact_{k}", valley(struck(steel(26, 70, 3200, 9 + 3 * k), .8, 2.6, 60, 2400), .5, .22), .85)
+    y = np.zeros(int(4.2 * SR))
+    for at, amp, lo, n in [(0, 1.0, 42, 60), (.06, .8, 60, 40)] + [(.18 + 2.6 * rng.random() ** 1.6, rng.uniform(.15, .55), rng.uniform(70, 260), 18) for _ in range(20)]:
+        s = struck(steel(n, lo, 4200, 6), 1.2, 3.0, 50, 2600) * amp
+        i = int(at * SR)
+        m = min(len(s), len(y) - i)
+        y[i:i + m] += s[:m]
+    t = np.arange(len(y)) / SR
+    y += 7 * band(rng.standard_normal(len(y)), 34, 150) * np.exp(-t * 3.2) + 1.6 * band(rng.standard_normal(len(y)), 400, 3800) * np.exp(-t * 2.4)
+    save("crash", valley(np.tanh(y / np.abs(y).max() * 2.2), 1.2, .3), .93)
+    n = int(4.6 * SR)
+    j = band(rng.standard_normal(n), None, 24)
+    g = np.clip(.35 + .5 * j / j.std(), 0, 2.2)
+    y = band(rng.standard_normal(n), 160, 900) + .5 * band(rng.standard_normal(n), 900, 3600)
+    for fr in (233, 571, 1290):
+        y += 1.2 * band(rng.standard_normal(n), fr * .985, fr * 1.015)
+    save("scrape", loop(y * g), .6)
     # iron blocks on steel tyres: a wavering cluster, not one note
     n = int(5.6 * SR)
     t = np.arange(n) / SR
