@@ -21,6 +21,7 @@ The levers under the signal-box diagram work the points.
 | T | Re-rail after a crash |
 | K | Crashes on / off |
 | P | Let the crew drive, or take over |
+| G, or click a turntable | Turn the nearest turntable |
 | B / M | Build / train collection |
 | Tab | Drive another engine |
 | C / L | Camera / daylight and evening |
@@ -31,7 +32,11 @@ The levers under the signal-box diagram work the points.
 
 The board on the left lists what needs moving. Stop a coal wagon beside the colliery, or a van beside the goods shed, and it
 loads; a railwayman with a lantern shows where, swinging it until the wagon is in place and then holding it up and still. Take it where the board says and the job is done when the last wagon is emptied. People wait at the stations: stop with
-a coach at the platform and they get on, and off again at the other end.
+a coach at the platform and they get on, and off again at the other end. The guard gets down to see them aboard, then blows his
+whistle and waves his flag to the driver.
+
+The turntable in the south-west corner turns an engine round. Set the points for it, draw right on to the bridge, stop, and click
+it. More can be built, and any track laid up to the edge will be joined to it.
 
 Under **Trains** is a catalogue of engines, coaches and wagons to put on the track, and everything there can be painted and
 numbered. All of it is free to use.

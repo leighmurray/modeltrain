@@ -140,6 +140,8 @@ static func _row(out: PackedFloat32Array, at: Vector3, along: Vector2, sx: float
 func _make(id: int) -> void:
 	var plan = game.plan
 	var e: Dictionary = plan.edges[id]
+	if e.has("bridge"):
+		return        # a turntable's rails are part of its model
 	var node := Node3D.new()
 	add_child(node)
 	made[id] = node

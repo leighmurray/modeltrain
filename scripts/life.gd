@@ -5,7 +5,7 @@ extends Node3D
 const HOUR := 24.0            # seconds in a game hour by day; nights pass at double speed
 
 var game
-var walkers: Array = []       # [figure, from, to, seconds so far, seconds in all]
+var walkers: Array = []       # [figure, from, to, seconds so far, seconds in all, getting on a train?]
 var traffic: Array = []       # { node, k (place along the lane), way, wait, speed }
 var grazers := {}             # item -> [target, rest]
 var hour := 9.0
@@ -53,13 +53,13 @@ func run(delta: float) -> void:
 
 # --- people ---------------------------------------------------------------
 
-func _send(from: Vector3, to: Vector3) -> void:
+func _send(from: Vector3, to: Vector3, boarding := false) -> void:
 	var f: Node3D = game._put("figure%d" % randi_range(1, 3), from, 0.0, self)
-	walkers.append([f, from, to, 0.0, maxf(from.distance_to(to) / 3.4, 0.4)])
+	walkers.append([f, from, to, 0.0, maxf(from.distance_to(to) / 3.4, 0.4), boarding])
 
 
 func board(from: Vector3, door: Vector3) -> void:
-	_send(from, Vector3(door.x, from.y, door.z).lerp(from, 0.08))
+	_send(from, Vector3(door.x, from.y, door.z).lerp(from, 0.08), true)
 
 
 func alight(s: Dictionary, door: Vector3) -> void:

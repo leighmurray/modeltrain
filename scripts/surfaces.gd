@@ -51,7 +51,7 @@ const TABLE := {
 	"BallastStone": ["ffffff", 0.92, 0.0, {"grime": 0.15}],
 	"Bore": ["8f7c6e", 0.95, 0.0, {"map": "brick", "tile": 5.0, "grime": 0.9, "specular": 0.1}], "Fascia": ["26352c", 0.6, 0.0, {"grime": 0.15}],
 	"Skin": ["b98463", 0.7, 0.0, {}], "CoatNavy": ["1b2438", 0.9, 0.0, {}], "CoatTan": ["8a6d47", 0.9, 0.0, {}],
-	"CoatGrey": ["3f4044", 0.9, 0.0, {}], "CoatRed": ["7e2326", 0.9, 0.0, {}],
+	"CoatGrey": ["3f4044", 0.9, 0.0, {}], "CoatRed": ["7e2326", 0.9, 0.0, {}], "FlagGreen": ["2f9a58", 0.85, 0.0, {}],
 	"CabBlack": ["2b2d2f", 0.42, 0.0, {"grime": 0.2, "scratches": 0.35, "clearcoat": 0.2}],
 	"CabSteel": ["b9bbbd", 0.2, 1.0, {"grime": 0.05, "scratches": 0.35}],
 	"CabBrass": ["d3a04c", 0.22, 1.0, {"grime": 0.07, "scratches": 0.25}],

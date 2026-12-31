@@ -99,8 +99,11 @@ static func wagon_for(cargo: String) -> String:
 func run(delta: float) -> void:
 	for p in porters.values():
 		# he swings the lamp to call the train up, and holds it steady when it is right
-		p.hand.rotation.x = sin(Time.get_ticks_msec() * 0.0045) * lerpf(0.95, 0.0, p.right)
-		p.hand.position.y = lerpf(1.12, 2.35, smoothstep(0.0, 1.0, p.right))
+		p.lift = lerp(p.lift, p.right, 1.0 - exp(-delta * 6.0))
+		var swing: float = sin(Time.get_ticks_msec() * 0.0045) * (1.0 - p.lift)
+		p.arm.rotation = Vector3(swing * 0.45, 0, lerpf(0.55, 2.45, p.lift))
+		p.hand.position = p.arm.transform * Vector3(0, -0.56, 0)
+		p.hand.rotation.x = swing * 0.95
 	look -= delta
 	if look < 0.0:
 		_tidy()
@@ -193,11 +196,11 @@ func busy(t) -> bool:
 	return false
 
 
-func _next_move(v, s: Dictionary) -> String:
+func _next_move(v, s: Dictionary, reopen := false) -> String:
 	for d in v.riders:
 		if d == s.id or not game.scenery.items.has(d):
 			return "off"
-	if _count(waiting.get(s.id, {})) > 0 and _count(v.riders) < v.spec.seats:
+	if (reopen or not game.guards.shut(v)) and _count(waiting.get(s.id, {})) > 0 and _count(v.riders) < v.spec.seats:
 		return "on"
 	return ""
 
@@ -229,7 +232,10 @@ func _board(v, delta: float) -> void:
 			if waiting[s.id][d] <= 0:
 				waiting[s.id].erase(d)
 			v.riders[d] = v.riders.get(d, 0) + 1
-			game.life.board(_slot(s, _count(waiting[s.id])), door)
+			var from := _slot(s, _count(waiting[s.id]))
+			# the nearest door, more or less
+			var along := clampf(v.body.to_local(from).x + randf_range(-1.5, 1.5), -6.5, 6.5)
+			game.life.board(from, v.body.to_global(Vector3(along, 0.95, 0)))
 		return
 
 
@@ -358,9 +364,16 @@ func _porter(i: Dictionary) -> Dictionary:
 	n.position = Vector3(q.x, y, q.y)
 	n.rotation.y = i.turn - PI / 2.0       # facing the track
 	add_child(n)
-	game._put("figure0", Vector3.ZERO, 0.0, n)
+	game._put("railwayman", Vector3.ZERO, 0.0, n)
+	var arm: Node3D = game._put("arm", Vector3(0, 1.42, 0.2), 0.0, n)
+	var out := lantern(n)
+	out.merge({"node": n, "arm": arm, "right": 0.0, "lift": 0.0})
+	return out
+
+
+## A hand lamp, hung from where it is held.
+func lantern(n: Node3D) -> Dictionary:
 	var hand := Node3D.new()               # the lantern swings from here
-	hand.position = Vector3(0.22, 1.12, 0.30)
 	n.add_child(hand)
 	game._box(hand, Vector3(0, -0.14, 0), Vector3(0.02, 0.22, 0.02), "Black")
 	for h in [-0.24, -0.52]:
@@ -382,7 +395,7 @@ func _porter(i: Dictionary) -> Dictionary:
 	l.omni_range = 5.5
 	l.position = Vector3(0.25, -0.38, 0)
 	hand.add_child(l)
-	return {"node": n, "hand": hand, "glass": m, "light": l, "right": 0.0}
+	return {"hand": hand, "glass": m, "light": l}
 
 
 func build_ui(ui: Control) -> void:

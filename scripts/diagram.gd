@@ -61,6 +61,12 @@ func _draw() -> void:
 		draw_polyline(tunnel, Color("a9a08a"), 26.0, true)
 		draw_polyline(tunnel, INK, 4.0, true)
 		_words("TUNNEL", tunnel[20] + Vector2(-74, 30), 26)
+	for id in game.tables.ids():
+		var c := to_panel(game.tables.centre(id))
+		draw_circle(c, 31.0, INK, true, -1.0, true)
+		draw_circle(c, 26.0, Color("e4dac0"), true, -1.0, true)
+		var d := Vector2.from_angle(game.tables.angle(id)) * 28.0
+		draw_line(c - d, c + d, INK, 9.0, true)
 	var n := 0
 	for end in plan.points:
 		n += 1
@@ -97,6 +103,10 @@ func _draw() -> void:
 
 
 func click(at: Vector2) -> void:
+	for id in game.tables.ids():
+		if to_panel(game.tables.centre(id)).distance_to(at) < 32.0:
+			game.tables.turn(id)
+			return
 	for end in game.plan.points:
 		if to_panel(game.plan.end_pos(end)).distance_to(at) < 34.0:
 			game.throw_points(end)

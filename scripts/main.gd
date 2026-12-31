@@ -18,6 +18,8 @@ const Life = preload("res://scripts/life.gd")
 const Crew = preload("res://scripts/crew.gd")
 const Shop = preload("res://scripts/shop.gd")
 const Warmup = preload("res://scripts/warmup.gd")
+const Turntables = preload("res://scripts/turntables.gd")
+const Guards = preload("res://scripts/guards.gd")
 
 signal ready_to_play
 
@@ -43,6 +45,10 @@ var jobs: Jobs
 var life: Life
 var crew: Crew
 var shop: Shop
+var tables: Turntables
+var guards: Guards
+var water: ShaderMaterial
+var table_under := -1        # the turntable the pointer is on
 var hill_parts: Array = []   # portals and tunnel lining, there only with the hill
 var next_vehicle := 1
 var saving := true
@@ -114,6 +120,12 @@ func _ready() -> void:
 	railway.clash.connect(func(at, force): sounds.clash(at, near(at), force))
 	railway.crash.connect(_on_crash)
 	railway.knock.connect(func(at, force): sounds.knock(near(at), force, at))
+	tables = Turntables.new()
+	add_child(tables)
+	tables.setup(self)
+	guards = Guards.new()
+	add_child(guards)
+	guards.setup(self)
 	studio = Studio.new()
 	add_child(studio)
 	studio.setup(self)
@@ -239,6 +251,10 @@ func _lay_out(which: String) -> void:
 	else:
 		_add_train([["loco", 41], ["coach", 1], ["coach", 2]], 0, 1, 70.0)
 		_add_train([["saddle", 7], ["open_wagon", 11], ["open_wagon", 12], ["van", 21]], 1, 1, 210.0)
+	tables.refresh()
+	guards.reset()
+	if own:
+		_first_turntable()
 	for e in engines:
 		if not e.crew:
 			e.regulator = 0.0
@@ -248,6 +264,21 @@ func _lay_out(which: String) -> void:
 	life.reset()
 	life.ticking = false
 	evening_on = false
+
+
+## The layout comes with a turntable in the corner, reached from the west end of the station.
+func _first_turntable() -> void:
+	var c := Vector2(-101, 50)
+	var id: int = scenery.add("turntable", c.x, c.y, 0.0).id
+	land.sink(c, true)
+	var join := Vector2(-66, 46)
+	var out := (join + Vector2(2, 0) - c).normalized()
+	tables.add(id, out.angle())
+	var hit := plan.nearest(join, 1.0)
+	var rim := c + out * tables.R
+	builder.lay(TrackPlan.even(TrackPlan.curve(hit[3], Vector2.LEFT, rim, -out)), {"at": hit[3], "edge": hit[1], "along": hit[2]}, {"at": rim, "table": id})
+	builder.undos.clear()
+	save_in = -1.0
 
 
 func start_again(which: String) -> void:
@@ -268,6 +299,11 @@ func from_dict(d: Dictionary) -> void:
 	_set_hill(d.hill)
 	plan.from_dict(d.plan)
 	land.from_dict(d.land)
+	plan.rims.clear()
+	for i in d.scenery.items:
+		if i.kind == "turntable":
+			land.mark(Vector2(i.x, i.z), true)
+			plan.rims.append(Vector2(i.x, i.z))
 	for e in plan.alive():
 		if plan.edges[e].laid:
 			land.lay(plan.edges[e].pts)
@@ -276,6 +312,7 @@ func from_dict(d: Dictionary) -> void:
 	_lock_hill()
 	works.rebuild()
 	scenery.from_dict(d.scenery)
+	tables.refresh()
 	var made := []
 	for row in d.railway.vehicles:
 		var v = make_vehicle(row.kind, row.number, row.colour)
@@ -536,7 +573,7 @@ func _build_board() -> void:
 	var sheet := PlaneMesh.new()
 	sheet.size = Vector2(243.4, 126.4)
 	pond.mesh = sheet
-	var water := ShaderMaterial.new()
+	water = ShaderMaterial.new()
 	water.shader = preload("res://shaders/water.gdshader")
 	water.set_shader_parameter("noise_map", surf.noise)
 	pond.material_override = water
@@ -903,10 +940,12 @@ func _process(delta: float) -> void:
 		plume.run(0.0)
 		return
 	_keys(delta)
+	tables.run(delta)
 	crew.run(delta)
 	railway.step(delta)
 	_pose_all()
 	life.run(delta)
+	guards.run(delta)
 	jobs.run(delta)
 	for e in engines:
 		var dim := smoothstep(-0.5, 10.0, depth(e.body.global_position))
@@ -924,7 +963,7 @@ func _process(delta: float) -> void:
 	rerail_button.visible = railway.is_wrecked()
 	# A hand shows that a coupling can be parted; the couplings themselves say nothing.
 	var parting: bool = not hook.is_empty() and drag == "" and hook[0] in railway.trains and hook[1] < hook[0].cars.size() - 1
-	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if parting else Input.CURSOR_ARROW)
+	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if parting or table_under >= 0 and drag == "" else Input.CURSOR_ARROW)
 	var goal: float = life.dusk() if life.ticking else (1.0 if evening_on else 0.0)
 	sun.rotation_degrees.x = lerpf(-41.0, -9.0 - 44.0 * sin(PI * clampf((life.hour - 5.0) / 16.0, 0.12, 0.88)), 1.0) if life.ticking else -41.0
 	sun.rotation_degrees.y = lerpf(80.0, -40.0, clampf((life.hour - 5.0) / 16.0, 0.0, 1.0)) if life.ticking else 38.0
@@ -1047,6 +1086,8 @@ func _unhandled_input(e: InputEvent) -> void:
 				_find_hook(e.position)
 			elif e.position.distance_to(press_at) < 6.0 and not hook.is_empty():
 				uncouple(hook[0], hook[1])
+			elif e.position.distance_to(press_at) < 6.0 and table_under >= 0:
+				tables.turn(table_under)
 		match e.button_index:
 			MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT when e.button_index == MOUSE_BUTTON_RIGHT or not builder.open:
 				drag = "orbit" if e.pressed else ""
@@ -1077,6 +1118,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_L: toggle_evening()
 			KEY_X: _uncouple_engine()
 			KEY_T: railway.rerail()
+			KEY_G: _turn_nearest()
 			KEY_K: toggle_crashes()
 			KEY_B: toggle_build()
 			KEY_P: toggle_crew()
@@ -1116,6 +1158,8 @@ func _hook_place(t, i: int) -> Vector3:
 ## Is the pointer over a coupling?
 func _find_hook(at: Vector2) -> void:
 	hook = []
+	var spot: Vector2 = builder.on_land(at) if not tables.ids().is_empty() else Vector2.INF
+	table_under = tables.under(spot) if spot != Vector2.INF else -1
 	var best := 20.0
 	for t in railway.trains:
 		if t.held:
@@ -1163,6 +1207,16 @@ func _uncouple_engine() -> void:
 			uncouple(e.train, k)
 			return
 	say("Nothing is coupled to this engine")
+
+
+## Work the turntable nearest to the engine being driven.
+func _turn_nearest() -> void:
+	var p: Vector3 = engine().body.global_position
+	var id: int = tables.nearest(Vector2(p.x, p.z))
+	if id < 0:
+		say("There is no turntable on this layout")
+	else:
+		tables.turn(id)
 
 
 func toggle_crashes() -> void:

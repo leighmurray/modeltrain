@@ -79,6 +79,10 @@ func step(delta: float) -> void:
 		if t.held:
 			t.held = t.cars.any(func(c): return c.lift < 1.0)
 			continue
+		if game.tables.turning(t.segs[0][0]):
+			t.speed = 0.0
+			_shut_off(t)
+			continue
 		t.pull_away(delta)
 		if t.speed != 0.0:
 			_move(t, delta)
@@ -225,13 +229,14 @@ func _end_of_line(t, front: bool) -> void:
 			stop[0].angular_velocity = Vector3(0, randf_range(-1, 1), -hard * 0.2)
 		_derail(t, front, hard)
 		_burst(at, hard)
-		said.emit("Through the buffer stops!")
+		said.emit("Off the end of the track!")
 		return
 	clash.emit(at, hard)
 	t.jolt(front, (-1.0 if front else 1.0) * hard)
 	t.speed *= -0.18
 	if hard > 1.0:
-		said.emit("Buffer stops")
+		var e: Array = t.end_at(front)
+		said.emit("Buffer stops" if game.works.stops.has(Vector2i(e[0], 1 if e[2] > 0 else 0)) else "The turntable is not set for this track")
 
 
 func _shut_off(t) -> void:
@@ -454,6 +459,8 @@ func find_room(cars: Array, near: Vector2):
 	for t in trains:
 		taken.append_array(t.samples())
 	for edge in plan.alive():
+		if plan.edges[edge].has("bridge"):
+			continue
 		var l: float = plan.edges[edge].len
 		var probe = Train.new(plan, cars, edge, 1, l, false)
 		var need: float = probe.length

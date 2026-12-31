@@ -7,6 +7,7 @@ extends Node3D
 const KINDS := {
 	"station": {"label": "Station", "group": "Railway", "box": [33.0, -12.6, 0.0], "snap": 1.9, "long": 42.0, "role": "station", "reach": 33.0},
 	"halt": {"label": "Halt", "group": "Railway", "box": [12.2, -5.0, 0.0], "snap": 1.9, "role": "station", "reach": 12.0},
+	"turntable": {"label": "Turntable", "group": "Railway", "box": [11.6, -11.6, 11.6], "round": true, "level": true},
 	"signal_box": {"label": "Signal box", "group": "Railway", "box": [3.6, -2.2, 2.2], "flat": true, "lamps": [[0, 4.4, 0, 7.0, 4.0]]},
 	"signal": {"label": "Signal", "group": "Railway", "box": [0.3, -0.3, 0.3]},
 	"platform_lamp": {"label": "Lamp", "group": "Railway", "box": [0.3, -0.3, 0.3], "lamps": [[0, 3.4, 0, 13.0, 7.0]]},
@@ -159,7 +160,7 @@ func _new_name() -> String:
 
 
 func ground(i: Dictionary) -> float:
-	return 0.0 if KINDS[i.kind].has("snap") else game.land.at(i.x, i.z)
+	return 0.0 if KINDS[i.kind].has("snap") or KINDS[i.kind].has("level") else game.land.at(i.x, i.z)
 
 
 func place(i: Dictionary) -> Transform3D:
@@ -348,12 +349,17 @@ func fits(kind: String, at: Vector2, turn: float) -> String:
 	var snap: float = KINDS[kind].get("snap", 0.0)
 	if absf(at.x) > 121.0 or at.y < -60.0 or at.y > 65.0:
 		return "That is off the board"
+	if KINDS[kind].has("round") and (game.has_hill() and game.depth(Vector3(at.x, 1, at.y), 24.0, 24.0) > 0.0 or absf(at.x) > 109.0 or at.y < -48.0 or at.y > 53.5):
+		return "There is no room for it there"
 	var big: bool = b[0] > 1.5
 	var step := 1.0 if big else 0.5
 	var x: float = -b[0]
 	while x <= b[0]:
 		var z: float = b[1]
 		while z <= b[2]:
+			if KINDS[kind].has("round") and Vector2(x, z).length() > b[0]:
+				z += step
+				continue
 			var p := at + Vector2(x, z).rotated(-turn)
 			var hit: Array = game.plan.nearest(p, 1.55 if snap > 0.0 else 2.4)
 			if not hit.is_empty() and not game.hidden(hit[3]):
@@ -366,6 +372,12 @@ func fits(kind: String, at: Vector2, turn: float) -> String:
 			if o[0] <= 1.5:
 				continue
 			var other := local(i, at + Vector2(0, (b[1] + b[2]) / 2.0).rotated(-turn))
+			if KINDS[kind].has("round"):
+				var q := local(i, at)
+				var gap := Vector2(maxf(absf(q.x) - o[0], 0.0), maxf(maxf(o[1] - q.y, q.y - o[2]), 0.0)).length()
+				if gap < b[0] + 0.3:
+					return "%s is in the way" % KINDS[i.kind].label
+				continue
 			var need: float = minf(b[0], (b[2] - b[1]) / 2.0) + 0.2
 			if absf(other.x) < o[0] + need and other.y > o[1] - need and other.y < o[2] + need:
 				return "%s is in the way" % KINDS[i.kind].label

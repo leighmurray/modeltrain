@@ -14,6 +14,7 @@ var base := PackedFloat32Array()      # the land as shaped
 var height := PackedFloat32Array()    # as it is, with track laid across it
 var mask := PackedByteArray()         # grass, painted rock, gravel, distance to track / 8 cm
 var gone := PackedByteArray()         # squares cut away for the tunnel mouths
+var sunk := PackedByteArray()         # cells inside a turntable pit, which track does not fill in
 var near := PackedFloat32Array()      # distance to track laid in the game
 var height_tex: ImageTexture
 var mask_tex: ImageTexture
@@ -84,6 +85,8 @@ func _begin() -> void:
 	height = base.duplicate()
 	locked.resize(W * D)
 	locked.fill(0)
+	sunk.resize(W * D)
+	sunk.fill(0)
 	for k in W * D:
 		mask[k * 4 + 3] = 255
 	_make_mesh()
@@ -172,7 +175,7 @@ func _cells(centre: Vector2, r: float) -> Rect2i:
 
 
 func _settle(k: int) -> void:
-	height[k] = base[k] * smoothstep(1.9, 5.0, near[k])
+	height[k] = base[k] if sunk[k] else base[k] * smoothstep(1.9, 5.0, near[k])
 	mask[k * 4 + 3] = int(clampf(near[k] / 8.0, 0.0, 1.0) * 255.0)
 
 
@@ -200,6 +203,36 @@ func relay(all: Array) -> void:
 		lay(pts)
 
 
+## Note where a turntable pit is, or is no longer.
+func mark(centre: Vector2, on: bool) -> void:
+	var c := _cells(centre, 10.2)
+	for j in range(c.position.y, c.end.y):
+		for i in range(c.position.x, c.end.x):
+			if centre.distance_to(Vector2(X0 + i * STEP, Z0 + j * STEP)) < 10.2:
+				sunk[j * W + i] = 1 if on else 0
+				_settle(j * W + i)
+
+
+## Dig a pit for a turntable, or fill it in again.
+func sink(centre: Vector2, on: bool) -> void:
+	var c := _cells(centre, 17.0)
+	for j in range(maxi(c.position.y, 1), mini(c.end.y, D - 1)):
+		for i in range(maxi(c.position.x, 1), mini(c.end.x, W - 1)):
+			var k := j * W + i
+			var d := centre.distance_to(Vector2(X0 + i * STEP, Z0 + j * STEP))
+			if d >= 17.0 or locked[k]:
+				continue
+			base[k] = lerpf(0.0, base[k], smoothstep(12.5, 17.0, d)) if d >= 10.2 else (-1.5 if on else 0.0)
+			if d < 12.0:
+				mask[k * 4] = 0 if on else 255
+				mask[k * 4 + 1] = 0
+				mask[k * 4 + 2] = 0
+	mark(centre, on)
+	for j in range(c.position.y, c.end.y):
+		for i in range(c.position.x, c.end.x):
+			_settle(j * W + i)
+
+
 ## Shape the land with a round brush. The outermost rows stay put, where they meet the frame.
 func sculpt(centre: Vector2, r: float, what: String, amount: float, level: float) -> void:
 	var c := _cells(centre, r)
@@ -209,7 +242,7 @@ func sculpt(centre: Vector2, r: float, what: String, amount: float, level: float
 			var d := centre.distance_to(Vector2(X0 + i * STEP, Z0 + j * STEP)) / r
 			if d >= 1.0:
 				continue
-			if locked[k]:
+			if locked[k] or sunk[k]:
 				continue
 			var edge := minf(1.0, minf(minf(i, W - 1 - i), minf(j, D - 1 - j)) / 4.0)
 			var w := (1.0 - d * d) * (1.0 - d * d) * edge

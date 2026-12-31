@@ -969,7 +969,7 @@ def m_bush(c):
     p.done()
 
 
-def figure(c, coat, legs, hat, pose, case=False, skirt=False):
+def figure(c, coat, legs, hat, pose, case=False, skirt=False, arms=2):
     p = Part(c, "Figure")
     if skirt:
         p.lathe(coat, (0, 0, .12), [(0, 0), (.27, .0), (.25, .3), (.17, .75), (.15, .95)], "z", 16, 80)
@@ -981,7 +981,7 @@ def figure(c, coat, legs, hat, pose, case=False, skirt=False):
             p.ball("Black", (a * .75 + .04, y, .05), .075, (1.6, .9, .7), 1)
         p.lathe(coat, (0, 0, .6), [(0, 0), (.17, 0), (.16, .3), (.15, .4)], "z", 14, 80)
     p.ball(coat, (0, 0, 1.18), .2, (.75, 1.05, 1.5))
-    for y, a in ((-.23, -pose), (.23, pose)):
+    for y, a in ((-.23, -pose), (.23, pose))[2 - arms:]:
         p.tube(coat, [(0, y * .85, 1.42), (a * .3 - .02, y * 1.12, 1.15), (a * .6 + .08, y * 1.08, .9)], .055, 8)
         p.ball("Skin", (a * .6 + .09, y * 1.08, .86), .05, sub=1)
     p.cyl("Skin", (0, 0, 1.5), .055, .14, seg=8)
@@ -998,6 +998,27 @@ def figure(c, coat, legs, hat, pose, case=False, skirt=False):
 
 def m_figure0(c):
     figure(c, "CoatNavy", "CoatNavy", "cap", .12)
+
+
+def m_railwayman(c):  # his right arm is a model of its own, so that it can be raised
+    figure(c, "CoatNavy", "CoatNavy", "cap", .06, arms=1)
+
+
+def m_arm(c):  # hangs down from the shoulder at the origin
+    p = Part(c, "Arm")
+    p.ball("CoatNavy", (0, 0, 0), .075, sub=2)
+    p.tube("CoatNavy", [(0, 0, 0), (.012, 0, -.27), (0, 0, -.52)], .056, 10)
+    p.ball("Skin", (0, 0, -.56), .052, sub=2)
+    p.done()
+
+
+def m_flag(c):  # held in the hand at the origin, carrying on in line with the arm
+    p = Part(c, "Flag")
+    p.tube("Wood", [(0, 0, .1), (0, 0, -.72)], .018, 8)
+    cloth = [(.5 * i / 8, .035 * math.sin(i * 1.1)) for i in range(9)]
+    o = [(x, y - .006) for x, y in cloth] + [(x, y + .006) for x, y in reversed(cloth)]
+    p.prism("FlagGreen", o, -.7, -.3, "z")
+    p.done()
 
 
 def m_figure1(c):
@@ -1412,6 +1433,59 @@ def m_goods_shed(c):
 
 
 # --- village and country ---------------------------------------------------
+
+PIT = 9.9  # radius of the turntable's bridge; the approach rails stop here
+
+
+def m_turntable(c):  # the pit is fixed; the bridge turns about the origin and lies along X
+    p = Part(c, "Pit")
+    n = 72
+    p.lathe("Stone", (0, 0, 0), [(PIT + .12, -.95), (PIT + .12, .02), (PIT + .2, .10), (PIT + 1.5, .10), (PIT + 1.62, .02), (PIT + 1.62, -.5)], "z", n, 30)
+    p.lathe("Asphalt", (0, 0, 0), [(PIT + .14, -.62), (0, -.60)], "z", n, 30)
+    for r in (8.62, 8.72):  # the rail that carries the bridge's wheels
+        p.lathe("RailHead" if r > 8.7 else "RailSide", (0, 0, 0), [(r - .05, -.62), (r - .05, -.42), (r + .05, -.42), (r + .05, -.62)], "z", n, 30)
+    for i in range(48):
+        a = TAU * i / 48
+        x, y = 8.67 * math.cos(a), 8.67 * math.sin(a)
+        p.box("Sleeper", x - .55, x + .55, y - .16, y + .16, -.66, -.56, .02, Matrix.Rotation(a, 3, "Z"))
+    p.lathe("Stone", (0, 0, 0), [(1.5, -.65), (1.4, -.42), (0, -.42)], "z", 40, 30)
+    p.done()
+    p = Part(c, "Bridge")
+    L = PIT - .06
+    for s in (-1, 1):
+        # plate girders, deepest in the middle
+        y0, y1 = sorted((s * 1.02, s * 1.12))
+        o = [(-L, .5), (L, .5), (L, .22), (3.2, -.34), (-3.2, -.34), (-L, .22)]
+        p.prism("IronPaint", o, y0, y1, "y", .015)
+        for x in span(-L + .3, L - .3, 1.2):
+            k = min(1, (L - abs(x)) / (L - 3.2))
+            p.box("IronPaint", x - .04, x + .04, s * 1.12, s * 1.24, .22 - .5 * k, .5, .008)
+        p.rivets("IronPaint", [(x, s * 1.12, .42) for x in span(-L + .15, L - .15, .3)], (0, s, 0), .03)
+        for z, h, m, w in ((.57, .03, "RailSide", .1), (.6, .15, "RailSide", .02), (.73, .07, "RailHead", .04)):
+            p.box(m, -L, L, s * .86 - w, s * .86 + w, z, z + h, 0)
+        # walkway and handrail
+        for x in span(-L + .1, L - .1, .5)[:-1]:
+            p.box("Wood", x + .01, x + .47, *sorted((s * 1.5, s * 2.25)), .46, .53, .01)
+        for x in span(-L + .4, L - .4, 2.38):
+            p.box("Iron", x - .06, x + .06, *sorted((s * 1.1, s * 2.25)), .38, .46, .01)
+            p.box("White", x - .035, x + .035, s * 2.2 - .035, s * 2.2 + .035, .5, 1.75, .008)
+        for z in (1.12, 1.72):
+            p.tube("White", [(-L + .4, s * 2.2, z), (L - .4, s * 2.2, z)], .032)
+    for x in span(-L + .2, L - .2, .55):
+        p.box("Sleeper", x - .15, x + .15, -1.45, 1.45, .42, .57, .015)
+    p.cyl("Iron", (0, 0, -.1), .75, .7, seg=28, bevel=.05)
+    for e in (-1, 1):
+        x = e * 8.67
+        p.box("Iron", x - .5, x + .5, -1.3, 1.3, -.02, .3, .03)
+        for y in (-.75, .75):
+            p.cyl("Steel", (x, y, -.16), .27, .14, "y", seg=24, bevel=.02)
+        # the long bar that men lean on to push it round, and a lamp
+        p.tube("Wood", [(e * 7.6, e * 2.2, .95), (e * 11.6, e * 2.9, 1.15)], .075, 10)
+        p.box("Iron", e * 9.2 - .05, e * 9.2 + .05, e * -2.2 - .05, e * -2.2 + .05, .5, 2.6, .01)
+        p.cyl("LampBody", (e * 9.2, e * -2.2, 2.75), .13, .3, seg=14, bevel=.02)
+        p.cyl("Lamp", (e * 9.2 + e * .13, e * -2.2, 2.75), .09, .03, "x", seg=14)
+    p.done()
+
 
 def m_church(c):
     p = Part(c, "Church")

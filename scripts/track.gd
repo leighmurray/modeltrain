@@ -10,6 +10,7 @@ var edges: Array = []      # each { "pts": PackedVector2Array, "len": float, "la
 var links := {}            # Vector2i(edge, end) -> Array of Vector2i(edge, end)
 var points := {}           # Vector2i(edge, end) -> 0 or 1, the way the points are set
 var rail_top := 0.8
+var rims: Array = []       # middles of the turntables, whose edges need no buffer stops
 var grid := {}             # Vector2i cell -> Array of [edge, point]
 
 
@@ -106,7 +107,7 @@ func trail(from: Vector2i, to: Vector2i) -> void:
 
 
 func open_ends() -> Array:
-	return links.keys().filter(func(k): return links[k].is_empty())
+	return links.keys().filter(func(k): return links[k].is_empty() and not edges[k.x].has("bridge") and not rims.any(func(c): return absf(c.distance_to(end_pos(k)) - 9.9) < 0.3))
 
 
 # --- changing it ----------------------------------------------------------
@@ -171,6 +172,8 @@ func refresh() -> void:
 			points.erase(end)
 	grid.clear()
 	for e in alive():
+		if edges[e].has("bridge"):
+			continue      # it moves about, and nothing may be joined to the middle of it
 		var p: PackedVector2Array = edges[e].pts
 		for i in range(0, p.size(), 2):
 			var c := Vector2i((p[i] / CELL).floor())

@@ -118,7 +118,7 @@ func _drive(e, t, delta: float) -> void:
 					room = 0.0
 					if absf(t.speed) < 0.05:
 						s.wait += delta
-					if s.wait > 4.5 and (not game.jobs.busy(t) or s.wait > 25.0):
+					if s.wait > 4.5 and (not game.jobs.busy(t) and game.guards.ready(t) or s.wait > 60.0):
 						s.served = i.id
 						s.hold = -1
 						s.wait = 0.0

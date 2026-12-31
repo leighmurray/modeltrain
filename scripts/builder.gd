@@ -6,6 +6,7 @@ const Trackwork = preload("res://scripts/trackwork.gd")
 const Scenery = preload("res://scripts/scenery.gd")
 const MIN_RADIUS := 30.0
 const BESIDE := 5.2             # spacing of parallel tracks
+const TABLE_HELP := "Turntable: click to put it down, then lay track up to its edge."
 const HELP := {
 	"track": "Click to start, then click to lay. It joins on to track it touches. Right-click to finish.",
 	"place": "Click to put it down. Q and E turn it.",
@@ -147,7 +148,7 @@ func _card(k: String, spec: Dictionary) -> void:
 func choose(k: String) -> void:
 	kind = k
 	var spec: Dictionary = Scenery.KINDS[k]
-	hint.text = "%s: %s" % [spec.label, "goes beside track, facing it." if spec.has("snap") else HELP.place]
+	hint.text = TABLE_HELP if k == "turntable" else "%s: %s" % [spec.label, "goes beside track, facing it." if spec.has("snap") else HELP.place]
 	_drop_ghost()
 
 
@@ -302,7 +303,7 @@ func _show_ghost() -> void:
 	ghost.visible = not s.is_empty()
 	if s.is_empty():
 		return
-	var y: float = 0.0 if Scenery.KINDS[kind].has("snap") else game.land.at(s[0].x, s[0].y)
+	var y: float = 0.0 if Scenery.KINDS[kind].has("snap") or Scenery.KINDS[kind].has("level") else game.land.at(s[0].x, s[0].y)
 	ghost.transform = Transform3D(Basis(Vector3.UP, s[1]), Vector3(s[0].x, y, s[0].y))
 	var why: String = game.scenery.fits(kind, s[0], s[1])
 	for m in ghost.find_children("*", "MeshInstance3D", true, false):
@@ -323,10 +324,13 @@ func _place() -> void:
 	var spec: Dictionary = Scenery.KINDS[kind]
 	last = under
 	var op := {"what": "add", "gone": []}
-	if spec.get("flat", false) or spec.has("snap"):
+	if spec.get("flat", false) or spec.has("snap") or spec.has("level"):
 		op.base = game.land.base.duplicate()
 		var y: float = 0.0 if spec.has("snap") else game.land.at(s[0].x, s[0].y)
-		game.land.level(s[0], s[1], spec.box, y)
+		if spec.has("level"):
+			game.land.sink(s[0], true)
+		else:
+			game.land.level(s[0], s[1], spec.box, y)
 		game.land.push()
 		# clear any trees and bushes from the site
 		for i in game.scenery.items.values():
@@ -340,6 +344,9 @@ func _place() -> void:
 	if spec.get("many", false):
 		extra = {"scale": randf_range(0.72, 1.15), "tint": Color(randf_range(0.8, 1.2), randf_range(0.85, 1.1), randf_range(0.75, 1.05))}
 	op.id = game.scenery.add(kind, s[0].x, s[0].y, randf() * TAU if spec.get("many", false) else s[1], extra).id
+	if kind == "turntable":
+		game.tables.add(op.id, s[1])
+		game.works.touch([])
 	undos.append(op)
 	_trim()
 	if op.has("base"):
@@ -356,8 +363,15 @@ func _remove() -> void:
 		return
 	if id >= 0 and (hit.is_empty() or not game.hidden(under)):
 		var i: Dictionary = game.scenery.items[id]
-		game.scenery.remove(id)
-		undos.append({"what": "take", "item": i})
+		var op := {"what": "take", "item": i}
+		if i.kind == "turntable":
+			if not game.tables.is_free(id):
+				game.say("There is a train on it")
+				return
+			_clear_table(id)
+		else:
+			game.scenery.remove(id)
+		undos.append(op)
 	else:
 		var e: int = hit[1]
 		var why := why_keep(e)
@@ -369,6 +383,19 @@ func _remove() -> void:
 	_trim()
 	game.sounds.touch("pry")
 	game.changed()
+
+
+## Take a turntable away and fill in its pit.
+func _clear_table(id: int) -> void:
+	var c: Vector2 = game.tables.centre(id)
+	game.tables.remove(id)
+	game.scenery.remove(id)
+	game.land.sink(c, false)
+	game.land.push()
+	game.land.solidify()
+	game.tables.refresh()
+	game.works.touch([])
+	game.scenery.settle()
 
 
 func why_keep(e: int) -> String:
@@ -423,7 +450,13 @@ func undo() -> void:
 			_press_land_all()
 		"add":
 			if game.scenery.items.has(op.id):
-				game.scenery.remove(op.id)
+				if game.scenery.items[op.id].kind == "turntable":
+					if not game.tables.is_free(op.id):
+						game.say("There is a train on it")
+						return
+					_clear_table(op.id)
+				else:
+					game.scenery.remove(op.id)
 			for i in op.gone:
 				game.scenery.add(i.kind, i.x, i.z, i.turn, i)
 			if op.has("base"):
@@ -432,6 +465,13 @@ func undo() -> void:
 		"take":
 			var i: Dictionary = op.item
 			game.scenery.add(i.kind, i.x, i.z, i.turn, i)
+			if i.kind == "turntable":
+				game.land.sink(Vector2(i.x, i.z), true)
+				game.land.push()
+				game.land.solidify()
+				game.tables.add(i.id, i.turn)
+				game.works.touch([])
+				game.scenery.settle()
 		"lift":
 			game.plan.edges[op.edge] = op.data
 			for k in 2:
@@ -479,6 +519,16 @@ func _stop_track() -> void:
 ## What the pointer would join: a loose end, the middle of a track, a line beside one, or nothing.
 func _snap(p: Vector2) -> Dictionary:
 	var plan: TrackPlan = game.plan
+	for id in game.tables.ids():      # the edge of a turntable, pointing straight at its middle
+		var c: Vector2 = game.tables.centre(id)
+		var d := p.distance_to(c)
+		if d > 6.0 and d < 14.5:
+			var way := (p - c).normalized()
+			var a: float = game.tables.angle(id)
+			for half in 2:
+				if absf(angle_difference(way.angle(), a + PI * half)) < 0.16:
+					way = Vector2.from_angle(a + PI * half)
+			return {"at": c + way * game.tables.R, "way": way, "table": id}
 	for end in plan.open_ends():
 		if plan.end_pos(end).distance_to(p) < 3.2:
 			return {"at": plan.end_pos(end), "end": end, "way": plan.end_heading(end)}
@@ -530,7 +580,7 @@ func _propose() -> Dictionary:
 
 
 func _joined(s: Dictionary) -> bool:
-	return s.has("end") or s.has("edge")
+	return s.has("end") or s.has("edge") or s.has("table")
 
 
 func _fault(pts: PackedVector2Array, a: Dictionary, b: Dictionary) -> String:
@@ -544,14 +594,24 @@ func _fault(pts: PackedVector2Array, a: Dictionary, b: Dictionary) -> String:
 		if game.has_hill() and game.near_tunnel(p):
 			return "The tunnel is in the way"
 		var from_a := l * i / (pts.size() - 1)
+		for t in game.tables.ids():
+			var out: float = game.tables.centre(t).distance_to(p)
+			var mine: bool = a.get("table", -1) == t and from_a < 3.5 or b.get("table", -1) == t and l - from_a < 3.5
+			if out < game.tables.R - 0.1 or out < 13.0 and not mine:
+				return "The turntable is in the way"
 		var away := minf(from_a if _joined(a) else INF, l - from_a if _joined(b) else INF)
 		var hit: Array = game.plan.nearest(p, 4.3)
 		if not hit.is_empty() and away > 27.0:
 			return "Too close to another track"
 		var id: int = game.scenery.under(p, 1.7)
-		if id >= 0 and Scenery.KINDS[game.scenery.items[id].kind].box[0] > 1.5 and game.scenery.items[id].kind != "fence":
+		if id >= 0 and game.scenery.items[id].kind != "turntable" and Scenery.KINDS[game.scenery.items[id].kind].box[0] > 1.5 and game.scenery.items[id].kind != "fence":
 			return "%s is in the way" % Scenery.label(game.scenery.items[id].kind)
 	for s in [a, b]:
+		if s.has("table"):
+			var c: Vector2 = game.tables.centre(s.table)
+			for end in game.tables.approaches(s.table):
+				if absf(angle_difference((game.plan.end_pos(end) - c).angle(), (s.at - c).angle())) < 0.44:
+					return "Too close to the next track round"
 		if s.has("edge"):
 			var e: Dictionary = game.plan.edges[s.edge]
 			if s.along < 4.0 or s.along > e.len - 4.0:

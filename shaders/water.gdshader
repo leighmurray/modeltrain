@@ -1,9 +1,15 @@
 shader_type spatial;
 render_mode cull_back;
 uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable;
+uniform vec2 pits[16];      // turntable pits are drained: no water there
+uniform int pit_count = 0;
 varying vec3 w;
-void vertex() { w = VERTEX; }
+varying vec2 board;
+void vertex() { w = VERTEX; board = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz; }
 void fragment() {
+	for (int i = 0; i < pit_count; i++) {
+		if (distance(board, pits[i]) < 10.4) discard;
+	}
 	// Still, tinted casting resin with a faint skin of ripples.
 	vec2 a = texture(noise_map, w.xz * 0.05 + TIME * 0.003).rb - 0.5;
 	vec2 b = texture(noise_map, w.xz * 0.11 - TIME * 0.004).br - 0.5;

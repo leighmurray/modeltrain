@@ -282,6 +282,14 @@ def controls():
         save(f"spade_{i}", take(shovel, a, b, .85, 110, None, 1.5, .18), .6)
     save("digging", loop(take(shovel, 9.0, 12.0, .85, 110, None, 1.5, .1), .5), .5)
     save("pry", take(shovel, 17.72, 18.3, .8, 100, 7000, 1.6, .3), .55)
+    # a turntable: iron wheels grinding round a rail, with the bridge creaking over them
+    n = int(5.6 * SR)
+    sway = band(rng.standard_normal(n), None, 2.2)
+    grit = band(rng.standard_normal(n), 70, 520) + .35 * band(rng.standard_normal(n), 520, 2600)
+    y = grit / grit.std() * (1 + .45 * sway / np.abs(sway).max())
+    creak = take(card, 17.3, 19.2, .42, 60, 1500, 1.7, .4)
+    y[int(.7 * SR):int(.7 * SR) + len(creak)] += 5.5 * creak[: n - int(.7 * SR)] / np.abs(creak).max()
+    save("turntable", loop(y, .6), .6)
     # coal going into a wagon, and crates or churns going into the others
     save("coal", take(shovel, 8.95, 12.1, .78, 80, 8000, 1.4, .6), .7)
     save("crate", lay([(0, take(card, 41.15, 41.6, .6, 60, 3000, 1.6, .2), .9), (.55, take(card, 42.6, 42.95, .55, 60, 2600, 1.6, .2), 1)], 1.3), .7)
@@ -289,6 +297,29 @@ def controls():
     save("offer", take(wire, 14.97, 16.3, .9, 300, None, 1.4, .6), .4)
     save("chime", take(bell, 2.68, 5.05, 1.0, 180, None, 1.3, .7), .6)
     save("refuse", take(wire, 9.40, 9.72, .5, 120, 2600, 1.6, .2), .45)
+
+
+def pea_whistle():
+    """The guard's whistle. A round chamber blown at the lip, with a pea rattling round inside that
+    chops the note about forty times a second and pulls it up and down as it passes the slot."""
+    n = int(1.5 * SR)
+    t = np.arange(n) / SR
+    # one short pip, a breath, then the long blast, each swelling and falling with the breath
+    env = np.zeros(n)
+    for a, b, top in ((.0, .17, .8), (.30, 1.18, 1.0)):
+        env += top * np.clip((t - a) / .022, 0, 1) * np.clip((b - t) / .05, 0, 1)
+    wander = band(rng.standard_normal(n), None, 7)
+    rate = 41 + 7 * env + 4 * wander / np.abs(wander).max()
+    pea = np.cumsum(rate) / SR
+    chop = .5 + .5 * np.sin(2 * np.pi * pea)
+    gate = .28 + .72 * chop ** 1.4
+    f = 2620 + 190 * env + 75 * np.sin(2 * np.pi * pea + .8) + 14 * band(rng.standard_normal(n), None, 60) * 8
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    tone = np.sin(ph) + .16 * np.sin(2 * ph + .4) + .07 * np.sin(3 * ph)
+    air = band(rng.standard_normal(n), 1900, 9500)
+    lip = band(rng.standard_normal(n), 2300, 3300)
+    y = env * gate * (tone + .22 * air / air.std() + .30 * lip / lip.std())
+    save("guard_whistle", valley(y, .5, .14), .7)
 
 
 def whistle():
@@ -315,4 +346,5 @@ if __name__ == "__main__":
     wheels()
     ironwork()
     controls()
+    pea_whistle()
     whistle()

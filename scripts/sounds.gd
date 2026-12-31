@@ -142,7 +142,7 @@ var horn_level := 0.0
 
 
 func _ready() -> void:
-	for id in ["simmer", "jet", "roar", "rolling", "brakes", "scrape", "whistle_hold", "clunk", "notch", "chime", "grip", "drawer_open", "drawer_shut", "digging", "pry", "coal", "crate", "offer", "refuse", "crash", "buffers_0", "buffers_1", "impact_0", "impact_1", "impact_2"]:
+	for id in ["simmer", "jet", "roar", "rolling", "brakes", "scrape", "whistle_hold", "clunk", "notch", "chime", "grip", "drawer_open", "drawer_shut", "digging", "turntable", "guard_whistle", "pry", "coal", "crate", "offer", "refuse", "crash", "buffers_0", "buffers_1", "impact_0", "impact_1", "impact_2"]:
 		bank[id] = load(AUDIO + id + ".wav")
 	for i in 4:
 		for l in ["slow", "mid", "fast"]:
@@ -153,7 +153,7 @@ func _ready() -> void:
 			bank["%s_%d" % [row[0], i]] = load(AUDIO + "%s_%d.wav" % [row[0], i])
 	for i in 3:
 		bank["joint_%d" % i] = load(AUDIO + "joint_%d.wav" % i)
-	for id in ["simmer", "jet", "roar", "rolling", "brakes", "scrape", "digging", "whistle_hold"]:
+	for id in ["simmer", "jet", "roar", "rolling", "brakes", "scrape", "digging", "turntable", "whistle_hold"]:
 		var s: AudioStreamWAV = bank[id]
 		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		s.loop_begin = 0
@@ -321,6 +321,11 @@ func dig(on: bool) -> void:
 
 
 ## Loading or emptying a wagon.
+## The guard's whistle: the pea kind, sharp and warbling.
+func guard(at: Vector3, near: float) -> void:
+	_play("guard_whistle", near - 5.0, randf_range(0.98, 1.02), at)
+
+
 func handle(cargo: String, at: Vector3, near: float) -> void:
 	_play("coal" if cargo == "coal" else "crate", near - 13.0, randf_range(0.95, 1.05), at)
 

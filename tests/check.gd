@@ -333,6 +333,134 @@ func r_pos(m, i: int) -> Vector2:
 	return m.railway.trains[i].behind(0.0)
 
 
+## From the main line on to the bridge with nothing but the regulator, the brake and the points.
+func _drive_on(m, id: int, road: int) -> void:
+	var plan = m.plan
+	var tip := Vector2i(-1, -1)
+	for p in plan.points:
+		for o in plan.links[p]:
+			if o.x == road:
+				tip = p
+	ok(tip.x >= 0, "points lead to the turntable")
+	lay(m, [[goods, 3, 1, 70.0]])
+	# on the platform line, running west towards the points
+	var t = Train.new(plan, [passenger[0]], 0, -1, 30.0)
+	m.railway.trains.append(t)
+	if plan.onward(tip).x != road:
+		m.throw_points(tip)
+	var c: Vector2 = m.tables.centre(id)
+	passenger[0].crew = false
+	passenger[0].reverser = 1.0
+	passenger[0].brake = 0.0
+	for i in 60 * 60:
+		var left: float = t.behind(6.2).distance_to(c)
+		# as a person would: roll up slowly, and brake when the engine is about in the middle
+		passenger[0].regulator = 0.3 if t.speed < 6.0 and left > 12.0 or t.speed < 2.0 else 0.0
+		if left < 1.5:
+			passenger[0].regulator = 0.0
+			passenger[0].brake = 1.0
+		m.railway.step(DT)
+		if left < 1.5 and t.speed == 0.0:
+			break
+	ok(m.tables.why_not(id) == "" and not m.tables.is_free(id) and not m.railway.is_wrecked(), "an engine drives off the main line and stops on the bridge, clear at both ends")
+	passenger[0].brake = 0.0
+
+
+## An engine goes on the turntable, round, and back out facing the other way.
+func _turning(m) -> void:
+	var tt = m.tables
+	var id: int = tt.ids()[0]
+	var plan = m.plan
+	var ends: Array = tt.approaches(id)
+	ok(ends.size() == 1 and plan.links[ends[0]].size() == 1, "the turntable is joined to its track")
+	ok(not m.works.stops.has(ends[0]) and m.land.at(tt.centre(id).x + 4.0, tt.centre(id).y + 5.0) < -1.0, "its pit is dug and no buffer stop bars the way")
+	var road: int = ends[0].x
+	var dir := 1 if ends[0].y == 1 else -1
+	var l: float = plan.edges[road].len
+	_drive_on(m, id, road)
+	lay(m, [[goods, 3, 1, 70.0]])
+	var t = Train.new(plan, [passenger[0]], road, dir, l - 1.0)
+	m.railway.trains.append(t)
+	var e: int = tt.bridge(id)
+	t.speed = 4.0
+	run(m, 1.2)
+	ok(not tt.turn(id), "it will not turn while an engine is moving on to it")
+	t.speed = 0.0
+	while t.segs.size() > 1 or t.segs[0][0] != e:
+		t.advance(0.2)
+	t.advance(2.0)
+	var was: Vector2 = t.heading(6.0)
+	ok(tt.turn(id), "with the engine standing on it, it turns")
+	ok(plan.onward(ends[0]).x < 0, "and the track is cut off meanwhile")
+	var far := 0.0
+	for i in 60 * 20:
+		tt.run(DT)
+		m.railway.step(DT)
+		far = maxf(far, t.behind(6.0).distance_to(tt.centre(id)))
+	ok(tt.moving.is_empty() and t.heading(6.0).dot(was) < -0.999 and far < 9.9, "half way round, carrying the engine with it")
+	ok(plan.links[ends[0]].size() == 1, "and lines up with the track again")
+	passenger[0].reverser = 1.0
+	passenger[0].regulator = 0.25
+	run(m, 7.0)
+	ok(t.segs.all(func(s): return s[0] != e) and not m.railway.is_wrecked(), "the engine drives off forwards, turned round")
+	var kept: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
+	m.from_dict(kept)
+	ok(m.tables.ids() == [id] and m.plan.links[ends[0]].size() == 1 and m.land.at(-97, 55) < -1.0, "it is saved with the layout")
+	passenger = [m.railway.trains[1].cars[0]] + passenger.slice(1)
+	m.start_again("elderwick")
+	passenger = m.railway.trains[0].cars.duplicate()
+	goods = m.railway.trains[1].cars.duplicate()
+	var b = m.builder
+	var n: int = m.plan.alive().size()
+	b.kind = "turntable"
+	b.turn = 0.0
+	b.under = Vector2(8, 4)
+	b.last = Vector2.INF
+	b._place()
+	ok(m.tables.ids().size() == 2 and m.plan.alive().size() == n + 1, "another can be built")
+	var snap: Dictionary = b._snap(Vector2(20, 5))
+	ok(snap.has("table") and absf(snap.at.distance_to(Vector2(8, 4)) - 9.9) < 0.01, "track finds its edge")
+	b.undo()
+	ok(m.tables.ids().size() == 1 and m.plan.alive().size() == n and m.land.at(8, 4) > -0.9, "and undone, pit and all")
+
+
+## The guard gets down, waits for everyone, whistles, and gets back in.
+func _guard(m, ids: Dictionary) -> void:
+	var j = m.jobs
+	var g = m.guards
+	g.reset()
+	m.life.reset()
+	passenger[1].riders = {ids.station: 2}
+	passenger[2].riders = {}
+	j.waiting = {ids.station: {ids.halt: 4}}
+	var stood := false
+	var good := true
+	var on := 0
+	for i in 60 * 30:
+		g.run(DT)
+		j.run(DT)
+		m.life.run(DT)
+		var s: Dictionary = g.out.get(m.railway.trains[0], {})
+		if s.get("phase", "") == "watch":
+			stood = stood or s.node.visible
+		if s.get("whistles", 0) == 1 and on == 0:
+			on = i
+			good = j.waiting.get(ids.station, {}).is_empty() and not passenger[1].riders.has(ids.station) and not m.life.walkers.any(func(w): return w[5])
+		if s.get("phase", "") == "aboard":
+			break
+	ok(stood, "the guard gets down at the station")
+	ok(on > 0 and good, "and whistles only when everyone is off and on")
+	ok(g.ready(m.railway.trains[0]) and g.out.values()[0].node == null, "then gets back aboard")
+	j.waiting = {ids.station: {ids.halt: 1}}
+	for i in 60 * 14:
+		g.run(DT)
+		j.run(DT)
+		m.life.run(DT)
+	ok(j._count(j.waiting.get(ids.station, {})) == 0, "if the train stays he opens up again for latecomers")
+	g.reset()
+	j.waiting = {}
+
+
 ## Passengers, goods, a crew that drives itself, and the shop.
 func _working(m) -> void:
 	var j = m.jobs
@@ -351,6 +479,7 @@ func _working(m) -> void:
 		m.life.run(DT)
 	ok(passenger[1].riders == {ids.halt: 3} or j._count(passenger[1].riders) + j._count(passenger[2].riders) == 3, "passengers get off and others get on")
 	ok(j.carried == 2, "and are counted as carried")
+	_guard(m, ids)
 	# coal from the pit to the merchant
 	j.calls = [{"id": 77, "cargo": "coal", "from": ids.colliery, "to": ids.merchant, "n": 1, "loaded": 0, "done": 0}]
 	var pit: Dictionary = m.scenery.items[ids.colliery]
@@ -383,11 +512,17 @@ func _working(m) -> void:
 	j.reset()
 	m.crew.state.clear()
 	var called := {}
+	var blown := 0
+	var early := false
 	var top := 0.0
 	for i in 60 * 170:
 		m.crew.run(DT)
 		m.railway.step(DT)
 		m._pose_all()
+		m.guards.run(DT)
+		blown = maxi(blown, 0 if m.guards.out.is_empty() else m.guards.out.values()[0].whistles)
+		if m.railway.trains[0].speed > 0.5 and not m.guards.out.is_empty():
+			early = true
 		j.run(DT)
 		m.life.run(DT)
 		top = maxf(top, m.railway.trains[0].speed)
@@ -395,6 +530,7 @@ func _working(m) -> void:
 		if st.get("served", -1) >= 0:
 			called[st.served] = true
 	ok(called.size() == 2 and not m.railway.is_wrecked(), "a crew drives round and calls at both stations")
+	ok(blown == 1 and not early, "and never leaves before the guard has whistled and is back aboard")
 	ok(top < 13.0 and j.carried > 3, "at a sensible speed, carrying %d people" % j.carried)
 	# and stops for a train in the way
 	lay(m, [[passenger, 5, 1, 80.0], [goods, 5, 1, 200.0]])
@@ -519,6 +655,18 @@ func _initialize() -> void:
 				ok(false, "edges %s and %s meet" % [from, to])
 	ok(r.trains.size() == 2 and passenger.size() == 3, "two trains on the layout")
 
+	var half := OS.get_cmdline_user_args()      # "-- first" or "-- second" to run them side by side
+	if not half.has("second"):
+		await _first(m)
+	if not half.has("first"):
+		await _second(m)
+	print("%d failed" % fails)
+	quit(1 if fails else 0)
+
+
+func _first(m) -> void:
+	var plan = m.plan
+	var r = m.railway
 	var t = r.trains[0]
 	passenger[0].crew = false
 	passenger[0].regulator = 0.6
@@ -584,14 +732,17 @@ func _initialize() -> void:
 
 	_shunting(m)
 	await _crashes(m)
+
+
+func _second(m) -> void:
 	lay(m, [[passenger, 4, 1, 200.0], [goods, 4, 1, 300.0]])
 	ok(passenger[0].rods.size() == 6, "the valve gear is connected")
 	await _clearance(m)
 	_tunnel(m)
 	_building(m)
 	await process_frame
+	_turning(m)
+	await process_frame
 	await _working(m)
 	_sounds(m)
 	await _controls(m)
-	print("%d failed" % fails)
-	quit(1 if fails else 0)
