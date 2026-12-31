@@ -5,7 +5,7 @@ uniform vec2 pits[16];      // turntable pits are drained: no water there
 uniform int pit_count = 0;
 varying vec3 w;
 varying vec2 board;
-void vertex() { w = VERTEX; board = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz; }
+void vertex() { w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; board = w.xz; }
 void fragment() {
 	for (int i = 0; i < pit_count; i++) {
 		if (distance(board, pits[i]) < 10.4) discard;

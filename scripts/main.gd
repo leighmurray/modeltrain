@@ -19,6 +19,7 @@ const Crew = preload("res://scripts/crew.gd")
 const Shop = preload("res://scripts/shop.gd")
 const Warmup = preload("res://scripts/warmup.gd")
 const Turntables = preload("res://scripts/turntables.gd")
+const Boards = preload("res://scripts/boards.gd")
 const Guards = preload("res://scripts/guards.gd")
 const Passengers = preload("res://scripts/passengers.gd")
 
@@ -47,6 +48,8 @@ var life: Life
 var crew: Crew
 var shop: Shop
 var tables: Turntables
+var boards: Boards
+var spots: Array = []        # where the lineside cameras stand
 var guards: Guards
 var people: Passengers
 var water: ShaderMaterial
@@ -210,10 +213,98 @@ func _set_hill(on: bool) -> void:
 
 func _lock_hill() -> void:
 	if has_hill():
-		for j in land.D:
-			for i in land.W:
+		var o: Vector2i = -land.low * Vector2i(land.ACROSS, land.DEEP)      # the hill is on the first table
+		for j in range(o.y, o.y + land.DEEP + 1):
+			for i in range(o.x, o.x + land.ACROSS + 1):
 				if near_tunnel(Vector2(land.X0 + i * land.STEP, land.Z0 + j * land.STEP)):
 					land.locked[j * land.W + i] = 1
+
+
+## Everything that has to follow when the tables themselves have changed.
+func _tables_changed() -> void:
+	boards.rebuild()
+	spots = SPOTS.duplicate()
+	for b in land.boards:
+		if b != Vector2i.ZERO:
+			var mid: Vector2 = land.rect(b).get_center()
+			for q in [Vector2(-60, -34), Vector2(58, -38), Vector2(-55, 36), Vector2(62, 33)]:
+				var p: Vector2 = mid + q
+				spots.append(Vector3(p.x, maxf(land.at(p.x, p.y), 0.0) + 5.0, p.y))
+	spot = 0
+	var r: Rect2 = land.bounds()
+	focus.x = clampf(focus.x, r.position.x + 4.0, r.end.x - 4.0)
+	focus.z = clampf(focus.z, r.position.y + 4.0, r.end.y - 4.0)
+
+
+## Press the track and the turntable pits into land that has just been laid out afresh.
+func _press_in() -> void:
+	plan.rims.clear()
+	for id in tables.ids():
+		land.mark(tables.centre(id), true)
+		plan.rims.append(tables.centre(id))
+	for e in plan.alive():
+		if plan.edges[e].laid:
+			land.lay(plan.edges[e].pts)
+	land.push()
+	land.solidify()
+	_lock_hill()
+
+
+## Join another table on.
+func add_table(b: Vector2i, style: String) -> void:
+	land.change(land.boards + [b], b, style)
+	_press_in()
+	_tables_changed()
+	# a few trees, so that it is not altogether empty
+	scenery.loading = true
+	var r: Rect2 = land.rect(b).grow(-6.0)
+	for i in 70:
+		var clump := r.position + r.size * Vector2(randf(), randf())
+		var many := randi_range(1, 4) if i < 16 else 0
+		if i >= 16 and i < 46:
+			scenery.add("bush", clump.x, clump.y, randf() * TAU, {"scale": randf_range(0.6, 1.2)})
+		for k in many:
+			var p := clump + Vector2(randf_range(-9, 9), randf_range(-9, 9))
+			if land.on_board(p, 3.0) and land.at(p.x, p.y) > -0.4:
+				scenery.add("tree%d" % randi_range(0, 2), p.x, p.y, randf() * TAU, {"scale": randf_range(0.72, 1.15), "tint": Color(randf_range(0.8, 1.2), randf_range(0.85, 1.1), randf_range(0.75, 1.05))})
+	for i in scenery.items.values():
+		if i.kind == "bush" and land.table_at(Vector2(i.x, i.z)) == b and land.at(i.x, i.z) < -0.4:
+			scenery.items.erase(i.id)
+	scenery.loading = false
+	scenery.sorted.clear()
+	scenery.settle()
+	scenery.replant()
+	changed()
+
+
+## Why this table has to stay, or "".
+func why_keep_table(b: Vector2i) -> String:
+	if b == Vector2i.ZERO:
+		return "The first table has to stay"
+	if not land.can_spare(b):
+		return "Another table is joined on to that one"
+	var r: Rect2 = land.rect(b).grow(0.5)
+	for e in plan.alive():
+		for p in plan.edges[e].pts:
+			if r.has_point(p):
+				return "There is still track on that table"
+	return ""
+
+
+func take_table(b: Vector2i) -> void:
+	scenery.loading = true
+	for i in scenery.items.values():
+		if land.table_at(Vector2(i.x, i.z)) == b:
+			scenery.remove(i.id)
+	scenery.loading = false
+	var rest: Array = land.boards.duplicate()
+	rest.erase(b)
+	land.change(rest)
+	_press_in()
+	_tables_changed()
+	scenery.settle()
+	scenery.replant()
+	changed()
 
 
 ## Build one of the layouts that come with the game.
@@ -255,6 +346,7 @@ func _lay_out(which: String) -> void:
 		land.solidify()
 		scenery.road = PackedVector2Array()
 	_lock_hill()
+	_tables_changed()
 	works.rebuild()
 	scenery.load_rows(layout.items if own else [["halt", 0, 38.1, 0]])
 	if own:
@@ -323,6 +415,7 @@ func from_dict(d: Dictionary) -> void:
 	land.push()
 	land.solidify()
 	_lock_hill()
+	_tables_changed()
 	works.rebuild()
 	scenery.from_dict(d.scenery)
 	tables.refresh()
@@ -517,7 +610,7 @@ func _put(model: String, at: Vector3, turn := 0.0, parent: Node = self, liveries
 	return n
 
 
-func _scatter(file: String, mesh: Mesh, shadow := true, keep := 1.0) -> MultiMeshInstance3D:
+func scatter_mesh(file: String, mesh: Mesh, keep := 1.0) -> MultiMesh:
 	var data := FileAccess.get_file_as_bytes("res://assets/scatter/%s.bin" % file).to_float32_array()
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -526,11 +619,7 @@ func _scatter(file: String, mesh: Mesh, shadow := true, keep := 1.0) -> MultiMes
 	mm.instance_count = data.size() / 16
 	mm.buffer = data
 	mm.visible_instance_count = int(mm.instance_count * keep)
-	var n := MultiMeshInstance3D.new()
-	n.multimesh = mm
-	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(n)
-	return n
+	return mm
 
 
 func _mesh_of(model: String) -> Mesh:
@@ -568,33 +657,21 @@ func _build_board() -> void:
 	grass.shader = preload("res://shaders/grass.gdshader")
 	grass.set_shader_parameter("noise_map", surf.noise)
 	surf.cache["Grass"] = grass
+	land.fit(grass)
 	for m in [earth, grass]:
 		m.set_shader_parameter("land_h", land.height_tex)
 		m.set_shader_parameter("land_m", land.mask_tex)
-	for m in ["skirt", "baseboard"]:
-		_solid(_put(m, Vector3.ZERO))
 	hill_parts.append(_put("bore", Vector3.ZERO))
 	for p in layout.portals:
 		hill_parts.append(_put("portal", Vector3(p[0], 0.0, p[1]), p[2]))
 	for n in hill_parts:
 		_solid(n)
-	var tuft := _mesh_of("tuft")
-	for x in 8:
-		for z in 4:
-			var g := _scatter("grass_%d_%d" % [x, z], tuft, false, 0.4 if web else 1.0)
-			g.custom_aabb = AABB(Vector3(-122 + x * 30.5, -4, -61 + z * 31.75), Vector3(31, 42, 32))
-	# One sheet of water lies under the whole board and shows wherever the land dips below it.
-	var pond := MeshInstance3D.new()
-	var sheet := PlaneMesh.new()
-	sheet.size = Vector2(243.4, 126.4)
-	pond.mesh = sheet
 	water = ShaderMaterial.new()
 	water.shader = preload("res://shaders/water.gdshader")
 	water.set_shader_parameter("noise_map", surf.noise)
-	pond.material_override = water
-	pond.position = Vector3(-0.1, land.WATER, 2.4)
-	pond.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(pond)
+	boards = Boards.new()
+	add_child(boards)
+	boards.setup(self)
 	works = Trackwork.new()
 	add_child(works)
 	works.setup(self)
@@ -1033,11 +1110,11 @@ func _place_camera(delta: float) -> void:
 			eye = target + _orbit()
 		"Lineside":
 			var best := spot
-			for i in SPOTS.size():
+			for i in spots.size():
 				if _spot_cost(i, nose) < _spot_cost(best, nose) - (14.0 if i != spot else 0.0):
 					best = i
 			spot = best
-			eye = SPOTS[spot]
+			eye = spots[spot]
 			target = loco.global_position + Vector3.UP * 2.0
 			fov = clampf(rad_to_deg(2.0 * atan(9.5 / eye.distance_to(target))), 14.0, 48.0)
 		"Footplate":
@@ -1067,7 +1144,7 @@ func _place_camera(delta: float) -> void:
 
 
 func _spot_cost(i: int, p: Vector2) -> float:
-	return Vector2(SPOTS[i].x, SPOTS[i].z).distance_to(p)
+	return Vector2(spots[i].x, spots[i].z).distance_to(p)
 
 
 func _orbit() -> Vector3:
@@ -1105,8 +1182,9 @@ func _keys(delta: float) -> void:
 
 func _pan(by: Vector2) -> void:
 	var v := by.rotated(-yaw)
-	focus.x = clampf(focus.x + v.x, -118.0, 118.0)
-	focus.z = clampf(focus.z + v.y, -57.0, 62.0)
+	var r: Rect2 = land.bounds()
+	focus.x = clampf(focus.x + v.x, r.position.x + 4.0, r.end.x - 4.0)
+	focus.z = clampf(focus.z + v.y, r.position.y + 4.0, r.end.y - 4.0)
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -1133,7 +1211,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			MOUSE_BUTTON_WHEEL_UP:
 				distance = maxf(distance * 0.9, 11.0)
 			MOUSE_BUTTON_WHEEL_DOWN:
-				distance = minf(distance * 1.1, 260.0)
+				distance = minf(distance * 1.1, 260.0 + 130.0 * (land.boards.size() - 1) + (160.0 if builder.open and builder.tool == "table" else 0.0))
 	elif e is InputEventMouseMotion:
 		if not builder.open:
 			_find_hook(e.position)

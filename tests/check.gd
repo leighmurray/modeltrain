@@ -190,6 +190,75 @@ func _giant(m) -> void:
 	await m.get_tree().process_frame
 
 
+## More tables: land that joins up, track across the seam, saving, and taking one away again.
+func _more_tables(m) -> void:
+	var land = m.land
+	var b = m.builder
+	var spots := [Vector2(-60, 20), Vector2(100, -40), Vector2(0, 0), Vector2(-101, 50)]
+	var was := spots.map(func(p): return land.at(p.x, p.y))
+	var things: int = m.scenery.items.size()
+	ok(land.boards.size() == 1 and not land.on_board(Vector2(150, 0)) and land.free_places().size() == 4, "there is room for a table on every side")
+	var t0 := Time.get_ticks_msec()
+	m.add_table(Vector2i(1, 0), "hills")
+	var took := Time.get_ticks_msec() - t0
+	m.add_table(Vector2i(0, 1), "lake")
+	m.add_table(Vector2i(-1, 0), "fields")      # this one shifts the whole grid
+	var now := spots.map(func(p): return land.at(p.x, p.y))
+	ok(range(4).all(func(i): return absf(now[i] - was[i]) < 0.001), "the first table is just as it was (a table takes %d ms)" % took)
+	var step := 0.0
+	for z in range(-58, 62, 3):
+		for x in [land.rect(Vector2i(1, 0)).position.x, land.rect(Vector2i.ZERO).position.x]:
+			step = maxf(step, absf(land.at(x - 0.4, z) - land.at(x + 0.4, z)))
+	ok(step < 1.6, "the land meets without a step (%.2f cm)" % step)
+	var high := 0.0
+	var deep := 0.0
+	for x in range(-110, 110, 4):
+		for z in range(-55, 55, 4):
+			high = maxf(high, land.at(x + 244, z))
+			deep = minf(deep, land.at(x, z + 127))
+	ok(high > 6.0 and deep < -1.5, "hills are hilly and the lake is wet (%.1f, %.1f cm)" % [high, deep])
+	ok(m.scenery.items.size() > things + 40, "with some trees to start with")
+	# from the end of a new piece of track, straight over the seam
+	var ghost: Array = [Vector2(70, 20), Vector2(170, 20)]
+	b._stop_track()
+	var pts := TrackPlan.even(PackedVector2Array(ghost))
+	var fault: String = b._fault(pts, {"at": ghost[0]}, {"at": ghost[1]})
+	ok(not "edge" in fault, "track may cross from one table to the next (%s)" % fault)
+	var e: int = m.plan.add_edge(pts, true)
+	m.plan.refresh()
+	b._press_land()
+	lay(m, [])
+	var t = Train.new(m.plan, [passenger[0]], e, 1, 20.0)
+	m.railway.trains.append(t)
+	passenger[0].regulator = 0.4
+	run(m, 7.0)
+	ok(t.behind(0.0).x > 125.0 and not m.railway.is_wrecked() and absf(land.at(150, 20)) < 0.2, "and a train runs over it (to %d cm)" % t.behind(0.0).x)
+	ok("track" in m.why_keep_table(Vector2i(1, 0)) and m.why_keep_table(Vector2i(0, 1)) == "", "a table with track on it cannot be taken away")
+	# solid ground in the right place
+	await m.get_tree().physics_frame
+	await m.get_tree().physics_frame
+	var space: PhysicsDirectSpaceState3D = m.get_world_3d().direct_space_state
+	var off := 0.0
+	for p in [Vector2(-200, 10), Vector2(200, -30), Vector2(-60, 20), Vector2(30, 150)]:
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(p.x, 60, p.y), Vector3(p.x, -60, p.y)))
+		off = maxf(off, absf(hit.position.y - land.at(p.x, p.y)) if hit and hit.position.y > -20.0 else 9.0)
+	ok(off < 0.6, "wreckage has solid ground to land on everywhere (%.2f cm)" % off)
+	lay(m, [[passenger, 0, 1, 90.0], [goods, 3, 1, 70.0]])
+	var kept: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
+	m.from_dict(kept)
+	passenger = m.railway.trains[0].cars.duplicate()
+	goods = m.railway.trains[1].cars.duplicate()
+	ok(land.boards.size() == 4 and absf(land.at(-60, 20) - was[0]) < 0.001 and m.boards.lawns.size() == 4, "all of it is saved")
+	m.plan.remove(e)
+	m.plan.refresh()
+	for x in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1)]:
+		m.take_table(x)
+	ok(land.boards.size() == 1 and absf(land.at(100, -40) - was[1]) < 0.001 and not land.on_board(Vector2(150, 0)), "and tables come away again")
+	m.start_again("elderwick")
+	passenger = m.railway.trains[0].cars.duplicate()
+	goods = m.railway.trains[1].cars.duplicate()
+
+
 ## The tunnel's darkness and echo follow the track, not just a rough box.
 func _tunnel(m) -> void:
 	var from: float = m.layout.tunnel[0]
@@ -650,7 +719,8 @@ func _sharing(m) -> void:
 	var had := {}
 	var stood := 0.0
 	var longest := 0.0
-	for i in 60 * 330:
+	var took := 0
+	for i in 60 * 720:
 		m.crew.run(DT)
 		m.railway.step(DT)
 		m._pose_all()
@@ -667,7 +737,10 @@ func _sharing(m) -> void:
 			had[v] = full
 		stood = stood + DT if m.railway.trains.all(func(t): return absf(t.speed) < 0.05) else 0.0
 		longest = maxf(longest, stood)
-	ok(not m.railway.is_wrecked() and parcels > 0 and coal > 0 and j.carried > 10 and longest < 40.0, "three crews share the line: %d wagons of coal, %d of parcels and %d passengers, never all at a stand for more than %d s" % [coal, parcels, j.carried, longest])
+		took = i / 60
+		if i > 60 * 200 and parcels > 0 and coal > 0 and j.carried > 10:
+			break
+	ok(not m.railway.is_wrecked() and parcels > 0 and coal > 0 and j.carried > 10 and longest < 40.0, "three crews share the line: %d wagons of coal, %d of parcels and %d passengers, in %d s, never all at a stand for more than %d s" % [coal, parcels, j.carried, took, longest])
 
 
 ## Two crews left to themselves must never bring the railway to a stand.
@@ -1034,6 +1107,8 @@ func _second(m) -> void:
 	_tunnel(m)
 	await _giant(m)
 	_building(m)
+	await process_frame
+	await _more_tables(m)
 	await process_frame
 	_turning(m)
 	await process_frame

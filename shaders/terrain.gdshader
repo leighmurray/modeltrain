@@ -9,18 +9,18 @@ uniform sampler2D rock_a : source_color, filter_linear_mipmap_anisotropic, repea
 uniform sampler2D rock_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable;
 uniform float gravel_gain = 2.1;
-const vec2 ORIGIN = vec2(-122.0, -61.0);
+uniform vec2 origin = vec2(-122.0, -61.0);
 const float STEP = 0.75;
-const ivec2 SIZE = ivec2(326, 170);
+uniform ivec2 size = ivec2(326, 170);
 varying vec3 wpos;
 varying float slope;
 
 float h(ivec2 c) {
-	return texelFetch(land_h, clamp(c, ivec2(0), SIZE - 1), 0).r;
+	return texelFetch(land_h, clamp(c, ivec2(0), size - 1), 0).r;
 }
 
 void vertex() {
-	ivec2 c = ivec2(round((VERTEX.xz - ORIGIN) / STEP));
+	ivec2 c = ivec2(round((VERTEX.xz - origin) / STEP));
 	VERTEX.y = h(c);
 	vec2 g = vec2(h(c + ivec2(1, 0)) - h(c - ivec2(1, 0)), h(c + ivec2(0, 1)) - h(c - ivec2(0, 1))) / (2.0 * STEP);
 	slope = length(g);
@@ -31,7 +31,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 mask = texture(land_m, ((wpos.xz - ORIGIN) / STEP + 0.5) / vec2(SIZE));
+	vec4 mask = texture(land_m, ((wpos.xz - origin) / STEP + 0.5) / vec2(size));
 	vec4 n = texture(noise_map, wpos.xz * 0.021);
 	vec4 f = texture(noise_map, wpos.xz * 0.17);
 	float bare = max(mask.g, smoothstep(0.95, 1.35, slope + (n.g - 0.5) * 0.4));

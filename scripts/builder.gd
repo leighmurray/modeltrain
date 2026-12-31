@@ -12,6 +12,7 @@ const HELP := {
 	"place": "Click to put it down. Q and E turn it.",
 	"land": "Drag to shape the land. Dig low enough and it fills with water.",
 	"remove": "Click anything to take it away. Track must be empty.",
+	"table": "Choose the kind of land, then click where the next table should go.",
 }
 const LAND := [["raise", "Raise"], ["lower", "Dig"], ["level", "Level"], ["smooth", "Smooth"], ["grass", "Grass"], ["earth", "Earth"], ["gravel", "Gravel"], ["rock", "Rock"]]
 
@@ -27,6 +28,10 @@ var ghost: Node3D
 var ghost_kind := ""
 var ribbon: MeshInstance3D
 var ring: MeshInstance3D
+var style := "fields"           # the land on the next table, or "away" to take one off
+var plates := {}                # places for a table -> the shape that shows it
+var pale: StandardMaterial3D
+var table_under := Vector2i(99, 99)
 var good: StandardMaterial3D
 var bad: StandardMaterial3D
 var undos: Array = []
@@ -47,6 +52,7 @@ func setup(g) -> void:
 	# blue for yes, blinking orange for no: told apart by movement as well as by colour
 	good = _glass(Color(0.25, 0.55, 1.0, 0.5))
 	bad = _glass(Color(1.0, 0.55, 0.05, 0.6))
+	pale = _glass(Color(0.55, 0.75, 1.0, 0.22))
 	ribbon = MeshInstance3D.new()
 	add_child(ribbon)
 	ring = MeshInstance3D.new()
@@ -94,8 +100,8 @@ func build_ui(ui: Control) -> void:
 	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
 	tabs.add_theme_constant_override("separation", 8)
 	col.add_child(tabs)
-	for row in [["Track", "track", ""], ["Railway", "place", "Railway"], ["Industry", "place", "Industry"], ["Village", "place", "Village"], ["Country", "place", "Country"], ["Land", "land", ""], ["Remove", "remove", ""]]:
-		game._plate(tabs, row[0], func(): pick(row[1], row[2]), 132)
+	for row in [["Track", "track", ""], ["Railway", "place", "Railway"], ["Industry", "place", "Industry"], ["Village", "place", "Village"], ["Country", "place", "Country"], ["Land", "land", ""], ["Tables", "table", ""], ["Remove", "remove", ""]]:
+		game._plate(tabs, row[0], func(): pick(row[1], row[2]), 124)
 	game._plate(tabs, "Undo", undo, 110)
 	game._plate(tabs, "New", _ask_new, 110)
 
@@ -125,8 +131,75 @@ func pick(what: String, group := "") -> void:
 		s.focus_mode = Control.FOCUS_NONE
 		s.value_changed.connect(func(v): brush_size = v)
 		shelf.add_child(s)
+	elif what == "table":
+		for row in [["fields", "Fields"], ["hills", "Hills"], ["lake", "Lake"], ["away", "Take one away"]]:
+			game._plate(shelf, row[1], func(): _choose_land(row[0]), 190 if row[0] == "away" else 130)
+		style = "fields"
+		game.set_view(0)
+		game.distance = maxf(game.distance, 330.0 + 90.0 * game.land.boards.size())
+		game.pitch = maxf(game.pitch, 0.8)
 	hint.text = HELP[what]
+	_show_places()
 	_drop_ghost()
+
+
+func _choose_land(what: String) -> void:
+	style = what
+	hint.text = "Click a table to take it away. It must have no track on it." if what == "away" else HELP.table
+	_show_places()
+
+
+## Lay out see-through shapes where a table can be joined on, or over those that can be taken away.
+func _show_places() -> void:
+	for p in plates.values():
+		p.queue_free()
+	plates.clear()
+	if tool != "table" or not open:
+		return
+	var places: Array = game.land.free_places()
+	if style == "away":
+		places = game.land.boards.filter(func(b): return game.why_keep_table(b) == "")
+	elif places.is_empty():
+		hint.text = "That is as many tables as there is room for."
+	for b in places:
+		var n := MeshInstance3D.new()
+		n.mesh = BoxMesh.new()
+		var r: Rect2 = game.land.rect(b)
+		n.mesh.size = Vector3(r.size.x - 3.0, 0.8, r.size.y - 3.0)
+		n.position = Vector3(r.get_center().x, 9.0 if style == "away" else -1.0, r.get_center().y)
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(n)
+		plates[b] = n
+
+
+## The table, or the place for one, under the pointer.
+func _table_at(at: Vector2) -> Vector2i:
+	var from: Vector3 = game.cam.project_ray_origin(at)
+	var dir: Vector3 = game.cam.project_ray_normal(at)
+	if dir.y > -0.01:
+		return Vector2i(99, 99)
+	var p := from - dir * from.y / dir.y
+	return game.land.table_at(Vector2(p.x, p.z))
+
+
+func _click_table(b: Vector2i) -> void:
+	if style == "away":
+		var why: String = game.why_keep_table(b) if b in game.land.boards else "There is no table there"
+		if why != "":
+			game.say(why)
+			game.sounds.touch("refuse")
+			return
+		undos.clear()
+		game.take_table(b)
+		game.sounds.touch("pry")
+	elif plates.has(b):
+		undos.clear()                     # what went before was measured on fewer tables
+		game.add_table(b, style)
+		undos.append({"what": "table", "board": b})
+		game.sounds.touch("hammer")
+	else:
+		return
+	_show_places()
 
 
 func _card(k: String, spec: Dictionary) -> void:
@@ -155,6 +228,8 @@ func choose(k: String) -> void:
 func set_open(on: bool) -> void:
 	open = on
 	tray.visible = on
+	tool = "track"
+	_show_places()
 	ring.visible = false
 	ribbon.visible = false
 	_drop_ghost()
@@ -189,7 +264,7 @@ func on_land(at: Vector2) -> Vector2:
 	for i in 400:
 		var p := from + dir * t
 		var over: float = p.y - game.land.at(p.x, p.z)
-		if over < 0.03 and absf(p.x) < 123.0 and p.z > -62.0 and p.z < 67.0:
+		if over < 0.03 and game.land.on_board(Vector2(p.x, p.z)):
 			return Vector2(p.x, p.z)
 		t += clampf(over * 0.45, 0.05, 25.0)
 		if t > 900.0:
@@ -198,6 +273,13 @@ func on_land(at: Vector2) -> Vector2:
 
 
 func input(e: InputEvent) -> bool:
+	if tool == "table" and e is InputEventMouse:
+		table_under = _table_at(e.position)
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+			if e.pressed:
+				_click_table(table_under)
+			return true
+		return false
 	if e is InputEventMouseMotion:
 		under = on_land(e.position)
 		if held and under != Vector2.INF:
@@ -231,6 +313,8 @@ func input(e: InputEvent) -> bool:
 func _process(delta: float) -> void:
 	if not open:
 		return
+	for b in plates:
+		plates[b].material_override = (bad if style == "away" else good) if b == table_under else pale
 	bad.albedo_color.a = 0.75 if fmod(Time.get_ticks_msec() * 0.001, 0.5) < 0.3 else 0.12
 	ring.visible = tool == "land" and under != Vector2.INF
 	if ring.visible:
@@ -444,6 +528,15 @@ func undo() -> void:
 		return
 	var op: Dictionary = undos.back()
 	match op.what:
+		"table":
+			var why: String = game.why_keep_table(op.board)
+			if why != "":
+				game.say(why)
+				return
+			undos.clear()
+			game.take_table(op.board)
+			_show_places()
+			return
 		"land":
 			game.land.base = op.base
 			game.land.mask = op.mask
@@ -589,8 +682,8 @@ func _fault(pts: PackedVector2Array, a: Dictionary, b: Dictionary) -> String:
 	var l := TrackPlan.measure(pts)
 	for i in range(0, pts.size(), 3):
 		var p := pts[i]
-		if absf(p.x) > 118.0 or p.y < -57.0 or p.y > 62.0:
-			return "Too near the edge of the board"
+		if not game.land.on_board(p, 4.0):
+			return "Too near the edge of the table. You can join another on, under Tables"
 		if game.has_hill() and game.near_tunnel(p):
 			return "The tunnel is in the way"
 		var from_a := l * i / (pts.size() - 1)

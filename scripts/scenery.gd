@@ -145,9 +145,9 @@ func remove(id: int) -> void:
 	if nodes.has(id):
 		nodes[id].queue_free()
 		nodes.erase(id)
-	if KINDS[kind].get("many", false):
+	if KINDS[kind].get("many", false) and not loading:
 		_plant()
-	if kind == "telegraph":
+	if kind == "telegraph" and not loading:
 		_string_wires()
 
 
@@ -242,6 +242,12 @@ func _plant() -> void:
 
 
 ## Set everything back on the ground after the land has changed.
+## Trees and wires again, after many were added or taken away at once.
+func replant() -> void:
+	_plant()
+	_string_wires()
+
+
 func settle() -> void:
 	for id in nodes:
 		nodes[id].transform = place(items[id])
@@ -347,9 +353,9 @@ func under(p: Vector2, margin := 0.4) -> int:
 func fits(kind: String, at: Vector2, turn: float) -> String:
 	var b: Array = KINDS[kind].box
 	var snap: float = KINDS[kind].get("snap", 0.0)
-	if absf(at.x) > 121.0 or at.y < -60.0 or at.y > 65.0:
+	if not game.land.on_board(at, 1.0):
 		return "That is off the board"
-	if KINDS[kind].has("round") and (game.has_hill() and game.depth(Vector3(at.x, 1, at.y), 24.0, 24.0) > 0.0 or absf(at.x) > 109.0 or at.y < -48.0 or at.y > 53.5):
+	if KINDS[kind].has("round") and (game.has_hill() and game.depth(Vector3(at.x, 1, at.y), 24.0, 24.0) > 0.0 or not game.land.on_board(at, 12.9)):
 		return "There is no room for it there"
 	var big: bool = b[0] > 1.5
 	var step := 1.0 if big else 0.5

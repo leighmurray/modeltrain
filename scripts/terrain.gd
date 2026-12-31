@@ -4,12 +4,23 @@ extends Node3D
 ## what is underneath, so lifting the track brings the land back.
 
 const STEP := 0.75
-const W := 326
-const D := 170
-const X0 := -122.0
-const Z0 := -61.0
+const ACROSS := 325                   # squares along and across one table
+const DEEP := 169
+const TABLE := Vector2(ACROSS * STEP, DEEP * STEP)
+const HOME := Vector2(-122.0, -61.0)  # corner of the first table
+const MOST := 6                       # tables, counting any gaps in the rectangle they fill
 const WATER := -0.75
 
+# The grid covers the rectangle that holds every table. Squares with no table under them are cut away.
+var boards: Array = [Vector2i.ZERO]
+var low := Vector2i.ZERO              # the table nearest the top left corner of the grid
+var W := ACROSS + 1
+var D := DEEP + 1
+var X0 := HOME.x
+var Z0 := HOME.y
+var rim := PackedByteArray()          # squares in from the edge of the tables, up to 4
+var holes := PackedInt32Array()       # corners of the squares cut away
+var tops := {}                        # table -> its mesh
 var base := PackedFloat32Array()      # the land as shaped
 var height := PackedFloat32Array()    # as it is, with track laid across it
 var mask := PackedByteArray()         # grass, painted rock, gravel, distance to track / 8 cm
@@ -20,28 +31,183 @@ var height_tex: ImageTexture
 var mask_tex: ImageTexture
 var body: StaticBody3D
 var shape := HeightMapShape3D.new()
-var mesh: MeshInstance3D
 var material: ShaderMaterial
+var fitted: Array = []                # materials that need to know the size of the grid
 var stale := false
 var locked := PackedByteArray()       # cells over the tunnel, which have to stay as they are
 
 
 func setup(m: ShaderMaterial) -> void:
 	material = m
-	mesh = MeshInstance3D.new()
-	mesh.material_override = m
-	mesh.custom_aabb = AABB(Vector3(X0, -6, Z0), Vector3(W * STEP, 60, D * STEP))
-	add_child(mesh)
+	fit(m)
 	body = StaticBody3D.new()
 	var c := CollisionShape3D.new()
 	c.shape = shape
 	c.scale = Vector3.ONE * STEP
-	body.position = Vector3(X0 + (W - 1) * STEP / 2.0, 0, Z0 + (D - 1) * STEP / 2.0)
 	body.add_child(c)
 	add_child(body)
 
 
+## Tell a material how big the grid is, now and whenever it changes.
+func fit(m: ShaderMaterial) -> void:
+	if not m in fitted:
+		fitted.append(m)
+	m.set_shader_parameter("origin", Vector2(X0, Z0))
+	m.set_shader_parameter("size", Vector2i(W, D))
+
+
+func _spread(all: Array) -> void:
+	boards = all.duplicate()
+	var a: Vector2i = boards[0]
+	var b: Vector2i = boards[0]
+	for t in boards:
+		a = a.min(t)
+		b = b.max(t)
+	low = a
+	W = (b.x - a.x + 1) * ACROSS + 1
+	D = (b.y - a.y + 1) * DEEP + 1
+	X0 = HOME.x + a.x * TABLE.x
+	Z0 = HOME.y + a.y * TABLE.y
+
+
+## The table under a place, whether or not there is one there.
+static func table_at(p: Vector2) -> Vector2i:
+	return Vector2i(((p - HOME) / TABLE).floor())
+
+
+## Is this on a table, and at least so far in from the edge?
+func on_board(p: Vector2, margin := 0.0) -> bool:
+	if margin <= 0.0:
+		return table_at(p) in boards
+	for c in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+		if not table_at(p + c * margin) in boards:
+			return false
+	return true
+
+
+func bounds() -> Rect2:
+	return Rect2(X0, Z0, (W - 1) * STEP, (D - 1) * STEP)
+
+
+static func rect(b: Vector2i) -> Rect2:
+	return Rect2(HOME + Vector2(b) * TABLE, TABLE)
+
+
+## Places where another table could be joined on.
+func free_places() -> Array:
+	var out := []
+	for t in boards:
+		for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var b: Vector2i = t + d
+			if b in boards or b in out:
+				continue
+			var a := b
+			var z := b
+			for o in boards:
+				a = a.min(o)
+				z = z.max(o)
+			if (z.x - a.x + 1) * (z.y - a.y + 1) <= MOST:
+				out.append(b)
+	return out
+
+
+## Would the rest still be in one piece without this table?
+func can_spare(b: Vector2i) -> bool:
+	if b == Vector2i.ZERO or not b in boards:
+		return false
+	var seen := [Vector2i.ZERO]
+	var i := 0
+	while i < seen.size():
+		for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var n: Vector2i = seen[i] + d
+			if n in boards and n != b and not n in seen:
+				seen.append(n)
+		i += 1
+	return seen.size() == boards.size() - 1
+
+
+## Copy rows of a grid into one of another size. `unit` is how many numbers belong to each place.
+static func _move(from, into, w: int, d: int, off: Vector2i, nw: int, nd: int, fill, unit := 1):
+	var blank = into.duplicate()
+	blank.resize(nw * unit)
+	blank.fill(fill)
+	var a := maxi(0, off.x)                 # where the old columns start and end in the new row
+	var b := mini(nw, off.x + w)
+	for j in nd:
+		var y := j - off.y
+		if y < 0 or y >= d or b <= a:
+			into.append_array(blank)
+			continue
+		if a > 0:
+			into.append_array(blank.slice(0, a * unit))
+		into.append_array(from.slice((y * w + a - off.x) * unit, (y * w + b - off.x) * unit))
+		if b < nw:
+			into.append_array(blank.slice(0, (nw - b) * unit))
+	return into
+
+
+## Join on a table, or take one away. `style` is the kind of land on a new one.
+func change(all: Array, fresh := Vector2i(99, 99), style := "") -> void:
+	var w := W
+	var d := D
+	var was := low
+	_spread(all)
+	var off := (was - low) * Vector2i(ACROSS, DEEP)
+	base = _move(base, PackedFloat32Array(), w, d, off, W, D, 0.0)
+	mask = _move(mask, PackedByteArray(), w, d, off, W, D, 0, 4)
+	gone = _move(gone, PackedByteArray(), w - 1, d - 1, off, W - 1, D - 1, 1)
+	for j in range(0, D - 1, DEEP):
+		for i in range(0, W - 1, ACROSS):
+			var b := low + Vector2i(i / ACROSS, j / DEEP)
+			if b == fresh or not b in boards:
+				for y in range(j, j + DEEP):
+					for x in range(i, i + ACROSS):
+						gone[y * (W - 1) + x] = 0 if b == fresh else 1
+	if fresh in boards:
+		_shape_table(fresh, style)
+	_begin()
+
+
+## New land, brought gently level with the tables it touches.
+func _shape_table(b: Vector2i, style: String) -> void:
+	var n := FastNoiseLite.new()
+	n.seed = 7 + b.x * 31 + b.y * 57
+	n.frequency = 0.018
+	var o := (b - low) * Vector2i(ACROSS, DEEP)
+	var left := b + Vector2i.LEFT in boards
+	var right := b + Vector2i.RIGHT in boards
+	var up := b + Vector2i.UP in boards
+	var down := b + Vector2i.DOWN in boards
+	const EASE := 34.0
+	for j in DEEP + 1:
+		for i in ACROSS + 1:
+			if left and i == 0 or right and i == ACROSS or up and j == 0 or down and j == DEEP:
+				continue                      # the seam belongs to the table that was there first
+			var k := (o.y + j) * W + o.x + i
+			var h := 0.7 * (n.get_noise_2d(i, j) + 0.25)
+			var out := minf(minf(i, ACROSS - i), minf(j, DEEP - j))
+			if style == "hills":
+				var big := smoothstep(-0.05, 0.75, n.get_noise_2d(i * 0.55 + 400.0, j * 0.55))
+				h += 21.0 * big * big * (0.35 + 0.65 * smoothstep(0.0, 40.0, out))
+			elif style == "lake":
+				var q := Vector2((i - ACROSS * 0.5) / (ACROSS * 0.33), (j - DEEP * 0.5) / (DEEP * 0.33)).length()
+				h -= 3.6 * smoothstep(1.12, 0.62, q + n.get_noise_2d(i * 1.3, j * 1.3) * 0.55)
+			if left:
+				h = lerpf(base[(o.y + j) * W + o.x], h, smoothstep(0.0, EASE, i))
+			if right:
+				h = lerpf(base[(o.y + j) * W + o.x + ACROSS], h, smoothstep(0.0, EASE, ACROSS - i))
+			if up:
+				h = lerpf(base[o.y * W + o.x + i], h, smoothstep(0.0, EASE, j))
+			if down:
+				h = lerpf(base[(o.y + DEEP) * W + o.x + i], h, smoothstep(0.0, EASE, DEEP - j))
+			base[k] = maxf(h, -3.0)                 # no deeper than the thickness of the scenery
+			mask[k * 4] = 255
+			mask[k * 4 + 1] = 0
+			mask[k * 4 + 2] = 0
+
+
 func load_default() -> void:
+	_spread([Vector2i.ZERO])
 	var f := FileAccess.open("res://assets/scatter/land.bin", FileAccess.READ)
 	base = f.get_buffer(W * D * 4).to_float32_array()
 	mask = f.get_buffer(W * D * 4)
@@ -54,6 +220,7 @@ func load_bare() -> void:
 	var n := FastNoiseLite.new()
 	n.seed = 7
 	n.frequency = 0.018
+	_spread([Vector2i.ZERO])
 	base.resize(W * D)
 	mask.resize(W * D * 4)
 	gone.resize((W - 1) * (D - 1))
@@ -69,10 +236,11 @@ func load_bare() -> void:
 
 
 func to_dict() -> Dictionary:
-	return {"base": base, "mask": mask, "gone": gone}
+	return {"base": base, "mask": mask, "gone": gone, "boards": boards.duplicate()}
 
 
 func from_dict(d: Dictionary) -> void:
+	_spread(d.get("boards", [Vector2i.ZERO]))
 	base = d.base.duplicate()
 	mask = d.mask.duplicate()
 	gone = d.gone.duplicate()
@@ -89,31 +257,87 @@ func _begin() -> void:
 	sunk.fill(0)
 	for k in W * D:
 		mask[k * 4 + 3] = 255
+	body.position = Vector3(X0 + (W - 1) * STEP / 2.0, 0, Z0 + (D - 1) * STEP / 2.0)
+	_find_rim()
 	_make_mesh()
 	push()        # the same textures throughout: the ground and grass materials hold on to them
 	solidify()
 
 
-func _make_mesh() -> void:
-	var v := PackedVector3Array()
-	v.resize(W * D)
-	for j in D:
-		for i in W:
-			v[j * W + i] = Vector3(X0 + i * STEP, 0, Z0 + j * STEP)
-	var idx := PackedInt32Array()
-	idx.resize((W - 1) * (D - 1) * 6)
-	var n := 0
+## How far in from the edge every point is, and which points touch a square that is not there.
+func _find_rim() -> void:
+	rim = PackedByteArray()
+	rim.resize(W * D)
+	for b in boards:
+		var o: Vector2i = (b - low) * Vector2i(ACROSS, DEEP)
+		for j in range(o.y, o.y + DEEP + 1):
+			for i in range(o.x, o.x + ACROSS + 1):
+				rim[j * W + i] = 4
+	for b in boards:
+		var o: Vector2i = (b - low) * Vector2i(ACROSS, DEEP)
+		for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			if b + d in boards:
+				continue
+			for along in (DEEP if d.x else ACROSS) + 1:
+				for deep in 4:
+					var p: Vector2i
+					if d.x:
+						p = o + Vector2i(deep if d.x < 0 else ACROSS - deep, along)
+					else:
+						p = o + Vector2i(along, deep if d.y < 0 else DEEP - deep)
+					rim[p.y * W + p.x] = mini(rim[p.y * W + p.x], deep)
+		for d in [Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1)]:
+			if b + d in boards:
+				continue
+			for y in 4:
+				for x in 4:
+					var p: Vector2i = o + Vector2i(x if d.x < 0 else ACROSS - x, y if d.y < 0 else DEEP - y)
+					rim[p.y * W + p.x] = mini(rim[p.y * W + p.x], maxi(x, y))
+	holes = PackedInt32Array()
 	for j in D - 1:
 		for i in W - 1:
 			if gone[j * (W - 1) + i]:
+				var a := j * W + i
+				holes.append_array([a, a + 1, a + W, a + W + 1])
+
+
+func _make_mesh() -> void:
+	for t in tops.values():
+		t.queue_free()
+	tops.clear()
+	for b in boards:
+		var m := MeshInstance3D.new()
+		m.material_override = material
+		var place := rect(b)
+		m.custom_aabb = AABB(Vector3(place.position.x, -6, place.position.y), Vector3(place.size.x, 60, place.size.y))
+		m.mesh = _top(b)
+		add_child(m)
+		tops[b] = m
+
+
+func _top(b: Vector2i) -> ArrayMesh:
+	var corner := rect(b).position
+	var o := (b - low) * Vector2i(ACROSS, DEEP)
+	const N := ACROSS + 1
+	var v := PackedVector3Array()
+	v.resize(N * (DEEP + 1))
+	for j in DEEP + 1:
+		for i in N:
+			v[j * N + i] = Vector3(corner.x + i * STEP, 0, corner.y + j * STEP)
+	var idx := PackedInt32Array()
+	idx.resize(ACROSS * DEEP * 6)
+	var n := 0
+	for j in DEEP:
+		for i in ACROSS:
+			if gone[(o.y + j) * (W - 1) + o.x + i]:
 				continue
-			var a := j * W + i
+			var a := j * N + i
 			idx[n] = a
 			idx[n + 1] = a + 1
-			idx[n + 2] = a + W
+			idx[n + 2] = a + N
 			idx[n + 3] = a + 1
-			idx[n + 4] = a + W + 1
-			idx[n + 5] = a + W
+			idx[n + 4] = a + N + 1
+			idx[n + 5] = a + N
 			n += 6
 	idx.resize(n)
 	var arr := []
@@ -122,14 +346,19 @@ func _make_mesh() -> void:
 	arr[Mesh.ARRAY_INDEX] = idx
 	var am := ArrayMesh.new()
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	mesh.mesh = am
+	return am
 
 
 ## Send the heights and mask to the graphics card.
 func push() -> void:
 	var h := Image.create_from_data(W, D, false, Image.FORMAT_RF, height.to_byte_array())
 	var m := Image.create_from_data(W, D, false, Image.FORMAT_RGBA8, mask)
-	if height_tex:
+	if height_tex and height_tex.get_size() != Vector2(W, D):
+		height_tex.set_image(h)
+		mask_tex.set_image(m)
+		for x in fitted:
+			fit(x)
+	elif height_tex:
 		height_tex.update(h)
 		mask_tex.update(m)
 	else:
@@ -143,14 +372,17 @@ func solidify() -> void:
 	var data := height.duplicate()
 	for k in data.size():
 		data[k] /= STEP
-	for j in D - 1:
-		for i in W - 1:
-			if gone[j * (W - 1) + i]:
-				var a := j * W + i
-				data[a] = NAN
-				data[a + 1] = NAN
-				data[a + W] = NAN
-				data[a + W + 1] = NAN
+	for k in holes:
+		data[k] = NAN
+	# the corners shared with a real square are given back, or its edge would be missing
+	for b in boards if boards.size() > 1 else []:
+		var o: Vector2i = (b - low) * Vector2i(ACROSS, DEEP)
+		for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			if not b + d in boards:
+				for along in (DEEP if d.x else ACROSS) + 1:
+					var p: Vector2i = o + (Vector2i(0 if d.x < 0 else ACROSS, along) if d.x else Vector2i(along, 0 if d.y < 0 else DEEP))
+					var k := p.y * W + p.x
+					data[k] = height[k] / STEP
 	shape.map_width = W
 	shape.map_depth = D
 	shape.map_data = data
@@ -220,7 +452,7 @@ func sink(centre: Vector2, on: bool) -> void:
 		for i in range(maxi(c.position.x, 1), mini(c.end.x, W - 1)):
 			var k := j * W + i
 			var d := centre.distance_to(Vector2(X0 + i * STEP, Z0 + j * STEP))
-			if d >= 17.0 or locked[k]:
+			if d >= 17.0 or locked[k] or rim[k] == 0:
 				continue
 			base[k] = lerpf(0.0, base[k], smoothstep(12.5, 17.0, d)) if d >= 10.2 else (-1.5 if on else 0.0)
 			if d < 12.0:
@@ -242,9 +474,9 @@ func sculpt(centre: Vector2, r: float, what: String, amount: float, level: float
 			var d := centre.distance_to(Vector2(X0 + i * STEP, Z0 + j * STEP)) / r
 			if d >= 1.0:
 				continue
-			if locked[k] or sunk[k]:
+			if locked[k] or sunk[k] or rim[k] == 0:
 				continue
-			var edge := minf(1.0, minf(minf(i, W - 1 - i), minf(j, D - 1 - j)) / 4.0)
+			var edge := rim[k] / 4.0
 			var w := (1.0 - d * d) * (1.0 - d * d) * edge
 			match what:
 				"raise": base[k] += amount * w
@@ -280,6 +512,6 @@ func level(centre: Vector2, turn: float, box: Array, y: float) -> void:
 			var q := (Vector2(X0 + i * STEP, Z0 + j * STEP) - centre).rotated(turn)
 			var out := Vector2(maxf(absf(q.x) - box[0] - 0.4, 0.0), maxf(maxf(box[1] - 0.4 - q.y, q.y - box[2] - 0.4), 0.0)).length()
 			var k := j * W + i
-			if out < 4.5 and not locked[k]:
+			if out < 4.5 and not locked[k] and rim[k] > 0:
 				base[k] = lerpf(y, base[k], smoothstep(0.0, 4.5, out))
 				_settle(k)

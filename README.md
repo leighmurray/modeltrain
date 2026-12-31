@@ -56,6 +56,9 @@ Press **Build** (or B). Click to lay track from a loose end, from the middle of 
 itself, joins up and makes points where it meets other track. Place buildings, trees and animals, shape and paint the land,
 and take anything away again. Ctrl+Z undoes. Everything is saved in your browser as you go, and **New** starts again.
 
+**Tables** joins another table on to the one you have, with fields, hills or a lake on it, up to six. Track can run straight
+from one to the next. A table with no track on it can be taken away again.
+
 ## Shunting and crashes
 
 Touch another train below about 15 km/h and it couples up. Between that and about 30 km/h the buffers clash and the
