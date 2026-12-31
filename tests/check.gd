@@ -837,6 +837,15 @@ func _sounds(m) -> void:
 
 ## Work the levers on screen with a mouse.
 func _controls(m) -> void:
+	m.toggle_options()
+	ok(m.options.visible, "the options open")
+	m.toggle_console(0)
+	ok(not m.consoles[0].visible and m.consoles[1].visible, "the diagram can be put away and the cab kept")
+	m.toggle_build()
+	ok(not m.options.visible and not m.consoles[1].visible, "building closes the options")
+	m.toggle_build()
+	ok(not m.consoles[0].visible and m.consoles[1].visible, "and afterwards all is as it was")
+	m.toggle_console(0)
 	m.toggle_jobs()
 	ok(not m.jobs.board.visible and m.ui.visible, "the jobs can be hidden on their own")
 	var kept: Dictionary = m.jobs.to_dict()

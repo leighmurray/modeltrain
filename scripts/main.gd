@@ -96,7 +96,10 @@ var crew_button: Button
 var jobs_button: Button
 var back: Control            # the way back when everything is hidden
 var back_for := 0.0
-var consoles: Array = []
+var consoles: Array = []      # the track diagram and the cab
+var wanted := [true, true]   # which of them the player wants to see
+var console_buttons: Array = []
+var options: PanelContainer
 var hook := []               # [train, index] of the coupling under the pointer
 var press_at := Vector2.ZERO
 var whistling := false
@@ -300,7 +303,7 @@ func start_again(which: String) -> void:
 
 func to_dict() -> Dictionary:
 	return {"version": 1, "hill": has_hill(), "land": land.to_dict(), "plan": plan.to_dict(), "scenery": scenery.to_dict(),
-		"railway": railway.to_dict(), "current": current, "evening": evening_on,
+		"railway": railway.to_dict(), "current": current, "evening": evening_on, "consoles": wanted.duplicate(),
 		"jobs": jobs.to_dict(), "hour": life.hour, "ticking": life.ticking}
 
 
@@ -350,6 +353,8 @@ func from_dict(d: Dictionary) -> void:
 	for v in made:
 		show_load(v)
 	evening_on = d.evening
+	wanted = d.get("consoles", [true, true]).duplicate()
+	_show_consoles()
 	evening = 1.0 if evening_on else 0.001
 	choose(clampi(d.current, 0, engines.size() - 1))
 	jobs.from_dict(d.get("jobs", {}))
@@ -1159,7 +1164,10 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_RIGHT: _notch(0.2)
 			KEY_TAB: choose((current + 1) % engines.size())
 			KEY_U: hide_ui(ui.visible)
-			KEY_ESCAPE: hide_ui(false)
+			KEY_ESCAPE:
+				hide_ui(false)
+				options.visible = false
+			KEY_O: toggle_options()
 			KEY_J: toggle_jobs()
 
 
@@ -1256,7 +1264,7 @@ func _turn_nearest() -> void:
 
 func toggle_crashes() -> void:
 	railway.derailing = not railway.derailing
-	crash_button.text = "Crashes on" if railway.derailing else "Crashes off"
+	crash_button.text = "On" if railway.derailing else "Off"
 
 
 func blow(on: bool) -> void:
@@ -1268,7 +1276,7 @@ func set_view(i: int) -> void:
 	view = i
 	if VIEWS[view] == "Follow":
 		distance = minf(distance, 48.0)
-	view_button.text = VIEWS[view] + (" camera" if view < 2 else "")
+	view_button.text = VIEWS[view]
 
 
 ## Daylight, evening, or let the clock run.
@@ -1285,7 +1293,7 @@ func toggle_evening() -> void:
 
 
 func _name_plates() -> void:
-	light_button.text = "Clock running" if life.ticking else ("Evening" if evening_on else "Daylight")
+	light_button.text = "Day and night" if life.ticking else ("Evening" if evening_on else "Daylight")
 	crew_button.text = "Crew drives" if engine().crew else "You drive"
 
 
@@ -1312,8 +1320,8 @@ func toggle_shop() -> void:
 	shop.open(not shop.panel.visible)
 	sounds.touch("drawer_open" if shop.panel.visible else "drawer_shut")
 	_show_jobs()
-	for c in consoles:
-		c.visible = not shop.panel.visible
+	options.visible = false
+	_show_consoles()
 
 
 ## Remove a vehicle altogether.
@@ -1386,13 +1394,10 @@ func _build_ui() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	ui.add_child(row)
-	view_button = _plate(row, "Orbit camera", func(): set_view((view + 1) % VIEWS.size()))
-	light_button = _plate(row, "Daylight", toggle_evening)
-	crash_button = _plate(row, "Crashes on", toggle_crashes)
 	crew_button = _plate(row, "You drive", toggle_crew)
-	_plate(row, "Hide all", func(): hide_ui(true), 120)
+	_plate(row, "Options", toggle_options, 140)
 	rerail_button = _plate(ui, "Re-rail", railway.rerail, 140)
-	rerail_button.position = Vector2(456, 18)
+	rerail_button.position = Vector2(300, 18)
 	rerail_button.visible = false
 	var left := HBoxContainer.new()
 	left.add_theme_constant_override("separation", 10)
@@ -1400,10 +1405,10 @@ func _build_ui() -> void:
 	ui.add_child(left)
 	build_button = _plate(left, "Build", toggle_build, 130)
 	_plate(left, "Trains", toggle_shop, 130)
-	jobs_button = _plate(left, "Hide jobs", toggle_jobs, 140)
 	builder.build_ui(ui)
 	jobs.build_ui(ui)
 	shop.build_ui(ui)
+	_build_options()
 	row.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 18)
 	row.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 
@@ -1437,6 +1442,7 @@ func hide_ui(hide: bool) -> void:
 		toggle_build()
 	if hide and shop.panel.visible:
 		toggle_shop()
+	options.visible = false
 	ui.visible = not hide
 	back.visible = hide
 	back_for = 4.0
@@ -1453,6 +1459,59 @@ func _show_way_back(delta: float) -> void:
 	back.modulate.a = move_toward(back.modulate.a, 1.0 if back_for > 0.0 else 0.0, delta * 3.0)
 
 
+## Everything that is set now and then rather than used all the time.
+func _build_options() -> void:
+	options = PanelContainer.new()
+	options.add_theme_stylebox_override("panel", timber(12))
+	options.visible = false
+	ui.add_child(options)
+	var rows := GridContainer.new()
+	rows.columns = 2
+	rows.add_theme_constant_override("h_separation", 26)
+	rows.add_theme_constant_override("v_separation", 8)
+	options.add_child(rows)
+	view_button = _option(rows, "Camera", VIEWS[view], func(): set_view((view + 1) % VIEWS.size()))
+	light_button = _option(rows, "Light", "Daylight", toggle_evening)
+	crash_button = _option(rows, "Crashes", "On", toggle_crashes)
+	jobs_button = _option(rows, "Jobs board", "Shown", toggle_jobs)
+	for i in 2:
+		console_buttons.append(_option(rows, ["Track diagram", "Cab controls"][i], "Shown", func(): toggle_console(i)))
+	_option(rows, "Everything", "Hide", func(): hide_ui(true))
+	options.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 18)
+	options.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	options.offset_top = 86
+
+
+func _option(rows: Control, what: String, now: String, action: Callable) -> Button:
+	var l := Label.new()
+	l.text = what
+	l.custom_minimum_size.x = 130
+	rows.add_child(l)
+	return _plate(rows, now, action, 190)
+
+
+func toggle_options() -> void:
+	options.visible = not options.visible
+	sounds.touch("drawer_open" if options.visible else "drawer_shut")
+	if options.visible and shop.panel.visible:
+		shop.open(false)
+		_show_jobs()
+		_show_consoles()
+
+
+func toggle_console(i: int) -> void:
+	wanted[i] = not wanted[i]
+	_show_consoles()
+	changed()
+
+
+func _show_consoles() -> void:
+	for i in consoles.size():
+		consoles[i].visible = wanted[i] and not shop.panel.visible and not builder.open
+		if i < console_buttons.size():
+			console_buttons[i].text = "Shown" if wanted[i] else "Hidden"
+
+
 func toggle_jobs() -> void:
 	jobs.shown = not jobs.shown
 	_show_jobs()
@@ -1463,7 +1522,7 @@ func _show_jobs() -> void:
 	if jobs.board:
 		jobs.board.visible = jobs.shown and not shop.panel.visible
 	if jobs_button:
-		jobs_button.text = "Hide jobs" if jobs.shown else "Show jobs"
+		jobs_button.text = "Shown" if jobs.shown else "Hidden"
 
 
 ## An engraved brass plate that works as a button.
@@ -1494,9 +1553,9 @@ func toggle_build() -> void:
 	builder.set_open(not builder.open)
 	sounds.touch("drawer_open" if builder.open else "drawer_shut")
 	build_button.text = "Drive" if builder.open else "Build"
-	for c in consoles:
-		c.visible = not builder.open
 	shop.panel.visible = false
+	options.visible = false
+	_show_consoles()
 	_show_jobs()
 	if builder.open:
 		set_view(0)

@@ -27,6 +27,7 @@ signal-box diagram do the same.
 | Tab | Drive another engine |
 | C / L | Camera / daylight and evening |
 | Drag, wheel, WASD | Look around, zoom, move |
+| O | Options: camera, light, crashes, and what is shown on the screen |
 | J | Hide or show the jobs |
 | U | Hide or show everything on the screen (or point at the top right corner) |
 
