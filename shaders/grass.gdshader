@@ -1,0 +1,47 @@
+shader_type spatial;
+// Static grass. Each tuft stands on the land wherever that is now, and lies hidden where the
+// land mask says that nothing grows.
+render_mode cull_disabled, diffuse_burley;
+uniform sampler2D land_h : filter_nearest, repeat_disable;
+uniform sampler2D land_m : filter_linear, repeat_disable;
+uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable;
+uniform float lift = 0.0;
+const vec2 ORIGIN = vec2(-122.0, -61.0);
+const float STEP = 0.75;
+const ivec2 SIZE = ivec2(326, 170);
+varying float up;
+varying vec3 world;
+
+float h(ivec2 c) {
+	return texelFetch(land_h, clamp(c, ivec2(0), SIZE - 1), 0).r;
+}
+
+void vertex() {
+	vec2 g = (MODEL_MATRIX[3].xz - ORIGIN) / STEP;
+	ivec2 c = ivec2(floor(g));
+	vec2 f = g - vec2(c);
+	float a = h(c), b = h(c + ivec2(1, 0)), d = h(c + ivec2(0, 1)), e = h(c + ivec2(1, 1));
+	float y = mix(mix(a, b, f.x), mix(d, e, f.x), f.y);
+	float slope = length(vec2(b - a + e - d, d - a + e - b)) / (2.0 * STEP);
+	vec4 mask = textureLod(land_m, (g + 0.5) / vec2(SIZE), 0.0);
+	float grows = mask.r * smoothstep(1.9, 3.4, mask.a * 8.0) * smoothstep(1.25, 0.75, slope) * step(-0.7, y);
+	float luck = fract(sin(dot(floor(MODEL_MATRIX[3].xz * 64.0), vec2(12.9898, 78.233))) * 43758.5453);
+	up = clamp(VERTEX.y, 0.0, 1.0);
+	NORMAL = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), 0.6));
+	if (grows < luck * 0.98 + 0.01) {
+		VERTEX = vec3(0.0, -400.0, 0.0);
+	} else {
+		VERTEX.y += y / max(length(MODEL_MATRIX[1].xyz), 0.01);
+	}
+	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	float n = texture(noise_map, world.xz * 0.31).g;
+	vec3 c = COLOR.rgb * mix(0.35, 1.0, up) * (0.65 + 0.7 * n);
+	ALBEDO = c;
+	ROUGHNESS = 0.85;
+	SPECULAR = 0.2;
+	BACKLIGHT = c * 0.4;
+	EMISSION = c * lift;
+}

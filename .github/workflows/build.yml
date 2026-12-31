@@ -44,7 +44,7 @@ jobs:
       - name: Import assets and run the checks
         run: |
           ~/godot/godot --headless --path . --import
-          ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd
+          MODELTRAIN_TEST=1 ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd
 
       - name: Export
         run: |

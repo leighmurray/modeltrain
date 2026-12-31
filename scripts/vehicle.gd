@@ -5,19 +5,42 @@ extends RefCounted
 # Overhang from the origin to the buffer faces, pivots, axles, half-length and mass. "solid" is
 # the shape used in a wreck: boxes as [x0, x1, half width, y0, y1].
 const KINDS := {
-	"loco": {"front": 6.12, "rear": 6.32, "pivots": [2.6, -2.6], "axles": [2.15, 0.0, -2.15], "half": 5.75, "mass": 62.0,
+	"loco": {"label": "Tank engine", "price": 380, "front": 6.12, "rear": 6.32, "pivots": [2.6, -2.6], "axles": [2.15, 0.0, -2.15], "half": 5.75, "mass": 62.0,
+		"driver": 0.88, "crank": 0.34, "rod": 2.6, "main": 0.0, "slide": 1.12, "pull": 640.0, "skin": "Paint", "colour": "1c3d2a",
+		"chimney": Vector3(4.05, 4.8, 0), "whistle": Vector3(-1.62, 4.62, 0), "lamps": [Vector3(4.765, 4.26, 0), Vector3(-5.985, 3.68, 0)], "plate": Vector3(0.2, 2.69, 1.434), "eye": Vector3(-2.2, 3.7, 1.75), "cab": Vector3(-2.6, 2.6, 0),
 		"solid": [[-5.7, 5.5, 1.40, 0.45, 1.95], [-5.6, 2.5, 1.38, 1.95, 3.45], [2.5, 4.8, 0.88, 1.95, 4.0], [-3.9, -1.9, 1.45, 3.45, 4.45], [3.8, 4.3, 0.3, 4.0, 4.75], [-5.0, 5.0, 0.95, 0.02, 0.45]]},
-	"coach": {"front": 8.90, "rear": 8.90, "pivots": [5.6, -5.6], "axles": [6.8, 4.4, -4.4, -6.8], "half": 8.3, "mass": 31.0,
+	"saddle": {"label": "Saddle tank", "price": 220, "front": 4.37, "rear": 4.32, "pivots": [1.5, -1.5], "axles": [1.7, 0.0, -1.7], "half": 3.8, "mass": 30.0,
+		"driver": 0.70, "crank": 0.27, "rod": 1.75, "main": 0.0, "slide": 0.95, "pull": 360.0, "skin": "Paint", "colour": "6b1f1a",
+		"chimney": Vector3(2.75, 4.6, 0), "whistle": Vector3(-1.12, 4.25, 0), "lamps": [Vector3(3.255, 3.46, 0), Vector3(-3.925, 2.98, 0)], "plate": Vector3(0.4, 2.62, 1.176), "eye": Vector3(-1.5, 3.35, 1.55), "cab": Vector3(-2.3, 2.4, 0),
+		"solid": [[-3.7, 3.8, 1.34, 0.45, 1.6], [-1.35, 2.1, 1.12, 1.6, 3.7], [2.1, 3.4, 0.74, 1.6, 3.3], [-3.5, -1.3, 1.3, 1.6, 4.2], [-3.0, 3.0, 0.95, 0.02, 0.45]]},
+	"express": {"label": "Express engine", "price": 650, "with": "tender", "front": 6.07, "rear": 3.85, "pivots": [2.6, -2.6], "axles": [0.55, -2.1, 4.15], "half": 5.5, "mass": 54.0,
+		"driver": 1.02, "crank": 0.33, "rod": 2.35, "main": 0.55, "slide": 1.3, "pull": 700.0, "skin": "Paint", "colour": "1d3557",
+		"chimney": Vector3(4.35, 5.2, 0), "whistle": Vector3(-1.8, 4.6, 0), "lamps": [Vector3(4.955, 4.32, 0), Vector3(-10.4, 3.56, 0)], "plate": Vector3(-2.85, 2.6, 1.346), "eye": Vector3(-2.4, 3.75, 1.65), "cab": Vector3(-2.8, 2.8, 0),
+		"solid": [[-3.7, 5.5, 1.38, 0.45, 2.04], [-2.0, 5.0, 0.88, 2.04, 4.1], [-3.8, -1.9, 1.35, 2.04, 4.5], [4.0, 4.7, 0.3, 4.1, 5.0], [-3.0, 5.0, 0.95, 0.02, 0.45]]},
+	"tender": {"label": "Tender", "price": 0, "front": 3.35, "rear": 3.77, "pivots": [1.8, -1.8], "axles": [2.0, 0.0, -2.0], "half": 3.2, "mass": 34.0, "skin": "Paint", "colour": "1d3557",
+		"solid": [[-3.2, 3.2, 1.38, 0.9, 3.4], [-2.6, 2.6, 1.0, 0.02, 0.9]]},
+	"coach": {"label": "Coach", "price": 90, "front": 8.90, "rear": 8.90, "pivots": [5.6, -5.6], "axles": [6.8, 4.4, -4.4, -6.8], "half": 8.3, "mass": 31.0, "skin": "Paint", "colour": "5e1519", "seats": 12,
 		"solid": [[-8.3, 8.3, 1.50, 1.0, 3.9], [-8.2, 8.2, 1.00, 3.9, 4.4], [4.0, 7.2, 1.1, 0.02, 1.0], [-7.2, -4.0, 1.1, 0.02, 1.0]]},
-	"open_wagon": {"front": 3.92, "rear": 3.92, "pivots": [1.85, -1.85], "axles": [1.85, -1.85], "half": 3.35, "mass": 17.0,
+	"open_wagon": {"label": "Coal wagon", "price": 35, "front": 3.92, "rear": 3.92, "pivots": [1.85, -1.85], "axles": [1.85, -1.85], "half": 3.35, "mass": 9.0, "skin": "WagonGrey", "colour": "9a9c98", "carries": "coal",
 		"solid": [[-3.35, 3.35, 1.42, 1.0, 3.05], [-2.4, 2.4, 1.0, 0.02, 1.0]]},
-	"van": {"front": 3.92, "rear": 3.92, "pivots": [1.85, -1.85], "axles": [1.85, -1.85], "half": 3.35, "mass": 12.0,
+	"van": {"label": "Goods van", "price": 45, "front": 3.92, "rear": 3.92, "pivots": [1.85, -1.85], "axles": [1.85, -1.85], "half": 3.35, "mass": 12.0, "skin": "VanBrown", "colour": "8a4a36", "carries": "parcels",
 		"solid": [[-3.35, 3.35, 1.42, 1.0, 3.7], [-3.3, 3.3, 0.9, 3.7, 4.05], [-2.4, 2.4, 1.0, 0.02, 1.0]]},
+	"tank_wagon": {"label": "Milk tank", "price": 55, "front": 3.92, "rear": 3.92, "pivots": [1.85, -1.85], "axles": [1.85, -1.85], "half": 3.35, "mass": 11.0, "skin": "TankPaint", "colour": "d9d6cb", "carries": "milk",
+		"solid": [[-3.2, 3.2, 1.05, 1.0, 3.5], [-2.4, 2.4, 1.0, 0.02, 1.0]]},
+	"brake_van": {"label": "Brake van", "price": 50, "front": 4.27, "rear": 4.27, "pivots": [1.85, -1.85], "axles": [1.85, -1.85], "half": 3.7, "mass": 16.0, "skin": "BrakeGrey", "colour": "8b8f90",
+		"solid": [[-3.7, 3.7, 1.42, 1.0, 2.5], [-2.2, 2.2, 1.42, 2.5, 4.05], [-2.4, 2.4, 1.0, 0.02, 1.0]]},
 }
 
+var id := 0
+var number := 0
+var colour := ""            # paint, as a hex string
+var load := {}              # what a wagon carries: { "cargo", "job" }
+var riders := {}            # who is in a coach: destination -> how many
+var crew := false           # an engine driven by its own crew
 var kind := ""
 var spec: Dictionary
-var title := ""
+var title: String:
+	get: return "No. %d  %s" % [number, spec.label.to_upper()]
 var train = null            # the train it belongs to, or null when wrecked
 var face := 1               # 1 when it points towards the front of its train
 var rolled := 0.0           # its own mileage, forwards positive
@@ -49,7 +72,7 @@ var pressure := 192.0       # boiler, pounds per square inch
 var blowing := false        # safety valves lifting
 
 var is_engine: bool:
-	get: return kind == "loco"
+	get: return spec.has("driver")
 var wrecked: bool:
 	get: return train == null
 ## Speed the way the vehicle itself faces, cm/s.
@@ -62,6 +85,12 @@ var vacuum: float:
 func _init(k: String) -> void:
 	kind = k
 	spec = KINDS[k]
+	colour = spec.colour
+
+
+## Tonnes, with whatever is on board.
+func weight() -> float:
+	return spec.mass + (8.0 if not load.is_empty() else 0.0)
 
 
 func ahead() -> float:
@@ -83,7 +112,7 @@ func effort() -> float:
 
 ## Pull towards its own front, before weight is taken into account.
 func pull() -> float:
-	return signf(reverser) * effort() * 640.0 * pressure / 192.0
+	return signf(reverser) * effort() * spec.pull * pressure / 192.0
 
 
 func boil(delta: float) -> void:

@@ -6,11 +6,15 @@ const Railway = preload("res://scripts/railway.gd")
 const Surfaces = preload("res://scripts/surfaces.gd")
 const Sounds = preload("res://scripts/sounds.gd")
 const Console = preload("res://scripts/console.gd")
+const Vehicle = preload("res://scripts/vehicle.gd")
+const Terrain = preload("res://scripts/terrain.gd")
+const Trackwork = preload("res://scripts/trackwork.gd")
+const Scenery = preload("res://scripts/scenery.gd")
+const Builder = preload("res://scripts/builder.gd")
+const Studio = preload("res://scripts/studio.gd")
 
 const MODELS := "res://assets/models/"
-const CRANK := 0.34
-const DRIVER_R := 0.88
-const ROD := 2.6
+const SAVE := "user://railway.save"
 const VIEWS := ["Orbit", "Follow", "Lineside", "Footplate"]
 # Places a photographer would crouch: camera position.
 const SPOTS: Array[Vector3] = [
@@ -22,6 +26,16 @@ var plan: TrackPlan
 var surf := Surfaces.new()
 var layout: Dictionary
 var railway: Railway
+var land: Terrain
+var works: Trackwork
+var scenery: Scenery
+var builder: Builder
+var studio: Studio
+var hill_parts: Array = []   # portals and tunnel lining, there only with the hill
+var money := 150
+var next_vehicle := 1
+var saving := true
+var save_in := -1.0
 var engines: Array = []      # the vehicles that can be driven
 var current := 0
 var web := false
@@ -56,6 +70,8 @@ var view_button: Button
 var light_button: Button
 var crash_button: Button
 var rerail_button: Button
+var build_button: Button
+var consoles: Array = []
 var hook_tag: Label
 var hook := []               # [train, index] of the coupling under the pointer
 var press_at := Vector2.ZERO
@@ -66,35 +82,257 @@ var space_brake := false
 func _ready() -> void:
 	web = RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	layout = JSON.parse_string(FileAccess.get_file_as_string("res://assets/layout.json"))
-	plan = TrackPlan.new(layout)
+	plan = TrackPlan.new()
 	var mouth: Array = layout.portals[0]
 	bore = Vector4(66.0, 46.0, atan2(-mouth[1], mouth[0] - 66.0), layout.tunnel[1] - layout.tunnel[0])
 	surf.tunnel = bore
 	_build_light()
-	_build_scenery()
-	_build_people()
+	_build_board()
 	railway = Railway.new()
 	railway.plan = plan
-	railway.tunnel = Vector2(layout.tunnel[0], layout.tunnel[1])
+	railway.game = self
 	add_child(railway)
-	_add_train(["loco", "coach", "coach"], 4, 1, 470.0, {})
-	_add_train(["loco", "open_wagon", "van", "open_wagon"], 3, 1, 70.0, {"Paint": "26272b", "WheelPaint": "1c1c1f"})
-	_build_stops()
 	dust = _make_dust()
 	_make_mouths()
 	sounds = Sounds.new()
 	add_child(sounds)
-	for e in engines:
-		sounds.add_engine(e)
 	railway.said.connect(say)
-	railway.clash.connect(func(at, force): sounds.clash(near(at), force))
+	railway.clash.connect(func(at, force): sounds.clash(at, near(at), force))
 	railway.crash.connect(_on_crash)
-	railway.knock.connect(func(at, force): sounds.knock(near(at), force))
+	railway.knock.connect(func(at, force): sounds.knock(near(at), force, at))
+	studio = Studio.new()
+	add_child(studio)
+	studio.setup(self)
+	builder = Builder.new()
+	add_child(builder)
+	builder.setup(self)
+	saving = not OS.has_environment("MODELTRAIN_TEST")
+	var kept := _read_save()
+	if kept.is_empty():
+		_lay_out("elderwick")
+	else:
+		from_dict(kept)
 	_build_ui()
-	engines[0].regulator = 0.2
-	choose(0)
 	_pose_all()
 	_place_camera(1.0)
+
+
+# --- the layout -----------------------------------------------------------
+
+func has_hill() -> bool:
+	return bore.w > 0.0
+
+
+func hidden(p: Vector2) -> bool:
+	return depth(Vector3(p.x, 1, p.y)) > 0.0
+
+
+func near_tunnel(p: Vector2) -> bool:
+	return depth(Vector3(p.x, 1, p.y), 8.5, 9.0) > 0.0
+
+
+## A point on the tunnel's centre line, 0 at one mouth and 1 at the other.
+func in_tunnel(k: float) -> Vector2:
+	var d: float = bore.w * k
+	var bend: float = bore.y * (PI / 2.0 - bore.z)
+	if d < bend:
+		var a: float = bore.z + d / bore.y
+		return Vector2(bore.x + bore.y * cos(a), -bore.y * sin(a))
+	return Vector2(bore.x - (d - bend), -bore.y)
+
+
+func _set_hill(on: bool) -> void:
+	bore.w = layout.tunnel[1] - layout.tunnel[0] if on else 0.0
+	surf.set_tunnel(bore)
+	for n in hill_parts:
+		n.visible = on
+		for b in n.find_children("*", "CollisionShape3D", true, false):
+			b.disabled = not on
+
+
+func _lock_hill() -> void:
+	if has_hill():
+		for j in land.D:
+			for i in land.W:
+				if near_tunnel(Vector2(land.X0 + i * land.STEP, land.Z0 + j * land.STEP)):
+					land.locked[j * land.W + i] = 1
+
+
+## Build one of the layouts that come with the game.
+func _lay_out(which: String) -> void:
+	_clear_trains()
+	money = 150
+	var own := which == "elderwick"
+	_set_hill(own)
+	if own:
+		plan.from_dict(TrackPlan.new(layout).to_dict())
+		land.load_default()
+		scenery.road = PackedVector2Array()
+		for i in range(0, layout.road.size(), 2):
+			scenery.road.append(Vector2(layout.road[i], layout.road[i + 1]))
+		# the works siding, off the back straight
+		var hit := plan.nearest(Vector2(14, -46), 2.0)
+		var after := plan.split(hit[1], hit[2])
+		var from := plan.end_pos(Vector2i(hit[1], 1))
+		var pts := TrackPlan.curve(from, Vector2.LEFT, Vector2(from.x - 35.0, -40.8), Vector2.LEFT)
+		pts.append(Vector2(-64.0, -40.8))
+		var siding := plan.add_edge(TrackPlan.even(pts), false)
+		plan.connect_ends(Vector2i(hit[1], 1), Vector2i(siding, 0))
+		plan.refresh()
+		assert(after == siding - 1)
+	else:
+		var a := PackedVector2Array([Vector2(-60, 40), Vector2(60, 40)])
+		var b := TrackPlan.arc(Vector2(60, 40), Vector2.RIGHT, Vector2(60, -40))
+		b.append(Vector2(-60, -40))
+		b.append_array(TrackPlan.arc(Vector2(-60, -40), Vector2.LEFT, Vector2(-60, 40)).slice(1))
+		plan.from_dict({"edges": [], "links": {}, "points": {}})
+		plan.add_edge(TrackPlan.even(a), true)
+		plan.add_edge(TrackPlan.even(b), true)
+		plan.connect_ends(Vector2i(0, 1), Vector2i(1, 0))
+		plan.connect_ends(Vector2i(1, 1), Vector2i(0, 0))
+		plan.refresh()
+		land.load_bare()
+		for e in plan.alive():
+			land.lay(plan.edges[e].pts)
+		land.push()
+		land.solidify()
+		scenery.road = PackedVector2Array()
+	_lock_hill()
+	works.rebuild()
+	scenery.load_rows(layout.items if own else [["halt", 0, 38.1, 0]])
+	if own:
+		_add_train([["loco", 41], ["coach", 1], ["coach", 2]], 0, 1, 41.0)
+		_add_train([["loco", 56, "26272b"], ["open_wagon", 11], ["open_wagon", 12], ["van", 21]], 3, 1, 70.0)
+	else:
+		_add_train([["loco", 41], ["coach", 1], ["coach", 2]], 0, 1, 70.0)
+		_add_train([["saddle", 7], ["open_wagon", 11], ["open_wagon", 12], ["van", 21]], 1, 1, 210.0)
+	for e in engines:
+		if not e.crew:
+			e.regulator = 0.0
+	engines[0].regulator = 0.2 if own else 0.0
+	choose(0)
+	_begin_play()
+
+
+## Hooks for whatever has to start afresh with a new layout.
+func _begin_play() -> void:
+	pass
+
+
+func start_again(which: String) -> void:
+	builder.undos.clear()
+	_lay_out(which)
+	builder.pick("track")
+	changed()
+
+
+func to_dict() -> Dictionary:
+	return {"version": 1, "hill": has_hill(), "land": land.to_dict(), "plan": plan.to_dict(), "scenery": scenery.to_dict(),
+		"railway": railway.to_dict(), "money": money, "current": current, "evening": evening_on}
+
+
+func from_dict(d: Dictionary) -> void:
+	_clear_trains()
+	_set_hill(d.hill)
+	plan.from_dict(d.plan)
+	land.from_dict(d.land)
+	for e in plan.alive():
+		if plan.edges[e].laid:
+			land.lay(plan.edges[e].pts)
+	land.push()
+	land.solidify()
+	_lock_hill()
+	works.rebuild()
+	scenery.from_dict(d.scenery)
+	money = d.money
+	var made := []
+	for row in d.railway.vehicles:
+		var v = make_vehicle(row.kind, row.number, row.colour)
+		v.id = row.id
+		next_vehicle = maxi(next_vehicle, v.id + 1)
+		v.load = row.load
+		v.riders = row.riders
+		v.crew = row.crew
+		v.reverser = row.reverser
+		v.pressure = row.pressure
+		v.face = row.face
+		made.append(v)
+	for row in d.railway.trains:
+		var cars: Array = row.cars.map(func(i): return made[i])
+		var t = railway.put(cars, row.segs[0][0], row.segs[0][1], 100.0)
+		t.segs = row.segs
+		t.offset = row.offset
+		t.settle()
+	# anything saved in mid-wreck is set back on the track
+	for v in made:
+		if v.wrecked:
+			var t = railway.find_room([v], Vector2.ZERO)
+			if t:
+				railway.trains.append(t)
+	for v in made:
+		show_load(v)
+	evening_on = d.evening
+	evening = 1.0 if evening_on else 0.001
+	choose(clampi(d.current, 0, engines.size() - 1))
+
+
+func _clear_trains() -> void:
+	for l in railway.links:
+		l[0].queue_free()
+	railway.links.clear()
+	railway.wrecks.clear()
+	railway.trains.clear()
+	for v in railway.vehicles:
+		v.train = null
+		night_lights = night_lights.filter(func(l): return is_instance_valid(l[0]) and not v.body.is_ancestor_of(l[0]))
+		v.body.queue_free()
+	railway.vehicles.clear()
+	engines.clear()
+	sounds.forget()
+	hook = []
+	current = 0
+
+
+## Note that something worth keeping has changed; it is written a moment later.
+func changed() -> void:
+	save_in = 2.0
+
+
+func save_now() -> void:
+	save_in = 25.0
+	if not saving:
+		return
+	var f := FileAccess.open_compressed(SAVE, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+	if f:
+		f.store_var(to_dict())
+		f.close()
+
+
+func _read_save() -> Dictionary:
+	if not saving or not FileAccess.file_exists(SAVE):
+		return {}
+	var f := FileAccess.open_compressed(SAVE, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+	if f == null:
+		return {}
+	var d = f.get_var()
+	return d if d is Dictionary and d.get("version", 0) == 1 else {}
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and railway:
+		save_now()
+
+
+func earn(n: int) -> void:
+	money += n
+
+
+func spend(n: int) -> bool:
+	if n > money:
+		say("That costs £%d and you have £%d" % [n, money])
+		return false
+	money -= n
+	return true
 
 
 # --- light ----------------------------------------------------------------
@@ -183,6 +421,7 @@ func _apply_evening() -> void:
 		env.ambient_light_energy = lerpf(1.35, 0.35, k)
 		for leaf in ["Leaves", "Conifer", "Grass"]:
 			surf.get_material(leaf).set_shader_parameter("lift", lerpf(0.45, 0.03, k))
+	night_lights = night_lights.filter(func(l): return is_instance_valid(l[0]))
 	for l in night_lights:
 		l[0].visible = k > 0.02
 		l[0].light_energy = l[1] * k * 2.4
@@ -190,7 +429,7 @@ func _apply_evening() -> void:
 
 # --- scenery --------------------------------------------------------------
 
-func _put(model: String, at: Vector3, turn := 0.0, parent: Node3D = self, liveries := {}) -> Node3D:
+func _put(model: String, at: Vector3, turn := 0.0, parent: Node = self, liveries := {}) -> Node3D:
 	var n: Node3D = load(MODELS + model + ".glb").instantiate()
 	surf.dress(n, liveries)
 	n.position = at
@@ -234,39 +473,7 @@ func _solid(n: Node) -> void:
 		m.add_child(b)
 
 
-func _solid_trees() -> void:
-	var b := StaticBody3D.new()
-	for i in 3:
-		var data := FileAccess.get_file_as_bytes("res://assets/scatter/tree%d.bin" % i).to_float32_array()
-		for k in range(0, data.size(), 16):
-			var c := CollisionShape3D.new()
-			c.shape = CylinderShape3D.new()
-			c.shape.radius = 0.32
-			c.shape.height = 8.0
-			c.position = Vector3(data[k + 3], data[k + 7] + 3.8, data[k + 11])
-			b.add_child(c)
-	add_child(b)
-
-
-## The buffer stops can be carried away, so they are a loose body held in place.
-func _build_stops() -> void:
-	var b := RigidBody3D.new()
-	b.mass = 3.0
-	b.freeze = true
-	b.position = Vector3(60.6, plan.rail_top, 56.4)
-	var c := CollisionShape3D.new()
-	c.shape = BoxShape3D.new()
-	c.shape.size = Vector3(1.6, 1.5, 2.6)
-	c.position = Vector3(-0.9, 0.85, 0)
-	b.add_child(c)
-	add_child(b)
-	_put("buffer_stop", Vector3.ZERO, 0.0, b)
-	railway.stops = b
-	railway.stops_home = b.global_transform
-
-
-func _build_scenery() -> void:
-	var land: Node3D = load(MODELS + "terrain.glb").instantiate()
+func _build_board() -> void:
 	var earth := ShaderMaterial.new()
 	earth.shader = preload("res://shaders/terrain.gdshader")
 	for k in [["ground_a", "ground_albedo"], ["ground_n", "ground_normal"], ["rock_a", "rock_albedo"], ["rock_n", "rock_normal"]]:
@@ -274,85 +481,47 @@ func _build_scenery() -> void:
 	earth.set_shader_parameter("noise_map", surf.noise)
 	if web:
 		earth.set_shader_parameter("gravel_gain", 0.95)
-	for m in land.find_children("*", "MeshInstance3D", true, false):
-		var terrain: bool = m.mesh.surface_get_material(0).resource_name == "Terrain"
-		m.set_surface_override_material(0, earth if terrain else surf.get_material("Fascia"))
+	land = Terrain.new()
 	add_child(land)
-	_solid(land)
-	for m in ["rails", "bed", "baseboard"]:
-		var n := _put(m, Vector3.ZERO)
-		if m != "rails":
-			_solid(n)
-	_solid_trees()
-
-	_scatter("sleepers", _mesh_of("sleeper"))
-	_scatter("chairs", _mesh_of("chair"), false)
-	_scatter("ballast", _mesh_of("stone"), not web)
+	land.setup(earth)
+	land.load_default()
+	var grass := ShaderMaterial.new()
+	grass.shader = preload("res://shaders/grass.gdshader")
+	grass.set_shader_parameter("noise_map", surf.noise)
+	surf.cache["Grass"] = grass
+	for m in [earth, grass]:
+		m.set_shader_parameter("land_h", land.height_tex)
+		m.set_shader_parameter("land_m", land.mask_tex)
+	for m in ["skirt", "baseboard"]:
+		_solid(_put(m, Vector3.ZERO))
+	hill_parts.append(_put("bore", Vector3.ZERO))
+	for p in layout.portals:
+		hill_parts.append(_put("portal", Vector3(p[0], 0.0, p[1]), p[2]))
+	for n in hill_parts:
+		_solid(n)
 	var tuft := _mesh_of("tuft")
 	for x in 8:
 		for z in 4:
-			_scatter("grass_%d_%d" % [x, z], tuft, false, 0.4 if web else 1.0)
-	for i in 3:
-		_scatter("tree%d" % i, _mesh_of("tree%d" % i))
-	_scatter("bush", _mesh_of("bush"))
-
+			var g := _scatter("grass_%d_%d" % [x, z], tuft, false, 0.4 if web else 1.0)
+			g.custom_aabb = AABB(Vector3(-122 + x * 30.5, -4, -61 + z * 31.75), Vector3(31, 42, 32))
+	# One sheet of water lies under the whole board and shows wherever the land dips below it.
 	var pond := MeshInstance3D.new()
-	var disc := CylinderMesh.new()
-	disc.top_radius = 1.0
-	disc.bottom_radius = 1.0
-	disc.height = 0.01
-	disc.radial_segments = 64
-	pond.mesh = disc
+	var sheet := PlaneMesh.new()
+	sheet.size = Vector2(243.4, 126.4)
+	pond.mesh = sheet
 	var water := ShaderMaterial.new()
 	water.shader = preload("res://shaders/water.gdshader")
 	water.set_shader_parameter("noise_map", surf.noise)
 	pond.material_override = water
-	pond.position = Vector3(layout.pond[0], layout.pond[1], layout.pond[2])
-	pond.scale = Vector3(layout.pond[3], 1, layout.pond[4])
+	pond.position = Vector3(-0.1, land.WATER, 2.4)
 	pond.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(pond)
-
-	for p in layout.portals:
-		_solid(_put("portal", Vector3(p[0], 0.0, p[1]), p[2]))
-	var station := _put("station", Vector3(0, 0, 44.1))
-	_solid(station)
-	_sign(station, "ELDERWICK", Vector3(0, 4.56, -6.17), 0.0062, Color("f3ecd8"))
-	for x in [-19.0, 19.0]:
-		var board := Node3D.new()
-		board.position = Vector3(x, 1.75, -5.9)
-		station.add_child(board)
-		for q in [-1.9, 1.9]:
-			_box(board, Vector3(q, 1.0, 0), Vector3(0.13, 2.0, 0.13), "White")
-		_box(board, Vector3(0, 1.45, 0.08), Vector3(4.0, 0.9, 0.06), "DoorPaint")
-		_sign(board, "ELDERWICK", Vector3(0, 1.45, 0.115), 0.0125, Color("f3ecd8"))
-	for x in [-28.0, -14.0, 14.0, 28.0]:
-		_put("platform_lamp", Vector3(x, 1.75, -4.6), 0.0, station)
-		_lamp(station, Vector3(x, 5.2, -4.4), 15.0, 9.0)
-	for x in [-4.5, 4.5]:
-		_lamp(station, Vector3(x, 4.7, -3.6), 9.0, 5.0)
-	_solid(_put("signal_box", Vector3(50, 0.1, 40.0)))
-	_lamp(self, Vector3(50, 4.5, 40.0), 7.0, 4.0)
-	_put("signal", Vector3(-63.5, 0, 42.9), PI)
-	_put("signal", Vector3(66, 0, 49.4))
-	_put("crossing", Vector3(-106.4, plan.rail_top, 22.0), atan2(-cos(asin(22.0 / 46.0)), 22.0 / 46.0))
-	var turns := [0.25, 0.1, -0.5, -0.15]
-	for i in layout.houses.size():
-		var h: Array = layout.houses[i]
-		_solid(_put("house_brick" if i % 2 == 0 else "house_stone", Vector3(h[0], h[1], h[2]), turns[i]))
-		_lamp(self, Vector3(h[0], h[1] + 3.0, h[2] + 4.5), 8.0, 1.6)
-
-	var tops := []
-	for p in layout.poles:
-		_put("telegraph", Vector3(p[0], p[1], p[2]), p[3])
-		tops.append(Transform3D(Basis(Vector3.UP, p[3]), Vector3(p[0], p[1], p[2])))
-	_string_wires(tops)
-	for f in layout.fence:
-		var a := Vector3(f[0], f[1], f[2])
-		var b := Vector3(f[3], f[4], f[5])
-		var bay := _put("fence", a)
-		var x := (b - a).normalized()
-		var z := x.cross(Vector3.UP).normalized()
-		bay.basis = Basis(x, z.cross(x), z)
+	works = Trackwork.new()
+	add_child(works)
+	works.setup(self)
+	scenery = Scenery.new()
+	add_child(scenery)
+	scenery.setup(self)
 	_build_floor()
 
 
@@ -387,10 +556,11 @@ func _box(parent: Node3D, at: Vector3, size: Vector3, surface: String) -> void:
 	parent.add_child(b)
 
 
-func _sign(parent: Node3D, text: String, at: Vector3, px: float, colour: Color) -> void:
+func _sign(parent: Node3D, text: String, at: Vector3, px: float, colour: Color) -> Label3D:
 	var l := Label3D.new()
 	l.text = text
 	l.font_size = 48
+	l.font = preload("res://assets/fonts/Cabin.ttf")
 	l.pixel_size = px
 	l.outline_size = 0
 	l.modulate = colour
@@ -398,96 +568,99 @@ func _sign(parent: Node3D, text: String, at: Vector3, px: float, colour: Color) 
 	l.double_sided = false
 	l.position = at
 	parent.add_child(l)
-
-
-func _string_wires(tops: Array) -> void:
-	var mesh := ArrayMesh.new()
-	for i in tops.size() - 1:
-		for y in [7.81, 8.41]:
-			for z in [-0.85, 0.85]:
-				var a: Vector3 = tops[i] * Vector3(0, y, z)
-				var b: Vector3 = tops[i + 1] * Vector3(0, y, z)
-				var pts := PackedVector3Array()
-				for k in 17:
-					var t := k / 16.0
-					pts.append(a.lerp(b, t) + Vector3.DOWN * 4.0 * t * (1.0 - t) * 0.75)
-				var arr := []
-				arr.resize(Mesh.ARRAY_MAX)
-				arr[Mesh.ARRAY_VERTEX] = pts
-				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_LINE_STRIP, arr)
-	if mesh.get_surface_count() == 0:
-		return
-	var n := MeshInstance3D.new()
-	n.mesh = mesh
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.05, 0.04, 0.035, 0.6)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
-	m.distance_fade_min_distance = 130.0
-	m.distance_fade_max_distance = 45.0
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	n.material_override = m
-	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(n)
-
-
-func _build_people() -> void:
-	var r := RandomNumberGenerator.new()
-	r.seed = 12
-	for i in 17:
-		var x := r.randf_range(-27, 27)
-		var z := 44.1 - r.randf_range(1.0, 3.6)
-		_put("figure%d" % (0 if i in [3, 11] else r.randi_range(1, 3)), Vector3(x, 1.75, z), r.randf_range(-2.6, -0.4))
-	_put("figure0", Vector3(63, 0.3, 53.0), 1.2)
+	return l
 
 
 # --- trains ---------------------------------------------------------------
 
-func _add_train(kinds: Array, edge: int, dir: int, front_at: float, liveries: Dictionary) -> void:
-	for v in railway.add(kinds, edge, dir, front_at):
-		var paint := liveries.duplicate()
-		if v.kind == "coach":
-			paint["Paint"] = "5e1519"
-		var b: RigidBody3D = v.make_body()
-		railway.add_child(b)
-		b.body_entered.connect(func(other): railway.touched(v, other))
-		var n := _put(v.kind, Vector3.ZERO, 0.0, b, paint)
-		for m in n.find_children("*", "MeshInstance3D", true, false):
-			var id := String(m.name)
-			m.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-			if id.begins_with("Bogie"):
-				v.bogies.append(m)
-			elif id.begins_with("Drv"):
-				v.wheels.append([m, DRIVER_R])
-			elif id.begins_with("Pony"):
-				v.wheels.append([m, 0.5])
-			elif id.begins_with("Axle"):
-				v.wheels.append([m, 0.53])
-			elif id.begins_with("Coupling") or id.begins_with("Connecting") or id.begins_with("Crosshead"):
-				v.rods[id.get_slice("_", 0).get_slice(".", 0)] = [m, m.position]
-		v.bogies.sort_custom(func(a, c): return a.position.x > c.position.x)
-		if v.kind == "coach":
-			for x in [-5.0, 0.0, 5.0]:
-				_lamp(n, Vector3(x, 3.5, 0), 6.0, 2.6)
-		if v.is_engine:
-			v.title = "No. 41  " + ("GOODS" if "van" in kinds else "PASSENGER")
-			engines.append(v)
-			_lamp(n, Vector3(6.4, 2.3, 0), 10.0, 1.6)
-			_lamp(n, Vector3(-2.6, 2.6, 0), 3.2, 3.0, Color("ff7a33"))
-			v.steam = _make_steam(n)
-			v.whistle = _make_whistle_jet(n)
-			_fit_headlamps(v, n)
-			v.fire = OmniLight3D.new()
-			v.fire.position = Vector3(-1.2, 4.9, 0)
-			v.fire.omni_range = 20.0
-			v.fire.omni_attenuation = 0.9
-			v.fire.light_color = Color("ff9a52")
-			v.fire.visible = false
-			n.add_child(v.fire)
+## Rows of [kind, number, colour], front first.
+func _add_train(rows: Array, edge: int, dir: int, front_at: float) -> void:
+	railway.put(rows.map(func(row): return make_vehicle(row[0], row[1], row[2] if row.size() > 2 else "")), edge, dir, front_at)
+
+
+## Build a vehicle, ready to be put on the track.
+func make_vehicle(kind: String, number := 0, colour := ""):
+	var v := Vehicle.new(kind)
+	v.id = next_vehicle
+	next_vehicle += 1
+	v.number = number
+	if colour != "":
+		v.colour = colour
+	railway.vehicles.append(v)
+	var b: RigidBody3D = v.make_body()
+	railway.add_child(b)
+	b.body_entered.connect(func(other): railway.touched(v, other))
+	var n := _put(v.kind, Vector3.ZERO, 0.0, b, paints(v))
+	n.name = "Model"
+	for m in n.find_children("*", "MeshInstance3D", true, false):
+		var id := String(m.name)
+		m.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		if id.begins_with("Bogie"):
+			v.bogies.append(m)
+		elif id.begins_with("Drv"):
+			v.wheels.append([m, v.spec.driver])
+		elif id.begins_with("Pony"):
+			v.wheels.append([m, 0.5])
+		elif id.begins_with("Axle"):
+			v.wheels.append([m, 0.53])
+		elif id.begins_with("Coupling") or id.begins_with("Connecting") or id.begins_with("Crosshead"):
+			v.rods[id.get_slice("_", 0).get_slice(".", 0)] = [m, m.position]
+	v.bogies.sort_custom(func(a, c): return a.position.x > c.position.x)
+	if v.kind == "coach":
+		for x in [-5.0, 0.0, 5.0]:
+			_lamp(n, Vector3(x, 3.5, 0), 6.0, 2.6)
+	if v.is_engine:
+		engines.append(v)
+		for s in [-1.0, 1.0]:
+			var l := _sign(n, "", Vector3(v.spec.plate.x, v.spec.plate.y, s * v.spec.plate.z), 0.0052, Color("f0cf86"))
+			l.rotation.y = 0.0 if s > 0 else PI
+			l.name = "Number%d" % int(s + 1)
+		_lamp(n, v.spec.lamps[0] + Vector3(1.6, -1.6, 0), 10.0, 1.6)
+		_lamp(n, v.spec.cab, 3.2, 3.0, Color("ff7a33"))
+		v.steam = _make_steam(n)
+		v.steam.position = v.spec.chimney
+		v.whistle = _make_whistle_jet(n)
+		v.whistle.position = v.spec.whistle
+		_fit_headlamps(v, n)
+		v.fire = OmniLight3D.new()
+		v.fire.position = v.spec.cab + Vector3(1.2, 2.3, 0)
+		v.fire.omni_range = 20.0
+		v.fire.omni_attenuation = 0.9
+		v.fire.light_color = Color("ff9a52")
+		v.fire.visible = false
+		n.add_child(v.fire)
+		sounds.add_engine(v)
+	renumber(v)
+	show_load(v)
+	_apply_evening()
+	return v
+
+
+func paints(v) -> Dictionary:
+	var p := {v.spec.skin: v.colour}
+	if v.spec.skin == "Paint":
+		p["WheelPaint"] = Color(v.colour).darkened(0.12).to_html(false)
+	return p
+
+
+func repaint(v, colour: String) -> void:
+	v.colour = colour
+	surf.dress(v.body.get_node("Model"), paints(v))
+
+
+func renumber(v) -> void:
+	for l in v.body.find_children("Number*", "Label3D", true, false):
+		l.text = str(v.number)
+
+
+## Coal shows in an open wagon only when there is some.
+func show_load(v) -> void:
+	for m in v.body.find_children("Load*", "MeshInstance3D", true, false):
+		m.visible = not v.load.is_empty()
 
 
 func _fit_headlamps(v, n: Node3D) -> void:
-	for at in [Vector3(4.765, 4.26, 0), Vector3(-5.985, 3.68, 0)]:
+	for at in v.spec.lamps:
 		var lens := MeshInstance3D.new()
 		var ball := SphereMesh.new()
 		ball.radius = 0.1
@@ -505,6 +678,7 @@ func _fit_headlamps(v, n: Node3D) -> void:
 		m.emission_energy_multiplier = 0.0
 		lens.material_override = m
 		lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		lens.visible = absf(at.x) < v.spec.half + 1.0
 		n.add_child(lens)
 		v.lenses.append(lens)
 	v.headlamp = SpotLight3D.new()
@@ -522,7 +696,7 @@ func _light_engine(e, dim: float) -> void:
 	var lit := 0.0 if e.wrecked else maxf(smoothstep(0.25, 0.8, evening), dim)
 	var back: bool = e.reverser < 0.0
 	e.headlamp.visible = lit > 0.01
-	e.headlamp.position = Vector3(-6.1, 3.68, 0) if back else Vector3(4.9, 4.26, 0)
+	e.headlamp.position = e.spec.lamps[1 if back else 0] + Vector3(-0.13 if back else 0.13, 0, 0)
 	e.headlamp.rotation = Vector3(-0.07, PI / 2.0 if back else -PI / 2.0, 0)
 	e.headlamp.light_energy = lit * lerpf(28.0, 210.0, dim)   # sooty brick gives little back
 	for i in 2:
@@ -550,15 +724,15 @@ func _make_whistle_jet(loco: Node3D) -> GPUParticles3D:
 
 
 ## Centimetres inside the tunnel from the nearer mouth; negative in the open. Matches the shader.
-func depth(p: Vector3) -> float:
-	if p.z > 0.0:
+func depth(p: Vector3, aside := 2.9, beyond := 0.0) -> float:
+	if p.z > 0.0 or bore.w <= 0.0:
 		return -1.0
 	var q := Vector2(p.x - bore.x, p.z)
 	var bend := q.x > 0.0
 	var along := bore.y * (atan2(-q.y, q.x) - bore.z) if bend else bore.y * (PI / 2.0 - bore.z) - q.x
-	if absf((q.length() if bend else -q.y) - bore.y) > 2.9:
+	if absf((q.length() if bend else -q.y) - bore.y) > aside:
 		return -1.0
-	return minf(along, bore.w - along)
+	return minf(along, bore.w - along) + beyond
 
 
 ## Smoke rolling out under the crown of a tunnel mouth.
@@ -647,7 +821,7 @@ func _on_crash(at: Vector3, force: float) -> void:
 	dust.global_position = at - Vector3.UP * 0.8
 	dust.restart()
 	shake = maxf(shake, clampf(force / 22.0, 0.2, 1.0))
-	sounds.crash(near(at), force)
+	sounds.crash(near(at), force, at)
 
 
 ## How loud something is from where the camera stands, in decibels.
@@ -754,21 +928,24 @@ func _pose(t, j: int) -> void:
 		w[0].rotation.z = -car.rolled / w[1]
 	if car.rods.is_empty():
 		return
-	var a: float = car.rolled / DRIVER_R
+	var radius: float = car.spec.driver
+	var crank: float = car.spec.crank
+	var reach: float = car.spec.rod
+	var a: float = car.rolled / radius
 	for side in ["L", "R"]:
 		# Pins start at the bottom on the left and a quarter turn round on the right.
-		var start := Vector2(0, -CRANK) if side == "L" else Vector2(-CRANK, 0)
+		var start := Vector2(0, -crank) if side == "L" else Vector2(-crank, 0)
 		var pin := start.rotated(-a)
 		var rod: Array = car.rods["Coupling" + side]
 		rod[0].position = rod[1] + Vector3(pin.x, pin.y, 0)
-		var big := Vector2(pin.x, DRIVER_R + pin.y)
-		var rise := 1.12 - big.y
-		var cross_x := big.x + sqrt(ROD * ROD - rise * rise)
+		var big := Vector2(car.spec.main + pin.x, radius + pin.y)
+		var rise: float = car.spec.slide - big.y
+		var cross_x := big.x + sqrt(reach * reach - rise * rise)
 		var con: Array = car.rods["Connecting" + side]
 		con[0].position = Vector3(big.x, big.y, con[1].z)
-		con[0].rotation.z = asin(rise / ROD)
+		con[0].rotation.z = asin(rise / reach)
 		var head: Array = car.rods["Crosshead" + side]
-		head[0].position = Vector3(cross_x, 1.12, head[1].z)
+		head[0].position = Vector3(cross_x, car.spec.slide, head[1].z)
 
 
 func _lean(t, j: int) -> float:
@@ -808,7 +985,7 @@ func _process(delta: float) -> void:
 	for e in engines:
 		e.steam.amount_ratio = 0.9 if e.wrecked and e.pressure > 5.0 else clampf(0.12 + e.effort() * 0.9 * clampf(0.3 + absf(e.speed) / 6.0, 0.0, 1.0), 0.05, 1.0)
 		# Under the hill the exhaust stays in the tunnel and feeds the smoke at its mouths.
-		e.steam.emitting = depth(e.body.to_global(Vector3(4.05, 0, 0))) < 1.0
+		e.steam.emitting = depth(e.body.to_global(Vector3(e.spec.chimney.x, 0, 0))) < 1.0
 	for e in engines:
 		var dim := smoothstep(-0.5, 10.0, depth(e.body.global_position))
 		var now := Time.get_ticks_msec() * 0.001
@@ -833,6 +1010,12 @@ func _process(delta: float) -> void:
 	elif sun.light_color == Color.WHITE:
 		_apply_evening()
 	_place_camera(delta)
+	if save_in > 0.0:
+		save_in -= delta
+		if save_in <= 0.0:
+			save_now()
+	else:
+		save_in = 25.0
 	note_time -= delta
 	note.visible = note_time > 0.0
 
@@ -867,8 +1050,8 @@ func _place_camera(delta: float) -> void:
 			# Leaning out of the cab, looking along the boiler.
 			var node := loco
 			var side := 1.0 if e.reverser >= 0.0 else -1.0
-			eye = node.to_global(Vector3(-2.2, 3.7, 1.75))
-			target = node.to_global(Vector3(-2.2 + 14.0 * side, 2.7, 1.75))
+			eye = node.to_global(e.spec.eye)
+			target = node.to_global(e.spec.eye + Vector3(14.0 * side, -1.0, 0))
 			fov = 58.0
 		_:
 			eye = target + _orbit()
@@ -931,6 +1114,8 @@ func _pan(by: Vector2) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if builder.open and builder.input(e):
+		return
 	if e is InputEventMouseButton:
 		if e.button_index == MOUSE_BUTTON_LEFT:
 			if e.pressed:
@@ -939,7 +1124,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			elif e.position.distance_to(press_at) < 6.0 and not hook.is_empty():
 				uncouple(hook[0], hook[1])
 		match e.button_index:
-			MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT:
+			MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT when e.button_index == MOUSE_BUTTON_RIGHT or not builder.open:
 				drag = "orbit" if e.pressed else ""
 			MOUSE_BUTTON_MIDDLE:
 				drag = "pan" if e.pressed else ""
@@ -948,7 +1133,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			MOUSE_BUTTON_WHEEL_DOWN:
 				distance = minf(distance * 1.1, 260.0)
 	elif e is InputEventMouseMotion:
-		_find_hook(e.position)
+		if not builder.open:
+			_find_hook(e.position)
 		if drag == "orbit":
 			yaw -= e.relative.x * 0.005
 			pitch = clampf(pitch + e.relative.y * 0.004, 0.03, 1.45)
@@ -968,6 +1154,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_X: _uncouple_engine()
 			KEY_T: railway.rerail()
 			KEY_K: toggle_crashes()
+			KEY_B: toggle_build()
 			KEY_LEFT: _notch(-0.2)
 			KEY_RIGHT: _notch(0.2)
 			KEY_TAB: choose((current + 1) % engines.size())
@@ -1006,6 +1193,8 @@ func _find_hook(at: Vector2) -> void:
 		if t.held:
 			continue
 		for i in t.cars.size() - 1:
+			if _fixed(t, i):
+				continue
 			var p := _hook_place(t, i)
 			if cam.is_position_behind(p):
 				continue
@@ -1015,13 +1204,20 @@ func _find_hook(at: Vector2) -> void:
 				hook = [t, i]
 
 
+## An engine and its tender stay together.
+func _fixed(t, i: int) -> bool:
+	var a = t.cars[i]
+	var b = t.cars[i + 1]
+	return a.spec.get("with", "") == b.kind and a.face > 0 or b.spec.get("with", "") == a.kind and b.face < 0
+
+
 func uncouple(t, i: int) -> void:
 	if not t in railway.trains or i >= t.cars.size() - 1:
 		return
 	if absf(t.speed) > 3.0:
 		say("Slow down before uncoupling")
 		return
-	sounds.clash(near(_hook_place(t, i)), 1.5)
+	sounds.clash(_hook_place(t, i), near(_hook_place(t, i)), 1.5)
 	railway.trains.append(t.cut(i))
 	hook = []
 	say("Uncoupled")
@@ -1034,7 +1230,11 @@ func _uncouple_engine() -> void:
 		say("Nothing is coupled to this engine")
 		return
 	var i: int = e.train.cars.find(e)
-	uncouple(e.train, i if i < e.train.cars.size() - 1 else i - 1)
+	for k in [i, i - 1, i + 1, i - 2]:
+		if k >= 0 and k < e.train.cars.size() - 1 and not _fixed(e.train, k):
+			uncouple(e.train, k)
+			return
+	say("Nothing is coupled to this engine")
 
 
 func toggle_crashes() -> void:
@@ -1044,7 +1244,7 @@ func toggle_crashes() -> void:
 
 func blow(on: bool) -> void:
 	whistling = on
-	sounds.whistle(on)
+	sounds.whistle(on, engine())
 
 
 func set_view(i: int) -> void:
@@ -1083,6 +1283,7 @@ func _build_ui() -> void:
 		var c := Console.new()
 		c.setup(self, what)
 		ui.add_child(c)
+		consoles.append(c)
 		c.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT if what == "frame" else Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_KEEP_SIZE)
 		c.position.x += 14.0 if what == "frame" else -14.0
 
@@ -1093,13 +1294,19 @@ func _build_ui() -> void:
 	light_button = _plate(row, "Daylight", toggle_evening)
 	crash_button = _plate(row, "Crashes on", toggle_crashes)
 	rerail_button = _plate(ui, "Re-rail", railway.rerail)
-	rerail_button.position = Vector2(18, 18)
+	rerail_button.position = Vector2(18, 86)
 	rerail_button.visible = false
 	hook_tag = Label.new()
 	hook_tag.text = "Uncouple"
 	hook_tag.add_theme_stylebox_override("normal", enamel(10))
 	hook_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(hook_tag)
+	var left := HBoxContainer.new()
+	left.add_theme_constant_override("separation", 10)
+	left.position = Vector2(18, 18)
+	ui.add_child(left)
+	build_button = _plate(left, "Build", toggle_build)
+	builder.build_ui(ui)
 	row.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 18)
 	row.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 
@@ -1114,10 +1321,10 @@ func _build_ui() -> void:
 
 
 ## An engraved brass plate that works as a button.
-func _plate(parent: Node, text: String, action: Callable) -> Button:
+func _plate(parent: Node, text: String, action: Callable, width := 196) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(196, 56)
+	b.custom_minimum_size = Vector2(width, 56)
 	b.focus_mode = Control.FOCUS_NONE
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	for state in [["normal", 1.0], ["hover", 1.14], ["pressed", 0.82]]:
@@ -1126,14 +1333,50 @@ func _plate(parent: Node, text: String, action: Callable) -> Button:
 		s.set_texture_margin_all(20)
 		s.modulate_color = Color(state[1], state[1], state[1])
 		s.set_content_margin_all(12)
-		s.content_margin_left = 40
-		s.content_margin_right = 40
+		s.content_margin_left = 22
+		s.content_margin_right = 22
 		b.add_theme_stylebox_override(state[0], s)
 	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
 		b.add_theme_color_override(c, Color("2a1b0a"))
 	b.pressed.connect(action)
 	parent.add_child(b)
 	return b
+
+
+func toggle_build() -> void:
+	builder.set_open(not builder.open)
+	build_button.text = "Drive" if builder.open else "Build"
+	for c in consoles:
+		c.visible = not builder.open
+	if builder.open:
+		set_view(0)
+		pitch = maxf(pitch, 0.75)
+		distance = maxf(distance, 75.0)
+
+
+## Varnished board, for trays and cabinets.
+func timber(pad: float) -> StyleBoxTexture:
+	var s := StyleBoxTexture.new()
+	s.texture = preload("res://assets/ui/timber.png")
+	s.set_texture_margin_all(22)
+	s.set_content_margin_all(pad + 8)
+	return s
+
+
+## A printed catalogue card.
+func paper(b: Button) -> void:
+	for state in [["normal", Color("e9dfc6")], ["hover", Color("f6eed9")], ["pressed", Color("d8c9a4")]]:
+		var s := StyleBoxFlat.new()
+		s.bg_color = state[1]
+		s.border_color = Color("8a744c")
+		s.set_border_width_all(1)
+		s.set_corner_radius_all(3)
+		s.set_content_margin_all(6)
+		s.shadow_color = Color(0, 0, 0, 0.4)
+		s.shadow_size = 3
+		b.add_theme_stylebox_override(state[0], s)
+	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(c, Color("2b2115"))
 
 
 ## Vitreous enamel, as on a station sign.

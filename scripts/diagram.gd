@@ -21,29 +21,39 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("e4dac0"))
 	draw_rect(Rect2(Vector2.ONE * 12.0, size - Vector2.ONE * 24.0), INK, false, 3.0)
 	_words("ELDERWICK  SIGNAL  BOX", Vector2(size.x / 2.0, 205), 38)
-	var a := to_panel(Vector2(-33, 41.5))
-	draw_rect(Rect2(a - Vector2(0, 17), Vector2(to_panel(Vector2(33, 0)).x - a.x, 20)), Color("a9a08a"))
-	_words("STATION", Vector2(size.x / 2.0, a.y - 26), 26)
+	for i in game.scenery.items.values():
+		if i.kind in ["station", "halt"]:
+			var c := Vector2(i.x, i.z)
+			var w := 33.0 if i.kind == "station" else 12.0
+			var quad := PackedVector2Array()
+			for q in [Vector2(-w, -4.5), Vector2(w, -4.5), Vector2(w, 0), Vector2(-w, 0)]:
+				quad.append(to_panel(c + q.rotated(-i.turn)))
+			draw_colored_polygon(quad, Color("a9a08a"))
+			_words(i.name, to_panel(c + Vector2(0, -9.0).rotated(-i.turn)) + Vector2(0, 8), 22)
 	var plan = game.plan
-	for e in plan.edges:
+	for id in plan.alive():
+		var e: Dictionary = plan.edges[id]
 		var line := PackedVector2Array()
 		for i in range(0, e.pts.size(), 8):
 			line.append(to_panel(e.pts[i]))
 		line.append(to_panel(e.pts[-1]))
 		draw_polyline(line, INK, 9.0, true)
-	var tunnel := PackedVector2Array()
-	for i in 40:
-		tunnel.append(to_panel(plan.at(4, lerpf(game.layout.tunnel[0], game.layout.tunnel[1], i / 39.0))))
-	draw_polyline(tunnel, Color("a9a08a"), 26.0, true)
-	draw_polyline(tunnel, INK, 4.0, true)
-	_words("TUNNEL", tunnel[20] + Vector2(-74, 30), 26)
+	if game.has_hill():
+		var tunnel := PackedVector2Array()
+		for i in 40:
+			tunnel.append(to_panel(game.in_tunnel(i / 39.0)))
+		draw_polyline(tunnel, Color("a9a08a"), 26.0, true)
+		draw_polyline(tunnel, INK, 4.0, true)
+		_words("TUNNEL", tunnel[20] + Vector2(-74, 30), 26)
 	var n := 0
 	for end in plan.points:
 		n += 1
 		var to: Vector2i = plan.links[end][plan.points[end]]
 		var line := PackedVector2Array()
+		if not plan.edges[to.x]:
+			continue
 		for i in 14:
-			var d := 30.0 * i / 13.0
+			var d := minf(30.0, plan.edges[to.x].len) * i / 13.0
 			line.append(to_panel(plan.at(to.x, d if to.y == 0 else plan.edges[to.x].len - d)))
 		draw_polyline(line, Color("d79a1e"), 11.0, true)
 		var c := to_panel(plan.end_pos(end))

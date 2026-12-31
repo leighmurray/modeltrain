@@ -234,6 +234,9 @@ droad = cKDTree(road_pts).query(P)[0].reshape(GX.shape)
 YARD = (-34, 40, 26, 43.5)  # flat ground under the station
 dyard = np.hypot(np.maximum(np.maximum(YARD[0] - GX, GX - YARD[1]), 0), np.maximum(np.maximum(YARD[2] - GZ, GZ - YARD[3]), 0))
 
+PADS = [(-66, -21, -43, -31.5), (-46, -14, -56, -47), (17, 61, 53, 66)]  # x0, x1, z0, z1
+dpad = np.min([np.hypot(np.maximum(np.maximum(a - GX, GX - b), 0), np.maximum(np.maximum(c - GZ, GZ - d), 0)) for a, b, c, d in PADS], 0)
+
 hills = 6.5 * smooth(8, 45, do) * (n1 - .25) + 1.1 * (n2 - .5) * smooth(2.5, 9, do)
 hill = 25 * np.exp(-(((GX - 92) / 36) ** 2 + ((GZ + 42) / 30) ** 2) ** 1.4) * (.86 + .28 * n1) + 3.5 * (n2 - .5) * smooth(60, 90, GX) * smooth(10, -20, GZ)
 H = hills + hill * smooth(2.6, 7.5, do)
@@ -241,7 +244,7 @@ flat = np.minimum(smooth(1.6, 9, droad), smooth(0, 9, dyard))
 H = H * (.12 + .88 * flat)
 pr = np.sqrt(((GX - POND[0]) / POND[2]) ** 2 + ((GZ - POND[1]) / POND[3]) ** 2) + (n1 - .5) * .5
 H = np.where(pr < 1.5, H * smooth(.9, 1.5, pr) - 2.4 * smooth(1.12, .7, pr), H)
-H = H * smooth(1.9, 5, do)
+H = H * smooth(1.9, 5, do) * smooth(0, 6, dpad)
 MOUTH, OUTSIDE = np.zeros_like(H, bool), np.zeros_like(H, bool)
 for (p, d) in PORTALS:  # keep the ground just behind each portal above its arch
     along = (GX - p[0]) * d[0] + (GZ - p[1]) * d[1]
@@ -263,7 +266,10 @@ grass *= smooth(1.6, 2.3, droad + (n2 - .5) * .8) * smooth(.98, 1.12, pr)
 grass *= smooth(-.5, 2.5, dyard + (n2 - .3) * 3)
 rockm = smooth(.95, 1.35, slope + (n2 - .5) * .4)
 grass = np.where(MOUTH, 0, grass)
+yards = smooth(1.5, -.5, np.minimum(np.hypot(np.maximum(np.abs(GX + 44) - 19, 0), np.maximum(np.abs(GZ + 35.5) - 3, 0)), np.hypot(np.maximum(np.abs(GX - 40) - 17, 0), np.maximum(np.abs(GZ - 62) - 3, 0))) + (n2 - .4) * 2)
+grass *= 1 - .9 * yards
 gravel = np.maximum(smooth(2.1, 1.5, droad), smooth(1.5, -.5, dyard) * .8)
+gravel = np.maximum(gravel, yards * .7)
 
 
 def height(p):
@@ -281,9 +287,16 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     os.makedirs(os.path.join(ASSETS, "scatter"), exist_ok=True)
 
-    col = np.stack([grass, rockm, gravel, np.ones_like(H)], -1).reshape(-1, 4)
-    V = np.stack([GX, H, GZ], -1)[:, ::1]
-    terr = grid_mesh("Terrain", V[::-1], len(gx), "Terrain", color=col.reshape(len(gz), len(gx), 4)[::-1].reshape(-1, 4), hole=MOUTH[::-1])
+    # The land as data: heights, then what grows on it, then the squares cut out for the tunnel.
+    f = np.arange((len(gz) - 1) * len(gx)).reshape(len(gz) - 1, len(gx))[:, :-1]
+    quads = np.stack([f, f + 1, f + len(gx) + 1, f + len(gx)], -1)
+    hv = H.ravel()[quads]
+    gone = MOUTH.ravel()[quads].any(-1) & (hv.max(-1) > .6) & (hv.min(-1) < 7.4)
+    with open(os.path.join(ASSETS, "scatter", "land.bin"), "wb") as out:
+        out.write(H.astype("<f4").tobytes())
+        rgba = np.stack([grass, np.zeros_like(H), gravel, np.ones_like(H)], -1)
+        out.write((np.clip(rgba, 0, 1) * 255 + .5).astype(np.uint8).tobytes())
+        out.write(gone.astype(np.uint8).tobytes())
     # Skirt: the cut edge of the scenery, then the framed baseboard.
     loop = np.concatenate([np.stack([gx, np.full_like(gx, Z1)], 1), np.stack([np.full_like(gz, X1), gz[::-1]], 1)[1:],
                            np.stack([gx[::-1], np.full_like(gx, Z0)], 1)[1:], np.stack([np.full_like(gz, X0), gz], 1)[1:]])
@@ -292,111 +305,19 @@ def main():
     v = np.stack([np.stack([loop[:, 0], y, loop[:, 1]], 1) for y in (np.full_like(hl, -3.4), hl)])
     uv = np.concatenate([np.stack([per, np.full_like(hl, -3.4)], 1), np.stack([per, hl], 1)])
     skirt = grid_mesh("Skirt", v, len(loop), "Fascia", uv=uv)
-    export("terrain", [terr, skirt])
+    export("skirt", [skirt])
 
-    # Rails: a flat-bottomed section, with a bright head on rusty sides.
-    top, b = RAIL_TOP, SLEEPER_TOP
-    objs = []
-    for k, e in enumerate(EDGES):
-        q = resample(e, .8)
-        t = tangents(q)
-        nrm = np.stack([-t[:, 1], t[:, 0]], 1)
-        for s in (-1, 1):
-            p = q + nrm * s * (GAUGE / 2 + .035)
-            objs.append(sweep(f"Side{k}{s}", p, [(-.1, b), (-.1, b + .025), (-.018, b + .055), (-.018, top - .07), (-.04, top - .05),
-                                                (-.04, top - .012), (.04, top - .012), (.04, top - .05), (.018, top - .07),
-                                                (.018, b + .055), (.1, b + .025), (.1, b)], "RailSide"))
-            objs.append(sweep(f"Head{k}{s}", p, [(-.04, top - .014), (-.032, top), (.032, top), (.04, top - .014)], "RailHead"))
-    export("rails", objs)
-
-    # Ballast bed under the loose stones.
-    beds = []
-    for k, e in enumerate(EDGES):
-        beds.append(sweep(f"Bed{k}", resample(e, 1.0), [(-2.75, -.12), (-1.9, BED_TOP - k * .002), (1.9, BED_TOP - k * .002), (2.75, -.12)], "Ballast"))
     s = arclen(_q)
     bore = _q[(s >= TUNNEL[0] + 2.4) & (s <= TUNNEL[1] - 2.4)][::4]
     a = np.radians(np.linspace(180, 0, 13))
     ring = [(-2.45, -.2)] + [(2.45 * math.cos(t), 3.9 + 2.6 * math.sin(t)) for t in a] + [(2.45, -.2)]
-    beds.append(sweep("Bore", bore, ring, "Bore"))
-    export("bed", beds)
+    export("bore", [sweep("Bore", bore, ring, "Bore")])
 
-    # Sleepers; those at a turnout are lengthened to carry both roads.
-    pos, sc, yaw, chairs, cyaw = [], [], [], [], []
-    for k, e in enumerate(EDGES):
-        q = resample(e, .64)
-        t = tangents(q)
-        nrm = np.stack([-t[:, 1], t[:, 0]], 1)
-        others = [resample(EDGES[j], .1) for j in range(len(EDGES)) if j != k]
-        ot = cKDTree(np.concatenate(others))
-        lower = cKDTree(np.concatenate([resample(EDGES[j], .1) for j in range(k)])) if k else None
-        own_end = arclen(q)
-        for i in range(len(q)):
-            c, l = q[i].copy(), 2.95
-            near = min(own_end[i], own_end[-1] - own_end[i]) > .5
-            if lower is not None and lower.query(q[i])[0] < 2.75:
-                if near or lower.query(q[i])[0] < .3:
-                    cd = lower.query(q[i])[0]
-                    if cd > .55:
-                        for s in (-1, 1):
-                            chairs.append(q[i] + nrm[i] * s * (GAUGE / 2 + .035)), cyaw.append(t[i])
-                    continue
-            d, j = ot.query(q[i])
-            if .25 < d < 2.75 and near:
-                off = (ot.data[j] - q[i]) @ nrm[i]
-                c, l = q[i] + nrm[i] * off / 2, 2.95 + abs(off)
-            pos.append(c), sc.append((1, 1, l / 2.95)), yaw.append(math.atan2(-t[i, 1], t[i, 0]))
-            for s in (-1, 1):
-                chairs.append(q[i] + nrm[i] * s * (GAUGE / 2 + .035)), cyaw.append(t[i])
-    pos = np.array(pos)
-    n = len(pos)
-    tone = rng.uniform(.72, 1.15, n)[:, None] * np.array([1, .97, .93])
-    tone = tone * daylight(pos)[:, None]
-    write_bin("sleepers", np.stack([pos[:, 0], np.full(n, SLEEPER_TOP), pos[:, 1]], 1), np.array(sc),
-              np.array(yaw) + rng.normal(0, .012, n), np.concatenate([tone, rng.random((n, 1))], 1))
-    chairs, cyaw = np.array(chairs), np.array(cyaw)
-    write_bin("chairs", np.stack([chairs[:, 0], np.full(len(chairs), SLEEPER_TOP), chairs[:, 1]], 1), 1.0,
-              np.arctan2(-cyaw[:, 1], cyaw[:, 0]), np.concatenate([np.repeat(daylight(chairs)[:, None], 3, 1), np.ones((len(chairs), 1))], 1))
-
-    # Loose ballast.
-    per_cm = 330
-    out = []
-    for k, e in enumerate(EDGES):
-        q = resample(e, .1)
-        t = tangents(q)
-        nrm = np.stack([-t[:, 1], t[:, 0]], 1)
-        m = int(arclen(q)[-1] * per_cm)
-        i = rng.integers(0, len(q), m)
-        w = rng.uniform(-1, 1, m) * 2.75 + rng.normal(0, .12, m)
-        p = q[i] + nrm[i] * w[:, None] + rng.uniform(-.05, .05, (m, 2))
-        y = np.interp(np.abs(w), [0, 1.9, 2.75, 4], [BED_TOP + .035, BED_TOP + .035, -.06, .03])
-        keep = np.ones(m, bool)
-        if k:
-            keep = cKDTree(np.concatenate([resample(EDGES[j], .2) for j in range(k)])).query(p)[0] > 2.3
-        # keep the rail heads and the sleeper tops mostly clean
-        near = np.abs(np.abs(w) - GAUGE / 2) < .13
-        out.append(np.stack([p[:, 0], y + rng.uniform(-.02, .05, m), p[:, 1]], 1)[keep & ~near])
-    p = np.concatenate(out)
-    sl = cKDTree(pos)
-    n = len(p)
-    d, i = sl.query(p[:, [0, 2]])
-    ya = np.array(yaw)[i]
-    dx = (p[:, 0] - pos[i, 0]) * np.cos(ya) - (p[:, 2] - pos[i, 1]) * np.sin(ya)
-    on = np.abs(dx) < .15
-    p = p[~on | (rng.random(n) < .03)]
-    n = len(p)
-    g = rng.beta(2.2, 2.2, n)[:, None]
-    tone = (np.array([.055, .050, .045]) * (1 - g) + np.array([.235, .215, .190]) * g) * np.where(rng.random((n, 1)) < .12, [1.15, .9, .7], [1, 1, 1])
-    tone = tone * daylight(p[:, [0, 2]])[:, None]
-    size = rng.lognormal(math.log(.078), .24, (n, 1)) * rng.uniform(.7, 1.3, (n, 3))
-    write_bin("ballast", p, size, rng.uniform(0, 6.28, n), np.concatenate([tone, np.ones((n, 1))], 1), .7)
-
-    # Static grass, in tiles so that hidden ones can be skipped.
+    # Static grass, in tiles so that hidden ones can be skipped. The shader sets each tuft on the
+    # land and hides those where no grass grows, so it all follows changes made in the game.
     m = 250000
     p = np.stack([rng.uniform(X0, X1, m), rng.uniform(Z0, Z1, m)], 1)
-    g = sample(grass, p)
-    p = p[rng.random(m) < g]
     n = len(p)
-    y = height(p)
     dry = sample(n1, p) * .6 + sample(n2, p) * .4 + rng.normal(0, .12, n)
     dry = smooth(.35, .85, dry)[:, None]
     tone = (np.array([.105, .165, .035]) * (1 - dry) + np.array([.36, .32, .13]) * dry) * rng.uniform(.75, 1.3, (n, 1))
@@ -407,13 +328,13 @@ def main():
     for a in range(8):
         for b_ in range(4):
             k = (tx == a) & (tz == b_)
-            write_bin(f"grass_{a}_{b_}", np.stack([p[k, 0], y[k] - .03, p[k, 1]], 1), np.stack([.8 + .3 * sz[k], sz[k], .8 + .3 * sz[k]], 1),
+            write_bin(f"grass_{a}_{b_}", np.stack([p[k, 0], np.full(k.sum(), -.03), p[k, 1]], 1), np.stack([.8 + .3 * sz[k], sz[k], .8 + .3 * sz[k]], 1),
                       rng.uniform(0, 6.28, k.sum()), np.concatenate([tone[k], np.ones((k.sum(), 1))], 1), .16)
 
     # Trees and bushes: woodland on the hill, hedgerow by the road, a few alone.
     cand = np.stack([rng.uniform(X0 + 4, X1 - 4, 9000), rng.uniform(Z0 + 3, Z1 - 5, 9000)], 1)
     dt, dr = tree_open.query(cand)[0], cKDTree(road_pts).query(cand)[0]
-    ok = (dt > 6.5) & (dr > 4.5) & (sample(pr, cand) > 1.25) & (sample(dyard, cand) > 5) & (sample(slope, cand) < 1.0)
+    ok = (dt > 6.5) & (dr > 4.5) & (sample(pr, cand) > 1.25) & (sample(dyard, cand) > 5) & (sample(dpad, cand) > 2.5) & (sample(slope, cand) < 1.0)
     for hx, hz in HOUSES:
         ok &= np.hypot(cand[:, 0] - hx, cand[:, 1] - hz) > 12
     ok &= cand[:, 1] < 40
@@ -426,29 +347,35 @@ def main():
     trees = np.array(chosen)
     kind = np.where((trees[:, 0] > 60) & (rng.random(len(trees)) < .6), 2, rng.integers(0, 2, len(trees)))
     th = height(trees)
-    for k in range(3):
-        s_ = kind == k
-        c = rng.uniform(.8, 1.15, (s_.sum(), 1)) * np.array([1, 1, 1]) * np.stack([rng.uniform(.9, 1.25, s_.sum()), np.ones(s_.sum()), rng.uniform(.8, 1.1, s_.sum())], 1)
-        write_bin(f"tree{k}", np.stack([trees[s_, 0], th[s_] - .1, trees[s_, 1]], 1), rng.uniform(.72, 1.15, s_.sum()),
-                  rng.uniform(0, 6.28, s_.sum()), np.concatenate([c, np.ones((s_.sum(), 1))], 1), .04)
+    items = []
+    for q_, k in zip(trees, kind):
+        items.append([f"tree{k}", q_[0], q_[1], rng.uniform(0, 6.28), rng.uniform(.72, 1.15), *(rng.uniform(.8, 1.15) * np.array([rng.uniform(.9, 1.25), 1, rng.uniform(.8, 1.1)]))])
     cand = np.stack([rng.uniform(X0 + 2, X1 - 2, 5000), rng.uniform(Z0 + 2, Z1 - 3, 5000)], 1)
     dt, dr = tree_open.query(cand)[0], cKDTree(road_pts).query(cand)[0]
-    ok = (dt > 4.2) & (dr > 2.9) & (sample(grass, cand) > .7) & (sample(dyard, cand) > 2.5)
+    ok = (dt > 4.2) & (dr > 2.9) & (sample(grass, cand) > .7) & (sample(dyard, cand) > 2.5) & (sample(dpad, cand) > 1)
     ok &= (rng.random(5000) < np.where((dr < 4.6), .5, .05))
     cand = cand[ok]
     n = len(cand)
-    write_bin("bush", np.stack([cand[:, 0], height(cand) - .1, cand[:, 1]], 1), rng.uniform(.5, 1.2, n), rng.uniform(0, 6.28, n),
-              np.concatenate([rng.uniform(.7, 1.2, (n, 1)) * np.array([1, 1, .9]), np.ones((n, 1))], 1), .1)
-
+    for q_ in cand:
+        k = rng.uniform(.7, 1.2)
+        items.append(["bush", q_[0], q_[1], rng.uniform(0, 6.28), rng.uniform(.5, 1.2), k, k, .9 * k])
+    turns = [.25, .1, -.5, -.15]
+    for i, (x, z) in enumerate(HOUSES):
+        items.append(["house_brick" if i % 2 == 0 else "house_stone", x, z, turns[i]])
+    items += [["station", 0, 44.1, 0], ["signal_box", 50, 40, 0], ["signal", -63.5, 42.9, math.pi], ["signal", 66, 49.4, 0],
+              ["halt", -30, -47.9, 0], ["colliery", -54, -38.6, math.pi], ["creamery", -33, -38.6, math.pi],
+              ["merchant", 47, 58.6, math.pi], ["goods_shed", 28, 58.6, math.pi],
+              ["church", -78, 6, .5], ["barn", 34, -2, -.3], ["water_tower", 67.5, 41.2, 0]]
+    for x, z in ((-20, 6), (-14, 2), (-25, 1), (-9, 8), (-16, 11), (0, 3)):
+        items.append(["cow" if x % 2 else "sheep", x, z, rng.uniform(0, 6.28)])
     data = {
         "edges": [np.round(resample(e, .25), 4).ravel().tolist() for e in EDGES],
         "links": [[list(a), [list(x) for x in b_]] for a, b_ in LINKS.items()],
         "rail_top": RAIL_TOP,
         "portals": [[p[0], p[1], math.atan2(-d[1], d[0])] for p, d in PORTALS],
         "tunnel": TUNNEL,
-        "houses": [[x, float(height(np.array([[x, z]], float))[0]), z] for x, z in HOUSES],
         "pond": [POND[0], -.75, POND[1], POND[2] * 1.6, POND[3] * 1.6],
-        "poles": [], "fence": [],
+        "road": np.round(resample(road_pts, 1.0), 3).ravel().tolist(),
     }
     back = resample(EDGES[4], .25)
     t = tangents(back)
@@ -457,7 +384,8 @@ def main():
         nn = np.array([-t[i, 1], t[i, 0]])
         a, b_ = back[i] + nn * 4.3, back[i] - nn * 4.3
         c = a if np.hypot(*(a * [.6, 1])) < np.hypot(*(b_ * [.6, 1])) else b_
-        data["poles"].append([c[0], float(height(c[None])[0]), c[1], math.atan2(-t[i, 1], t[i, 0])])
+        if not -48 < c[0] < -12:
+            items.append(["telegraph", c[0], c[1], math.atan2(-t[i, 1], t[i, 0])])
     rt = tangents(road_pts)
     cum = arclen(road_pts)
     for side in (-1, 1):  # field fences beside the lane, in 4 cm bays
@@ -469,8 +397,10 @@ def main():
                 continue
             if YARD[0] - 3 < m[0] < YARD[1] + 3 and m[1] > 20:
                 continue
-            ya, yb = height(a[None])[0], height(b_[None])[0]
-            data["fence"].append([a[0], float(ya), a[1], b_[0], float(yb), b_[1]])
+            if min(max(max(a_ - m[0], m[0] - b2), max(c_ - m[1], m[1] - d2)) for a_, b2, c_, d2 in PADS) < 1:
+                continue
+            items.append(["fence", a[0], a[1], math.atan2(-(b_[1] - a[1]), b_[0] - a[0])])
+    data["items"] = [[i[0]] + [round(float(v), 3) for v in i[1:]] for i in items]
     json.dump(data, open(os.path.join(ASSETS, "layout.json"), "w"))
 
 

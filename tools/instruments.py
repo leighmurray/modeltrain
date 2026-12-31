@@ -74,9 +74,27 @@ def plate():
     img.resize((w, h), Image.LANCZOS).save(f"{OUT}/plate.png")
 
 
+def timber():
+    """A varnished tray with a brass edge, cut as a nine-patch."""
+    n = 256
+    r = np.random.default_rng(9)
+    g = np.asarray(Image.fromarray((r.random((64, 5)) * 255).astype(np.uint8)).resize((n * 2, n * 2), Image.BICUBIC)) / 255
+    f = np.asarray(Image.fromarray((r.random((n, 9)) * 255).astype(np.uint8)).resize((n * 2, n * 2), Image.BICUBIC)) / 255
+    c = np.array([74, 40, 22])[None, None] * (.72 + .3 * g + .16 * f)[..., None]
+    img = Image.fromarray(c.clip(0, 255).astype(np.uint8)).convert("RGBA")
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle((3, 3, 2 * n - 4, 2 * n - 4), 20, outline=(205, 158, 82, 255), width=7)
+    d.rounded_rectangle((11, 11, 2 * n - 12, 2 * n - 12), 14, outline=(38, 19, 9, 255), width=4)
+    m = Image.new("L", (2 * n, 2 * n), 0)
+    ImageDraw.Draw(m).rounded_rectangle((1, 1, 2 * n - 2, 2 * n - 2), 21, fill=255)
+    img.putalpha(m)
+    img.resize((n, n), Image.LANCZOS).save(f"{OUT}/timber.png")
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     dial("dial_steam", 250, 50, 10, "BOILER", "LBS PER SQ IN", red=200)
     dial("dial_speed", 100, 20, 5, "SPEED", "KM PER HOUR")
     dial("dial_vacuum", 30, 5, 1, "VACUUM", "INCHES", band=(19, 23))
     plate()
+    timber()

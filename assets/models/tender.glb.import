@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://djapo4hy7yamg"
-path="res://.godot/imported/rails.glb-26ca9a75ac5974590aa1a0cffaaa71d6.scn"
+uid="uid://ne6lbvsfm83g"
+path="res://.godot/imported/tender.glb-1e196bffda71eabffa344792ab556a5a.scn"
 
 [deps]
 
-source_file="res://assets/models/rails.glb"
-dest_files=["res://.godot/imported/rails.glb-26ca9a75ac5974590aa1a0cffaaa71d6.scn"]
+source_file="res://assets/models/tender.glb"
+dest_files=["res://.godot/imported/tender.glb-1e196bffda71eabffa344792ab556a5a.scn"]
 
 [params]
 

@@ -12,6 +12,7 @@ func ok(good: bool, what: String) -> void:
 
 
 const Train = preload("res://scripts/train.gd")
+const TrackPlan = preload("res://scripts/track.gd")
 const DT := 1.0 / 60.0
 var passenger: Array = []
 var goods: Array = []
@@ -36,7 +37,18 @@ func lay(m, rows: Array) -> void:
 			v.reverser = 1.0
 			v.brake = 0.0
 			v.pressure = 192.0
-		r.trains.append(Train.new(m.plan, row[0].duplicate(), row[1], row[2], row[3]))
+		# the back of the main line is in two parts, cut where the works siding leaves it
+		var edge: int = row[1]
+		var d: float = row[3]
+		var first: float = m.plan.edges[4].len
+		if edge == 4 and row[2] < 0:
+			d = first + m.plan.edges[5].len - d
+		if edge == 4 and d > first:
+			edge = 5
+			d -= first
+		if row[2] < 0:
+			d = m.plan.edges[edge].len - d
+		r.trains.append(Train.new(m.plan, row[0].duplicate(), edge, row[2], d))
 	m._pose_all()
 
 
@@ -75,7 +87,7 @@ func _shunting(m) -> void:
 	r.trains.append(r.trains[0].cut(3))
 	ok(r.trains[1].cars == passenger and before.distance_to(r.trains[1].behind(r.trains[1].origins[0])) < 0.01, "uncoupling parts them without moving anything")
 	# back on to it, buffers first, from the other end and facing the other way
-	lay(m, [[passenger, 4, 1, 120.0], [goods, 4, -1, m.plan.edges[4].len - 145.0]])
+	lay(m, [[passenger, 4, 1, 120.0], [goods, 4, -1, m.plan.edges[4].len + m.plan.edges[5].len - 145.0]])
 	r.trains[0].speed = 4.0
 	run(m, 8.0)
 	ok(r.trains.size() == 1 and goods[0].face * passenger[0].face == -1, "engines couple nose to nose")
@@ -112,9 +124,10 @@ func _clearance(m) -> void:
 	await physics_frame
 	var space: PhysicsDirectSpaceState3D = m.get_world_3d().direct_space_state
 	var skip: Array = m.railway.vehicles.map(func(v): return v.body.get_rid())
-	skip.append(m.railway.stops.get_rid())
+	for s in m.works.stops.values():
+		skip.append(s[0].get_rid())
 	var found := {}
-	for e in m.plan.edges.size():
+	for e in m.plan.alive():
 		var x := 0.0
 		while x < m.plan.edges[e].len - 1.0:
 			var a: Vector2 = m.plan.at(e, x)
@@ -136,11 +149,12 @@ func _tunnel(m) -> void:
 	var to: float = m.layout.tunnel[1]
 	var worst := 0.0
 	for i in 200:
-		var d := lerpf(from - 20.0, to + 20.0, i / 199.0)
+		var d := lerpf(from - 20.0, to + 15.0, i / 199.0)
 		var p: Vector2 = m.plan.at(4, d)
 		var want := minf(d - from, to - d)
 		if want > 0.0:
 			worst = maxf(worst, absf(m.depth(Vector3(p.x, 1, p.y)) - want))
+			worst = maxf(worst, p.distance_to(m.in_tunnel((d - from) / (to - from))))
 		elif m.depth(Vector3(p.x, 1, p.y)) > 0.2:
 			worst = 99.0
 	ok(worst < 0.3, "tunnel depth follows the line (within %.2f cm)" % worst)
@@ -160,7 +174,7 @@ func _tunnel(m) -> void:
 func _crashes(m) -> void:
 	var r = m.railway
 	seed(5)
-	lay(m, [[passenger, 4, 1, 120.0], [goods, 4, -1, m.plan.edges[4].len - 145.0]])
+	lay(m, [[passenger, 4, 1, 120.0], [goods, 4, -1, m.plan.edges[4].len + m.plan.edges[5].len - 145.0]])
 	r.trains[0].speed = 18.0
 	r.trains[1].speed = 16.0
 	await watch(m, 7.0)
@@ -192,16 +206,124 @@ func _crashes(m) -> void:
 	lay(m, [[passenger, 4, 1, 200.0], [goods, 3, 1, 50.0]])
 	r.trains[1].speed = 14.0
 	await watch(m, 4.0)
-	ok(goods[0].wrecked and not r.stops.freeze, "a fast one goes through them")
+	ok(goods[0].wrecked and not m.works.stops[Vector2i(3, 1)][0].freeze, "a fast one goes through them")
 	r.rerail()
 	await watch(m, 4.0)
 	r.derailing = false
-	lay(m, [[passenger, 4, 1, 120.0], [goods, 4, -1, m.plan.edges[4].len - 145.0]])
+	lay(m, [[passenger, 4, 1, 120.0], [goods, 4, -1, m.plan.edges[4].len + m.plan.edges[5].len - 145.0]])
 	r.trains[0].speed = 18.0
 	r.trains[1].speed = 16.0
 	run(m, 4.0)
 	ok(not r.is_wrecked(), "with crashes off, nothing derails")
 	r.derailing = true
+
+
+## Lay, join, undo and lift track; shape land; place things; save and restore.
+func _building(m) -> void:
+	var b = m.builder
+	var plan = m.plan
+	lay(m, [[passenger, 4, 1, 120.0], [goods, 3, 1, 70.0]])
+	var stood: Vector2 = r_pos(m, 0)
+	var edges: int = plan.alive().size()
+	b.start = b._snap(Vector2(-10, 46))          # out of the platform line
+	b.under = Vector2(30, 34)
+	var p: Dictionary = b._propose()
+	ok(p.why != "", "track through the station is refused (%s)" % p.why)
+	# a spur off the back straight towards the pond
+	b.start = b._snap(Vector2(-10, -46))
+	ok(b.start.has("edge"), "the pointer finds the main line")
+	b._stop_track()
+	b.start = b._snap(Vector2(-64, -40.8))
+	ok(b.start.has("end"), "and the end of the siding")
+	var x := TrackPlan.curve(Vector2(0, 0), Vector2.RIGHT, Vector2(60, 25), Vector2.RIGHT)
+	ok(x[0].distance_to(Vector2.ZERO) < 0.01 and x[-1].distance_to(Vector2(60, 25)) < 0.01 and TrackPlan.tightest(TrackPlan.even(x)) > 30.0, "an S-curve joins two straights smoothly")
+	b.start = {}
+	b.under = Vector2(-12, 14)
+	b._click_track()
+	b.under = Vector2(18, 16)
+	b._show_track()
+	b._click_track()
+	ok(plan.alive().size() == edges + 1 and b.start.has("end"), "track is laid on open ground, ready to go on")
+	var laid: int = plan.edges.size() - 1
+	ok(absf(m.land.at(3.0, 15.0)) < 0.05, "and the land is pressed flat for it")
+	b._stop_track()
+	b.undo()
+	ok(plan.alive().size() == edges and not plan.edges[laid], "undo lifts it")
+	# a siding off the platform line's loop, which has a train standing on the next edge
+	var hit: Array = plan.nearest(Vector2(-90, 7), 60.0)
+	b.start = b._snap(plan.at(5, 150.0))
+	var h: Vector2 = plan.heading(5, 150.0)
+	var target: Vector2 = plan.at(5, 150.0) + h * 40.0 + h.orthogonal() * -26.0
+	if target.length() > plan.at(5, 150.0).length():
+		target = plan.at(5, 150.0) + h * 40.0 + h.orthogonal() * 26.0
+	b.under = target
+	p = b._propose()
+	print("      branch: ", p.why, " radius ", TrackPlan.tightest(p.pts) if p.pts.size() > 9 else 0.0)
+	var n: int = plan.points.size()
+	var far: Vector2i = b.lay(p.pts, b.start, p.b)
+	ok(plan.points.size() == n + (1 if plan.links[far].is_empty() else 2) and plan.links[Vector2i(far.x, 0)].size() == 1, "a branch cuts in and makes a set of points")
+	ok(r_pos(m, 0).distance_to(stood) < 0.01, "trains stay where they are")
+	for f in plan.links:
+		for to in plan.links[f]:
+			if plan.end_pos(f).distance_to(plan.end_pos(to)) > 0.05 or not f in plan.links[to]:
+				ok(false, "joint %s to %s" % [f, to])
+	# run a train over it both ways
+	var stem: Vector2i = plan.links[Vector2i(far.x, 0)][0]
+	plan.points[stem] = plan.links[stem].find(Vector2i(far.x, 0))
+	var t = Train.new(plan, [goods[1]], far.x, 1, plan.edges[far.x].len - 1.0)
+	m.railway.trains[1].cars.erase(goods[1])
+	m.railway.trains[1]._measure()
+	ok(t.settle(), "wagons can stand on the branch")
+	b.undo()
+	ok(plan.points.size() == n, "and undo removes the points")
+	lay(m, [[passenger, 4, 1, 120.0], [goods, 3, 1, 70.0]])
+	ok(b.why_keep(0) == "" and b.why_keep(3) != "" and b.why_keep(4) != "", "track under a train, or in the tunnel, cannot be lifted")
+	b.under = Vector2(30, 46)
+	b._remove()
+	ok(not plan.edges[0], "empty track can")
+	b.undo()
+	ok(plan.edges[0] and plan.onward(Vector2i(0, 1)).x == 4 and plan.links[Vector2i(4, 0)].size() == 2, "and goes back joined up")
+
+	var y: float = m.land.at(-75, 12)
+	b.pick("land")
+	b.brush = "raise"
+	b.under = Vector2(-75, 12)
+	b._press()
+	for i in 60:
+		b._shape(DT)
+	b._release()
+	ok(m.land.at(-75, 12) > y + 5.0, "the land rises under the brush")
+	b.undo()
+	ok(absf(m.land.at(-75, 12) - y) < 0.01, "and undo puts it back")
+	m.money = 500
+	var count: int = m.scenery.items.size()
+	b.kind = "house_brick"
+	b.turn = 0.4
+	b.under = Vector2(-60, 12)
+	b.last = Vector2.INF
+	b._place()
+	ok(m.scenery.items.size() >= count - 12 and m.money == 485, "a house is built and paid for")
+	b.undo()
+	ok(m.scenery.items.size() == count and m.money == 500, "and taken back")
+	b.kind = "halt"
+	b.under = plan.at(5, 60.0) + Vector2(0, -3)
+	var s: Array = b._spot()
+	ok(s.size() == 2 and absf(plan.nearest(s[0], 5.0)[0] - 1.9) < 0.05, "a halt lines up beside the track")
+	b.pick("track")
+
+	goods[1].load = {"cargo": "coal"}
+	var kept: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
+	var where: Array = m.railway.trains.map(func(q): return q.behind(0.0))
+	m.from_dict(kept)
+	ok(m.railway.trains.size() == 2 and range(2).all(func(i): return m.railway.trains[i].behind(0.0).distance_to(where[i]) < 0.01), "saving and loading puts every train back")
+	ok(m.scenery.items.size() == count and m.plan.alive().size() == edges + 2, "and the layout with it")
+	passenger = m.railway.trains[0].cars.duplicate()
+	goods = m.railway.trains[1].cars.duplicate()
+	ok(goods[1].load.get("cargo", "") == "coal" and goods[0].number == 56, "and what the wagons carry")
+
+
+func r_pos(m, i: int) -> Vector2:
+	return m.railway.trains[i].behind(0.0)
 
 
 ## Work the levers on screen with a mouse.
@@ -235,7 +357,7 @@ func _controls(m) -> void:
 	ok(m.engine().whistle.emitting, "steam shows at the engine's whistles")
 	m.whistling = false
 	ok(blowing and not m.whistling, "the whistle blows while its chain is held")
-	lay(m, [[passenger, 4, 1, 200.0], [goods, 4, 1, 300.0]])   # clear of the points
+	lay(m, [[passenger, 4, 1, 160.0], [goods, 4, 1, 300.0]])   # clear of the points
 	var was: Array = m.plan.points.values()
 	for i in 3:
 		_mouse(frame, frame.parts["Lever%d" % i].global_position + Vector3(0, 3, 0), "down")
@@ -279,7 +401,7 @@ func _initialize() -> void:
 		worst = maxf(worst, was.distance_to(t.behind(0.0)))
 		for s in t.segs:
 			seen[s[0]] = true
-	ok(seen.has(0) and seen.has(4) and not r.is_wrecked(), "the passenger train laps the main line")
+	ok(seen.has(0) and seen.has(4) and seen.has(5) and not r.is_wrecked(), "the passenger train laps the main line")
 	ok(worst < 0.6 and worst > 0.1, "it moves smoothly (largest step %.2f cm)" % worst)
 	passenger[0].regulator = 0.0
 	passenger[0].brake = 1.0
@@ -337,6 +459,8 @@ func _initialize() -> void:
 	ok(passenger[0].rods.size() == 6, "the valve gear is connected")
 	await _clearance(m)
 	_tunnel(m)
+	_building(m)
+	await process_frame
 	await _controls(m)
 	print("%d failed" % fails)
 	quit(1 if fails else 0)

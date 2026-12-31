@@ -58,15 +58,21 @@ const TABLE := {
 	"CabCopper": ["c4754a", 0.24, 1.0, {"grime": 0.1}],
 	"CabWood": ["a35c34", 0.3, 0.0, {"map": "wood", "tile": 14.0, "clearcoat": 0.6, "normal_depth": 0.5, "grime": 0.1}],
 	"CabPlate": ["0f1011", 0.35, 0.0, {"grime": 0.1}],
+	"TankPaint": ["d9d6cb", 0.3, 0.0, {"clearcoat": 0.4, "grime": 0.35, "dust": 0.35, "dust_top": 2.4}],
+	"BrakeGrey": ["8b8f90", 0.72, 0.0, {"map": "wood", "tile": 5.0, "grime": 0.45, "dust": 0.35, "dust_top": 2.6}],
+	"BarnRed": ["7a3226", 0.8, 0.0, {"map": "wood", "tile": 6.0, "grime": 0.5}],
+	"CreamWall": ["d5c9a8", 0.85, 0.0, {"grime": 0.45}], "Straw": ["b59a55", 0.95, 0.0, {"grime": 0.3}],
+	"Sack": ["8d7a58", 0.95, 0.0, {"grime": 0.3}], "Wool": ["d8d1bf", 1.0, 0.0, {"grime": 0.3}],
 	"Interior": ["14110e", 0.9, 0.0, {"glow": Color("ffb765"), "night": 1.6}],
 	"Lamp": ["f3e6c4", 0.3, 0.0, {"glow": Color("ffc67d"), "night": 7.0}],
 	"LampRed": ["6e0f0a", 0.2, 0.0, {"glow": Color("ff2a12"), "night": 5.0}],
 }
 
 # These carry their own darkness, painted in when the layout was built.
-const BAKED := ["Bore", "Ballast", "BallastStone", "Sleeper", "RailSide", "RailHead"]
+const BAKED := ["Bore"]
 
 var tunnel := Vector4.ZERO
+var plain: Array = []       # materials that carry their own darkness
 var cache := {}
 var night_glow: Array = []  # [material, energy] pairs that light up in the evening
 var noise: Texture2D = load(TEX + "noise.png")
@@ -116,6 +122,8 @@ func _surface(name: String, row: Array, colour: String) -> ShaderMaterial:
 	m.set_shader_parameter("noise_map", noise)
 	if not name in BAKED:
 		m.set_shader_parameter("tunnel", tunnel)
+	else:
+		plain.append(m)
 	for k in row[3]:
 		var v = row[3][k]
 		if k == "map":
@@ -147,6 +155,13 @@ func dress_mesh(mesh: Mesh) -> Mesh:
 	for i in mesh.get_surface_count():
 		mesh.surface_set_material(i, get_material(mesh.surface_get_material(i).resource_name))
 	return mesh
+
+
+func set_tunnel(t: Vector4) -> void:
+	tunnel = t
+	for m in cache.values():
+		if m is ShaderMaterial and m.shader == SURFACE and not m in plain:
+			m.set_shader_parameter("tunnel", t)
 
 
 func set_night(k: float) -> void:

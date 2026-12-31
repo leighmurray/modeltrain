@@ -38,7 +38,7 @@ func _measure() -> void:
 
 
 func mass() -> float:
-	return cars.reduce(func(a, c): return a + c.spec.mass, 0.0)
+	return cars.reduce(func(a, c): return a + c.weight(), 0.0)
 
 
 func engines() -> Array:

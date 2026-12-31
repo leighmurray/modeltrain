@@ -3,9 +3,21 @@ extends Node
 ## and brakes; tools/audio.py makes the samples from recordings of real locomotives.
 
 const AUDIO := "res://assets/audio/"
-const DRIVER_TURN := TAU * 0.88
 const JOINT := 22.0          # cm between rail joints: a 60 ft rail to scale
 const FAR := -60.0
+const Sound = preload("res://scripts/sounds.gd")
+
+
+## A player that sits in the scene. How loud it is comes from Main.near(); the engine only
+## has to place it left or right of the listener.
+static func source(s: AudioStream) -> AudioStreamPlayer3D:
+	var p := AudioStreamPlayer3D.new()
+	p.stream = s
+	p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+	p.attenuation_filter_cutoff_hz = 20500.0
+	p.panning_strength = 1.4
+	p.max_db = 6.0
+	return p
 
 
 class Voice extends Node:
@@ -16,6 +28,7 @@ class Voice extends Node:
 	var chuffs: Array = []
 	var next_chuff := 0
 	var beat := 0
+	var turn_of := 5.5       # distance for one turn of the driving wheels
 	var cocks := 0.0
 	var was_moving := false
 	var last_vacuum := 21.0
@@ -24,6 +37,7 @@ class Voice extends Node:
 
 	func _init(t, b: Dictionary) -> void:
 		train = t
+		turn_of = TAU * t.spec.driver
 		bank = b
 
 	func _ready() -> void:
@@ -37,19 +51,19 @@ class Voice extends Node:
 			echoes.append(_player(null))
 		beat = _beats()
 
-	func _player(s: AudioStream) -> AudioStreamPlayer:
-		var p := AudioStreamPlayer.new()
-		p.stream = s
-		add_child(p)
+	func _player(s: AudioStream) -> AudioStreamPlayer3D:
+		var p: AudioStreamPlayer3D = Sound.source(s)
+		p.position = train.spec.chimney
+		train.body.add_child(p)
 		return p
 
 	func _beats() -> int:
-		return floori(train.rolled / DRIVER_TURN * 4.0)
+		return floori(train.rolled / turn_of * 4.0)
 
 	func _hold(id: String, amount: float, top_db: float, near: float, delta: float, pitch := 1.0) -> void:
 		var want := FAR if amount < 0.004 else top_db + linear_to_db(clampf(amount, 0.0, 1.0)) + near
 		level[id] = lerpf(level[id], want, 1.0 - exp(-delta * 9.0))
-		var p: AudioStreamPlayer = loops[id]
+		var p: AudioStreamPlayer3D = loops[id]
 		if level[id] < -52.0:
 			p.stop()
 			return
@@ -65,7 +79,7 @@ class Voice extends Node:
 			near -= 15.0 * cover
 		var v := absf(train.speed)
 		var steam: float = train.effort()
-		var rate := v / DRIVER_TURN * 4.0
+		var rate := v / turn_of * 4.0
 		var moving := v > 0.05
 		if moving and not was_moving and steam > 0.02:
 			cocks = 4.0          # the driver blows the water out of the cylinders on starting
@@ -79,7 +93,7 @@ class Voice extends Node:
 				_chuff(rate, steam, near)
 				if cover > 0.05 and (rate < 4.5 or beat % 2 == 0):
 					_echo(steam, (near if with_us else outside - 4.0) + linear_to_db(cover))
-		var turn: float = train.rolled / DRIVER_TURN * 4.0
+		var turn: float = train.rolled / turn_of * 4.0
 		var pulse := pow(0.5 + 0.5 * cos(TAU * (turn - 0.15)), 2.0)
 
 		_hold("simmer", 1.0 if not moving else 0.5, -25.0, near, delta)
@@ -93,7 +107,7 @@ class Voice extends Node:
 
 	## The same beat coming back off the brickwork.
 	func _echo(steam: float, near: float) -> void:
-		var p: AudioStreamPlayer = echoes[next_echo]
+		var p: AudioStreamPlayer3D = echoes[next_echo]
 		next_echo = (next_echo + 1) % echoes.size()
 		p.stream = bank["echo_%d" % posmod(beat, 4)]
 		p.volume_db = near - 26.0 + 9.0 * pow(steam, 0.55)
@@ -104,7 +118,7 @@ class Voice extends Node:
 	func _chuff(rate: float, steam: float, near: float) -> void:
 		var q := posmod(beat, 4)
 		var length := "slow" if rate < 2.4 else ("mid" if rate < 5.5 else "fast")
-		var p: AudioStreamPlayer = chuffs[next_chuff]
+		var p: AudioStreamPlayer3D = chuffs[next_chuff]
 		next_chuff = (next_chuff + 1) % chuffs.size()
 		p.stream = bank["chuff_%s_%d" % [length, q]]
 		# Beats run together into a roar as the wheels gather speed.
@@ -117,10 +131,11 @@ var bank := {}
 var voices := {}
 var loops := {}
 var level := {}
-var pool: Array = []
+var pool: Array = []         # placed in the scene as they are needed
 var next := 0
 var passed := {}             # vehicle -> rail joints each axle has gone over
-var horn: AudioStreamPlayer
+var horn: AudioStreamPlayer3D    # moves to the whistle of whichever engine is blowing
+var blower = null
 var horn_on := false
 var horn_level := 0.0
 
@@ -145,10 +160,9 @@ func _ready() -> void:
 		add_child(loops[id])
 		level[id] = FAR
 	for i in 14:
-		pool.append(AudioStreamPlayer.new())
+		pool.append(source(null))
 		add_child(pool[i])
-	horn = AudioStreamPlayer.new()
-	horn.stream = bank.whistle_hold
+	horn = source(bank.whistle_hold)
 	add_child(horn)
 
 
@@ -191,7 +205,7 @@ func run_wheels(railway, near_at: Callable, delta: float) -> void:
 				if j != passed[c][i]:
 					passed[c][i] = j
 					if v > 0.6:
-						_play("joint_%d" % (randi() % 3), near_at.call(c.body.global_position) - 21.0 + 7.0 * smoothstep(1.0, 20.0, v) + (2.0 if c.is_engine else 0.0) + randf_range(-1.5, 1.0), randf_range(0.93, 1.06) * (0.88 if c.is_engine else 1.0))
+						_play("joint_%d" % (randi() % 3), near_at.call(c.body.global_position) - 21.0 + 7.0 * smoothstep(1.0, 20.0, v) + (2.0 if c.is_engine else 0.0) + randf_range(-1.5, 1.0), randf_range(0.93, 1.06) * (0.88 if c.is_engine else 1.0), c.body.global_position)
 	var scraping := FAR
 	for v in railway.vehicles:
 		if v.wrecked and not v.body.sleeping and v.body.get_contact_count() > 0:
@@ -216,8 +230,9 @@ func _loop(id: String, want: float, pitch: float, delta: float) -> void:
 
 
 ## Play a short sound on the next free player of a small shared pool.
-func _play(id: String, db: float, pitch := 1.0) -> void:
-	var p: AudioStreamPlayer = pool[next]
+func _play(id: String, db: float, pitch := 1.0, at := Vector3.INF) -> void:
+	var p: AudioStreamPlayer3D = pool[next]
+	p.global_position = at if at.is_finite() else get_viewport().get_camera_3d().global_position + Vector3.FORWARD * 0.01
 	next = (next + 1) % pool.size()
 	p.stream = bank[id]
 	p.volume_db = db
@@ -226,19 +241,19 @@ func _play(id: String, db: float, pitch := 1.0) -> void:
 
 
 ## Buffers meeting, then the shock running back through the couplings.
-func clash(near: float, force: float) -> void:
+func clash(at: Vector3, near: float, force: float) -> void:
 	var db := near - 24.0 + 14.0 * clampf(force / 10.0, 0.0, 1.0)
-	_play("buffers_%d" % (randi() % 2), db, randf_range(0.94, 1.05))
+	_play("buffers_%d" % (randi() % 2), db, randf_range(0.94, 1.05), at)
 	for i in 2:
-		get_tree().create_timer(0.07 + 0.09 * i).timeout.connect(func(): _play("buffers_%d" % (i % 2), db - 6.0 - 4.0 * i, randf_range(1.0, 1.12)))
+		get_tree().create_timer(0.07 + 0.09 * i).timeout.connect(func(): _play("buffers_%d" % (i % 2), db - 6.0 - 4.0 * i, randf_range(1.0, 1.12), at))
 
 
-func crash(near: float, force: float) -> void:
-	_play("crash", near - 19.0 + 10.0 * clampf(force / 25.0, 0.0, 1.0), lerpf(1.12, 0.86, clampf(force / 30.0, 0.0, 1.0)))
+func crash(near: float, force: float, at := Vector3.INF) -> void:
+	_play("crash", near - 19.0 + 10.0 * clampf(force / 25.0, 0.0, 1.0), lerpf(1.12, 0.86, clampf(force / 30.0, 0.0, 1.0)), at)
 
 
-func knock(near: float, force: float) -> void:
-	_play("impact_%d" % (randi() % 3), near - 30.0 + 18.0 * clampf(force / 14.0, 0.0, 1.0), randf_range(0.85, 1.12))
+func knock(near: float, force: float, at := Vector3.INF) -> void:
+	_play("impact_%d" % (randi() % 3), near - 30.0 + 18.0 * clampf(force / 14.0, 0.0, 1.0), randf_range(0.85, 1.12), at)
 
 
 func _process(delta: float) -> void:
@@ -248,12 +263,25 @@ func _process(delta: float) -> void:
 		return
 	if not horn.playing:
 		horn.play()
-	horn.volume_db = -5.0 + linear_to_db(horn_level)
+	if blower:
+		horn.global_position = blower.body.to_global(blower.spec.whistle)
+		horn.volume_db = get_parent().near(horn.global_position) - 7.0 + linear_to_db(horn_level)
 	horn.pitch_scale = 0.93 + 0.07 * sqrt(horn_level)   # it scoops up to the note as steam arrives
 
 
-func whistle(on: bool) -> void:
+func whistle(on: bool, e = null) -> void:
 	horn_on = on
+	if on:
+		blower = e
+
+
+func forget() -> void:
+	for v in voices.values():
+		v.queue_free()
+	voices.clear()
+	passed.clear()
+	blower = null
+	horn_on = false
 
 
 func _once(id: String, db: float) -> void:

@@ -23,17 +23,41 @@ var vehicles: Array = []
 var links: Array = []        # couplings still holding between wrecked vehicles
 var wrecks: Array = []       # [[vehicle, face], ...] for each train as it was before it crashed
 var derailing := true
-var stops: RigidBody3D       # the buffer stops at the end of the siding
-var stops_home := Transform3D()
-var tunnel := Vector2.ZERO   # hidden stretch of edge 4
+var game                     # for the buffer stops and to know what is out of sight
 var recent := {}             # vehicle -> time of its last knock
 
 
-func add(kinds: Array, edge: int, dir: int, front_at: float) -> Array:
-	var made := kinds.map(func(k): return Vehicle.new(k))
-	vehicles.append_array(made)
-	trains.append(Train.new(plan, made, edge, dir, front_at))
-	return made
+## Couple some vehicles together on the track.
+func put(cars: Array, edge: int, dir: int, front_at: float):
+	for c in cars:
+		if not c in vehicles:
+			vehicles.append(c)
+	var t := Train.new(plan, cars, edge, dir, front_at)
+	trains.append(t)
+	return t
+
+
+## Cut an edge of the plan in two, keeping every train where it stands.
+func split_edge(edge: int, dist: float) -> int:
+	var id := plan.split(edge, dist)
+	for t in trains:
+		var run := []
+		for g in t.segs:
+			if g[0] != edge:
+				run.append(g)
+			elif g[1] > 0:
+				run.append_array([[edge, 1], [id, 1]])
+			else:
+				run.append_array([[id, -1], [edge, -1]])
+		t.segs = run
+		t.settle()
+	return id
+
+
+func to_dict() -> Dictionary:
+	var rows := vehicles.map(func(v): return {"kind": v.kind, "id": v.id, "number": v.number, "colour": v.colour, "face": v.face, "load": v.load.duplicate(),
+		"riders": v.riders.duplicate(), "crew": v.crew, "reverser": v.reverser, "pressure": v.pressure})
+	return {"vehicles": rows, "trains": trains.map(func(t): return {"cars": t.cars.map(func(c): return vehicles.find(c)), "segs": t.segs.duplicate(true), "offset": t.offset})}
 
 
 func is_wrecked() -> bool:
@@ -192,11 +216,13 @@ func _end_of_line(t, front: bool) -> void:
 	var at := _spot(t, 0.0 if front else t.length)
 	_shut_off(t)
 	if derailing and hard > STOPS_HOLD:
-		if stops:
-			stops.freeze = false
+		var e: Array = t.end_at(front)
+		var stop: Array = game.works.stops.get(Vector2i(e[0], 1 if e[2] > 0 else 0), [])
+		if not stop.is_empty():
+			stop[0].freeze = false
 			var d: Vector2 = t.heading(0.0 if front else t.length) * (1.0 if front else -1.0)
-			stops.linear_velocity = Vector3(d.x, 0.35, d.y) * hard
-			stops.angular_velocity = Vector3(0, randf_range(-1, 1), -hard * 0.2)
+			stop[0].linear_velocity = Vector3(d.x, 0.35, d.y) * hard
+			stop[0].angular_velocity = Vector3(0, randf_range(-1, 1), -hard * 0.2)
 		_derail(t, front, hard)
 		_burst(at, hard)
 		said.emit("Through the buffer stops!")
@@ -333,7 +359,7 @@ func _hit_wreckage(t, front: bool) -> bool:
 			if closing <= 0.0:
 				return false
 			if derailing and closing > CRASH_ABOVE * 0.75:
-				v.body.apply_central_impulse(dir * closing * 0.5 * minf(v.spec.mass, t.mass()))
+				v.body.apply_central_impulse(dir * closing * 0.5 * minf(v.weight(), t.mass()))
 				_derail(t, front, closing * 0.7)
 				_burst(nose, closing)
 			else:
@@ -382,9 +408,9 @@ func rerail() -> void:
 	for l in links:
 		l[0].queue_free()
 	links.clear()
-	if stops:
-		stops.freeze = true
-		stops.global_transform = stops_home
+	for s in game.works.stops.values():
+		s[0].freeze = true
+		s[0].global_transform = s[1]
 	for w in wrecks:
 		var mine: Array = w.map(func(row): return row[0])
 		for t in trains.duplicate():   # pieces of it that stayed on the rails
@@ -400,7 +426,10 @@ func rerail() -> void:
 			centre += row[0].body.global_position / back.size()
 			row[0].face = row[1]
 		var cars: Array = back.map(func(row): return row[0])
-		var t = _find_room(cars, Vector2(centre.x, centre.z))
+		var t = find_room(cars, Vector2(centre.x, centre.z))
+		if t == null:
+			said.emit("There is no room on the track for that train")
+			continue
 		t.held = true
 		t.vacuum = 21.0
 		trains.append(t)
@@ -414,16 +443,17 @@ func rerail() -> void:
 			c.brake = 0.0
 			c.reverser = 1.0
 			c.pressure = maxf(c.pressure, 175.0)
-	wrecks.clear()
+	wrecks = wrecks.filter(func(w): return w.any(func(row): return row[0].wrecked))
 
 
-func _find_room(cars: Array, near: Vector2):
+## Somewhere clear for these vehicles to stand, near a place; null if there is none.
+func find_room(cars: Array, near: Vector2):
 	var best = null
 	var best_cost := INF
 	var taken := PackedVector2Array()
 	for t in trains:
 		taken.append_array(t.samples())
-	for edge in plan.edges.size():
+	for edge in plan.alive():
 		var l: float = plan.edges[edge].len
 		var probe = Train.new(plan, cars, edge, 1, l, false)
 		var need: float = probe.length
@@ -443,13 +473,13 @@ func _find_room(cars: Array, near: Vector2):
 					break
 			if clear:
 				cost = pts[pts.size() / 2].distance_to(near)
-				if edge == 4 and at > tunnel.x and at - need < tunnel.y:
+				if game.hidden(pts[0]) or game.hidden(pts[-1]) or game.hidden(pts[pts.size() / 2]):
 					cost += 400.0      # not where nobody can see it
 			if cost < best_cost:
 				best_cost = cost
 				best = [edge, at]
 			at += 7.0
 	if best == null:
-		best = [4, 60.0]
+		return null
 	return Train.new(plan, cars, best[0], 1, best[1])
 

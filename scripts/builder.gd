@@ -1,0 +1,637 @@
+extends Node3D
+## Building mode: the tools for laying track, placing things and shaping the land.
+
+const TrackPlan = preload("res://scripts/track.gd")
+const Trackwork = preload("res://scripts/trackwork.gd")
+const Scenery = preload("res://scripts/scenery.gd")
+const MIN_RADIUS := 30.0
+const BESIDE := 5.2             # spacing of parallel tracks
+const HELP := {
+	"track": "Click to start, then click to lay. It joins on to track it touches. Right-click to finish.",
+	"place": "Click to put it down. Q and E turn it.",
+	"land": "Drag to shape the land. Dig low enough and it fills with water.",
+	"remove": "Click anything to take it away. Track must be empty.",
+}
+const LAND := [["raise", "Raise"], ["lower", "Dig"], ["level", "Level"], ["smooth", "Smooth"], ["grass", "Grass"], ["earth", "Earth"], ["gravel", "Gravel"], ["rock", "Rock"]]
+
+var game
+var open := false
+var tool := "track"
+var kind := "tree0"
+var brush := "raise"
+var brush_size := 8.0
+var turn := 0.0
+var start := {}                 # where the next piece of track begins
+var ghost: Node3D
+var ghost_kind := ""
+var ribbon: MeshInstance3D
+var ring: MeshInstance3D
+var good: StandardMaterial3D
+var bad: StandardMaterial3D
+var undos: Array = []
+var held := false
+var level_at := 0.0
+var last := Vector2.INF
+var under := Vector2.INF        # the pointer, on the land
+var plan_now := {}              # the piece of track being shown
+
+var tray: PanelContainer
+var tabs: HBoxContainer
+var shelf: HBoxContainer
+var hint: Label
+
+
+func setup(g) -> void:
+	game = g
+	good = _glass(Color(0.35, 0.9, 0.45, 0.45))
+	bad = _glass(Color(1.0, 0.25, 0.15, 0.5))
+	ribbon = MeshInstance3D.new()
+	add_child(ribbon)
+	ring = MeshInstance3D.new()
+	var t := TorusMesh.new()
+	t.inner_radius = 0.96
+	t.outer_radius = 1.0
+	t.rings = 48
+	t.ring_segments = 6
+	ring.mesh = t
+	ring.material_override = _glass(Color(1, 0.95, 0.7, 0.9))
+	ring.visible = false
+	add_child(ring)
+
+
+func _glass(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.no_depth_test = false
+	m.albedo_color = c
+	return m
+
+
+# --- the tool tray --------------------------------------------------------
+
+func build_ui(ui: Control) -> void:
+	tray = PanelContainer.new()
+	tray.add_theme_stylebox_override("panel", game.timber(14))
+	ui.add_child(tray)
+	tray.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 14)
+	tray.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	tray.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	tray.visible = false
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	tray.add_child(col)
+	hint = Label.new()
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(hint)
+	shelf = HBoxContainer.new()
+	shelf.alignment = BoxContainer.ALIGNMENT_CENTER
+	shelf.add_theme_constant_override("separation", 8)
+	col.add_child(shelf)
+	tabs = HBoxContainer.new()
+	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
+	tabs.add_theme_constant_override("separation", 8)
+	col.add_child(tabs)
+	for row in [["Track", "track", ""], ["Railway", "place", "Railway"], ["Industry", "place", "Industry"], ["Village", "place", "Village"], ["Country", "place", "Country"], ["Land", "land", ""], ["Remove", "remove", ""]]:
+		game._plate(tabs, row[0], func(): pick(row[1], row[2]), 132)
+	game._plate(tabs, "Undo", undo, 110)
+	game._plate(tabs, "New", _ask_new, 110)
+
+
+func pick(what: String, group := "") -> void:
+	tool = what
+	_stop_track()
+	for c in shelf.get_children():
+		c.queue_free()
+	if what == "place":
+		var first := ""
+		for k in Scenery.KINDS:
+			var spec: Dictionary = Scenery.KINDS[k]
+			if spec.group == group:
+				if first == "":
+					first = k
+				_card(k, spec)
+		choose(first)
+	elif what == "land":
+		for row in LAND:
+			game._plate(shelf, row[1], func(): brush = row[0], 112)
+		var s := HSlider.new()
+		s.min_value = 2.5
+		s.max_value = 24.0
+		s.value = brush_size
+		s.custom_minimum_size = Vector2(170, 40)
+		s.focus_mode = Control.FOCUS_NONE
+		s.value_changed.connect(func(v): brush_size = v)
+		shelf.add_child(s)
+	hint.text = HELP[what]
+	_drop_ghost()
+
+
+func _card(k: String, spec: Dictionary) -> void:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(128, 112)
+	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	b.expand_icon = true
+	b.text = spec.label + ("   £%d" % spec.price if spec.get("price", 0) else "")
+	b.add_theme_font_size_override("font_size", 15)
+	game.paper(b)
+	b.pressed.connect(func(): choose(k))
+	shelf.add_child(b)
+	game.studio.shoot(k, {}, func(t): if is_instance_valid(b): b.icon = t)
+
+
+func choose(k: String) -> void:
+	kind = k
+	var spec: Dictionary = Scenery.KINDS[k]
+	hint.text = "%s: %s" % [spec.label, "goes beside track, facing it." if spec.has("snap") else HELP.place]
+	_drop_ghost()
+
+
+func set_open(on: bool) -> void:
+	open = on
+	tray.visible = on
+	ring.visible = false
+	ribbon.visible = false
+	_drop_ghost()
+	_stop_track()
+	if on:
+		pick("track")
+
+
+func _ask_new() -> void:
+	for c in shelf.get_children():
+		c.queue_free()
+	hint.text = "Start again? This clears the layout you have now."
+	game._plate(shelf, "Elderwick, as first built", func(): game.start_again("elderwick"), 300)
+	game._plate(shelf, "A bare board", func(): game.start_again("bare"), 200)
+	game._plate(shelf, "Keep this one", func(): pick("track"), 200)
+
+
+# --- pointer --------------------------------------------------------------
+
+func _drop_ghost() -> void:
+	if ghost:
+		ghost.queue_free()
+		ghost = null
+	ghost_kind = ""
+
+
+## Where the pointer meets the land.
+func on_land(at: Vector2) -> Vector2:
+	var from: Vector3 = game.cam.project_ray_origin(at)
+	var dir: Vector3 = game.cam.project_ray_normal(at)
+	var t := 0.0
+	for i in 400:
+		var p := from + dir * t
+		var over: float = p.y - game.land.at(p.x, p.z)
+		if over < 0.03 and absf(p.x) < 123.0 and p.z > -62.0 and p.z < 67.0:
+			return Vector2(p.x, p.z)
+		t += clampf(over * 0.45, 0.05, 25.0)
+		if t > 900.0:
+			break
+	return Vector2.INF
+
+
+func input(e: InputEvent) -> bool:
+	if e is InputEventMouseMotion:
+		under = on_land(e.position)
+		if held and under != Vector2.INF:
+			_drag()
+		return held
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+		under = on_land(e.position)
+		if e.pressed and under != Vector2.INF:
+			_press()
+		elif not e.pressed:
+			_release()
+		return true
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT and e.pressed:
+		_stop_track()
+		return false
+	if e is InputEventKey and e.pressed:
+		match e.keycode:
+			KEY_Q: turn += PI / 12.0
+			KEY_E: turn -= PI / 12.0
+			KEY_ESCAPE: _stop_track()
+			KEY_Z:
+				if e.ctrl_pressed or e.meta_pressed:
+					undo()
+				else:
+					return false
+			_: return false
+		return true
+	return false
+
+
+func _process(delta: float) -> void:
+	if not open:
+		return
+	ring.visible = tool == "land" and under != Vector2.INF
+	if ring.visible:
+		ring.position = Vector3(under.x, game.land.at(under.x, under.y) + 0.3, under.y)
+		ring.scale = Vector3(brush_size, 1.0, brush_size)
+	if held and tool == "land" and under != Vector2.INF:
+		_shape(delta)
+	ribbon.visible = tool == "track" and under != Vector2.INF
+	if ribbon.visible:
+		_show_track()
+	if tool == "place" and under != Vector2.INF:
+		_show_ghost()
+	elif ghost:
+		ghost.visible = false
+
+
+func _press() -> void:
+	held = true
+	last = Vector2.INF
+	match tool:
+		"track": _click_track()
+		"place": _place()
+		"remove": _remove()
+		"land":
+			level_at = game.land.at(under.x, under.y)
+			undos.append({"what": "land", "base": game.land.base.duplicate(), "mask": game.land.mask.duplicate()})
+			_trim()
+
+
+func _drag() -> void:
+	if tool == "place" and Scenery.KINDS[kind].get("many", false) and under.distance_to(last) > 4.5:
+		_place()
+
+
+func _release() -> void:
+	if held and tool == "land":
+		game.land.solidify()
+		game.scenery.settle()
+		game.changed()
+	held = false
+
+
+# --- land -----------------------------------------------------------------
+
+func _shape(delta: float) -> void:
+	if brush in ["raise", "lower", "level", "smooth"]:
+		var pace: float = {"raise": 9.0, "lower": 7.0, "level": 7.0, "smooth": 9.0}[brush]
+		game.land.sculpt(under, brush_size, brush, pace * delta, level_at)
+	else:
+		game.land.paint(under, brush_size * 0.7, brush)
+	game.land.push()
+
+
+# --- things ---------------------------------------------------------------
+
+func _spot() -> Array:
+	if Scenery.KINDS[kind].has("snap"):
+		return game.scenery.beside_track(kind, under)
+	return [under, turn]
+
+
+func _show_ghost() -> void:
+	if ghost_kind != kind:
+		_drop_ghost()
+		ghost = game._put(kind, Vector3.ZERO, 0.0, self)
+		ghost_kind = kind
+	var s := _spot()
+	ghost.visible = not s.is_empty()
+	if s.is_empty():
+		return
+	var y: float = 0.0 if Scenery.KINDS[kind].has("snap") else game.land.at(s[0].x, s[0].y)
+	ghost.transform = Transform3D(Basis(Vector3.UP, s[1]), Vector3(s[0].x, y, s[0].y))
+	var why: String = game.scenery.fits(kind, s[0], s[1])
+	for m in ghost.find_children("*", "MeshInstance3D", true, false):
+		m.material_overlay = good if why == "" else bad
+
+
+func _place() -> void:
+	var s := _spot()
+	if s.is_empty():
+		game.say("%s goes beside a track" % Scenery.label(kind))
+		return
+	var why: String = game.scenery.fits(kind, s[0], s[1])
+	if why != "":
+		if last == Vector2.INF:
+			game.say(why)
+		return
+	var spec: Dictionary = Scenery.KINDS[kind]
+	if not game.spend(spec.get("price", 0)):
+		return
+	last = under
+	var op := {"what": "add", "cost": spec.get("price", 0), "gone": []}
+	if spec.get("flat", false) or spec.has("snap"):
+		op.base = game.land.base.duplicate()
+		var y: float = 0.0 if spec.has("snap") else game.land.at(s[0].x, s[0].y)
+		game.land.level(s[0], s[1], spec.box, y)
+		game.land.push()
+		# clear any trees and bushes from the site
+		for i in game.scenery.items.values():
+			if Scenery.KINDS[i.kind].get("many", false) or i.kind == "fence":
+				var q: Vector2 = (Vector2(i.x, i.z) - s[0]).rotated(s[1])
+				if absf(q.x) < spec.box[0] + 1.5 and q.y > spec.box[1] - 1.5 and q.y < spec.box[2] + 1.5:
+					op.gone.append(i)
+		for i in op.gone:
+			game.scenery.remove(i.id)
+	var extra := {}
+	if spec.get("many", false):
+		extra = {"scale": randf_range(0.72, 1.15), "tint": Color(randf_range(0.8, 1.2), randf_range(0.85, 1.1), randf_range(0.75, 1.05))}
+	op.id = game.scenery.add(kind, s[0].x, s[0].y, randf() * TAU if spec.get("many", false) else s[1], extra).id
+	undos.append(op)
+	_trim()
+	if op.has("base"):
+		game.land.solidify()
+		game.scenery.settle()
+	game.sounds.knock(-14.0, 2.0)
+	game.changed()
+
+
+func _remove() -> void:
+	var id: int = game.scenery.under(under)
+	var hit: Array = game.plan.nearest(under, 2.2)
+	if id < 0 and hit.is_empty():
+		return
+	if id >= 0 and (hit.is_empty() or not game.hidden(under)):
+		var i: Dictionary = game.scenery.items[id]
+		var back: int = Scenery.KINDS[i.kind].get("price", 0)
+		game.scenery.remove(id)
+		game.earn(back)
+		undos.append({"what": "take", "item": i, "cost": back})
+	else:
+		var e: int = hit[1]
+		var why := why_keep(e)
+		if why != "":
+			game.say(why)
+			return
+		undos.append({"what": "lift", "edge": e, "data": game.plan.edges[e].duplicate(true)})
+		_lift(e)
+	_trim()
+	game.sounds.knock(-14.0, 2.0)
+	game.changed()
+
+
+func why_keep(e: int) -> String:
+	for t in game.railway.trains:
+		if t.segs.any(func(s): return s[0] == e):
+			return "There is a train on that track"
+	if game.railway.is_wrecked():
+		return "Clear the wreck first"
+	for p in game.plan.edges[e].pts:
+		if game.hidden(p):
+			return "The tunnel line has to stay"
+	return ""
+
+
+func _lift(e: int) -> void:
+	var beside: Array = []
+	for end in [Vector2i(e, 0), Vector2i(e, 1)]:
+		for a in game.plan.links[end]:
+			beside.append(a.x)
+	var laid: bool = game.plan.edges[e].laid
+	game.plan.remove(e)
+	if laid:
+		_press_land()
+	game.works.touch([e] + beside)
+	game.scenery.find_crossings()
+
+
+func _press_land() -> void:
+	game.land.relay(game.plan.alive().filter(func(i): return game.plan.edges[i].laid).map(func(i): return game.plan.edges[i].pts))
+	game.land.push()
+	game.land.solidify()
+	game.scenery.settle()
+
+
+# --- undo -----------------------------------------------------------------
+
+func _trim() -> void:
+	if undos.size() > 40:
+		undos.pop_front()
+
+
+func undo() -> void:
+	_stop_track()
+	if undos.is_empty():
+		game.say("Nothing to undo")
+		return
+	var op: Dictionary = undos.back()
+	match op.what:
+		"land":
+			game.land.base = op.base
+			game.land.mask = op.mask
+			_press_land_all()
+		"add":
+			if game.scenery.items.has(op.id):
+				game.scenery.remove(op.id)
+			for i in op.gone:
+				game.scenery.add(i.kind, i.x, i.z, i.turn, i)
+			if op.has("base"):
+				game.land.base = op.base
+				_press_land_all()
+			game.earn(op.cost)
+		"take":
+			if not game.spend(op.cost):
+				return
+			var i: Dictionary = op.item
+			game.scenery.add(i.kind, i.x, i.z, i.turn, i)
+		"lift":
+			game.plan.edges[op.edge] = op.data
+			for k in 2:
+				game.plan.links[Vector2i(op.edge, k)] = []
+			game.plan.refresh()
+			heal(op.edge)
+			_press_land()
+			game.works.touch([op.edge])
+			game.scenery.find_crossings()
+		"lay":
+			var why := why_keep(op.edge)
+			if why != "":
+				game.say(why)
+				return
+			_lift(op.edge)
+	undos.pop_back()
+	game.changed()
+
+
+func _press_land_all() -> void:
+	game.land.height = game.land.base.duplicate()
+	for k in game.land.W * game.land.D:
+		game.land.mask[k * 4 + 3] = 255
+	_press_land()
+
+
+## Join an edge to whatever other ends it touches and lines up with.
+func heal(e: int) -> void:
+	var plan: TrackPlan = game.plan
+	for k in 2:
+		var mine := Vector2i(e, k)
+		for o in plan.links.keys():
+			if o.x != e and plan.edges[o.x] and plan.end_pos(o).distance_to(plan.end_pos(mine)) < 0.06 and plan.end_heading(o).dot(plan.end_heading(mine)) < -0.97:
+				plan.connect_ends(mine, o)
+	plan.refresh()
+
+
+# --- track ----------------------------------------------------------------
+
+func _stop_track() -> void:
+	start = {}
+	plan_now = {}
+
+
+## What the pointer would join: a loose end, the middle of a track, a line beside one, or nothing.
+func _snap(p: Vector2) -> Dictionary:
+	var plan: TrackPlan = game.plan
+	for end in plan.open_ends():
+		if plan.end_pos(end).distance_to(p) < 3.2:
+			return {"at": plan.end_pos(end), "end": end, "way": plan.end_heading(end)}
+	var hit: Array = plan.nearest(p, 7.0)
+	if not hit.is_empty() and not game.hidden(hit[3]):
+		if hit[0] < 2.0:
+			return {"at": hit[3], "edge": hit[1], "along": hit[2], "line": plan.heading(hit[1], hit[2])}
+		if absf(hit[0] - BESIDE) < 1.3:
+			var side: Vector2 = (p - hit[3]).normalized()
+			return {"at": hit[3] + side * BESIDE, "line": plan.heading(hit[1], hit[2]), "beside": true}
+	return {"at": p}
+
+
+func _facing(line: Vector2, want: Vector2) -> Vector2:
+	return line if line.dot(want) >= 0.0 else -line
+
+
+## The piece from the chosen start to the pointer, and what is wrong with it if anything.
+func _propose() -> Dictionary:
+	var a := start
+	var b := _snap(under)
+	var go: Vector2 = b.at - a.at
+	if go.length() < 6.0:
+		return {"pts": PackedVector2Array(), "why": "Too short"}
+	var ha := Vector2.ZERO
+	if a.has("way"):
+		ha = a.way
+	elif a.has("line"):
+		ha = _facing(a.line, go)
+	var tries := [Vector2.ZERO]
+	if b.has("way"):
+		tries = [-b.way]
+	elif b.has("line"):
+		tries = [b.line, -b.line]
+	var best := {}
+	for hb in tries:
+		var pts := TrackPlan.curve(a.at, ha, b.at, hb)
+		if pts.size() < 3:
+			continue
+		pts = TrackPlan.even(pts)
+		var l := TrackPlan.measure(pts)
+		var score := l + (1000.0 if TrackPlan.tightest(pts) < MIN_RADIUS else 0.0)
+		if best.is_empty() or score < best.score:
+			best = {"pts": pts, "score": score, "b": b, "hb": hb}
+	if best.is_empty():
+		return {"pts": PackedVector2Array(), "why": "It cannot bend that way"}
+	best.why = _fault(best.pts, a, b)
+	return best
+
+
+func _joined(s: Dictionary) -> bool:
+	return s.has("end") or s.has("edge")
+
+
+func _fault(pts: PackedVector2Array, a: Dictionary, b: Dictionary) -> String:
+	if TrackPlan.tightest(pts) < MIN_RADIUS:
+		return "Too sharp a curve"
+	var l := TrackPlan.measure(pts)
+	for i in range(0, pts.size(), 3):
+		var p := pts[i]
+		if absf(p.x) > 118.0 or p.y < -57.0 or p.y > 62.0:
+			return "Too near the edge of the board"
+		if game.has_hill() and game.near_tunnel(p):
+			return "The tunnel is in the way"
+		var from_a := l * i / (pts.size() - 1)
+		var away := minf(from_a if _joined(a) else INF, l - from_a if _joined(b) else INF)
+		var hit: Array = game.plan.nearest(p, 4.3)
+		if not hit.is_empty() and away > 27.0:
+			return "Too close to another track"
+		var id: int = game.scenery.under(p, 1.7)
+		if id >= 0 and Scenery.KINDS[game.scenery.items[id].kind].box[0] > 1.5 and game.scenery.items[id].kind != "fence":
+			return "%s is in the way" % Scenery.label(game.scenery.items[id].kind)
+	for s in [a, b]:
+		if s.has("edge"):
+			var e: Dictionary = game.plan.edges[s.edge]
+			if s.along < 4.0 or s.along > e.len - 4.0:
+				return "Too near the end of that track to join"
+		if s.has("end") or s.has("edge"):
+			if not _room(s, pts):
+				return "There are already points here"
+	return ""
+
+
+## An end can lead two ways at most.
+func _room(s: Dictionary, _pts: PackedVector2Array) -> bool:
+	return not s.has("end") or game.plan.links[s.end].size() < 2
+
+
+func _show_track() -> void:
+	var m := ArrayMesh.new()
+	if start.is_empty():
+		var s := _snap(under)
+		var h: Vector2 = s.get("way", s.get("line", Vector2.RIGHT))
+		Trackwork.surface(m, [Trackwork.sweep(PackedVector2Array([s.at - h * 0.8, s.at + h * 0.8]), 0.0, [Vector2(-1.6, 1.0), Vector2(1.6, 1.0)])], good)
+		plan_now = {}
+	else:
+		plan_now = _propose()
+		if plan_now.pts.size() > 2:
+			Trackwork.surface(m, [Trackwork.sweep(plan_now.pts, 0.0, [Vector2(-1.5, 1.0), Vector2(1.5, 1.0)])], good if plan_now.why == "" else bad)
+	ribbon.mesh = m
+
+
+func _click_track() -> void:
+	if start.is_empty():
+		start = _snap(under)
+		if start.has("line") and start.has("beside"):
+			start.erase("beside")
+		return
+	plan_now = _propose()
+	if plan_now.why != "":
+		game.say(plan_now.why)
+		return
+	var end := lay(plan_now.pts, start, plan_now.b)
+	game.sounds.clunk()
+	# carry on from where this piece stopped, unless it has joined something
+	if _joined(plan_now.b):
+		_stop_track()
+	else:
+		start = {"at": game.plan.end_pos(end), "end": end, "way": game.plan.end_heading(end)}
+
+
+## Lay a piece of track, cutting into existing track where it joins. Returns its far end.
+func lay(pts: PackedVector2Array, a := {}, b := {}) -> Vector2i:
+	var plan: TrackPlan = game.plan
+	var touched: Array = []
+	for s in [a, b]:
+		if s.has("edge"):
+			# an earlier cut may have moved this spot on to another edge
+			var hit: Array = plan.nearest(s.at, 1.0)
+			touched.append(hit[1])
+			touched.append(game.railway.split_edge(hit[1], hit[2]))
+			var spot: Vector2 = plan.end_pos(Vector2i(hit[1], 1))
+			if s == a:
+				pts[0] = spot
+			else:
+				pts[-1] = spot
+	var e := plan.add_edge(pts)
+	plan.refresh()
+	heal(e)
+	# trees and hedges in the way are cleared
+	for i in game.scenery.items.values():
+		if Scenery.KINDS[i.kind].box[0] <= 1.5 or i.kind == "fence":
+			var hit: Array = plan.nearest(Vector2(i.x, i.z), 3.0)
+			if not hit.is_empty() and hit[1] == e:
+				game.scenery.remove(i.id)
+	game.land.lay(pts)
+	game.land.push()
+	game.land.solidify()
+	game.works.touch([e] + touched)
+	game.scenery.settle()
+	undos.append({"what": "lay", "edge": e})
+	_trim()
+	game.changed()
+	return Vector2i(e, 1)

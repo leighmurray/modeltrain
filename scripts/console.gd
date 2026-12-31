@@ -263,7 +263,9 @@ func _gui_input(e: InputEvent) -> void:
 				var r := _plan_rect()
 				diagram.click((e.position - r.position) / r.size * diagram.size)
 			elif id.begins_with("Lever"):
-				game.throw_points(game.plan.points.keys()[int(id.right(1))])
+				var ends: Array = game.plan.points.keys()
+				if int(id.right(1)) < ends.size():
+					game.throw_points(ends[int(id.right(1))])
 			accept_event()
 		elif e.button_index == MOUSE_BUTTON_LEFT:
 			if held == "Whistle":
@@ -382,7 +384,11 @@ func _needle(id: String, f: float, delta: float, rate: float) -> void:
 
 func _move_frame(delta: float, k: float) -> void:
 	var ends: Array = game.plan.points.keys()
-	for i in ends.size():
+	for i in 3:
+		parts["Lever%d" % i].visible = i < ends.size()
+		labels[i].visible = i < ends.size()
+		if i >= ends.size():
+			continue
 		var over: bool = game.plan.points[ends[i]] == 1
 		parts["Lever%d" % i].rotation.x = _ease("Lever%d" % i, 0.50 if over else -0.26, delta, 12.0)
 		labels[i].text = "REVERSE" if over else "NORMAL"
