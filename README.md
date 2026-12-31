@@ -26,7 +26,8 @@ The levers under the signal-box diagram work the points.
 | Tab | Drive another engine |
 | C / L | Camera / daylight and evening |
 | Drag, wheel, WASD | Look around, zoom, move |
-| U | Hide the controls |
+| J | Hide or show the jobs |
+| U | Hide or show everything on the screen (or point at the top right corner) |
 
 ## Work
 

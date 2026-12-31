@@ -697,6 +697,17 @@ func _sounds(m) -> void:
 
 ## Work the levers on screen with a mouse.
 func _controls(m) -> void:
+	m.toggle_jobs()
+	ok(not m.jobs.board.visible and m.ui.visible, "the jobs can be hidden on their own")
+	var kept: Dictionary = m.jobs.to_dict()
+	m.toggle_jobs()
+	m.jobs.from_dict(kept)
+	ok(not m.jobs.board.visible, "and stay hidden after loading")
+	m.toggle_jobs()
+	m.hide_ui(true)
+	ok(not m.ui.visible and m.back.visible, "everything can be hidden, with a way back")
+	m.hide_ui(false)
+	ok(m.ui.visible and not m.back.visible and m.jobs.board.visible, "and brought back")
 	var cab = m.ui.get_children().filter(func(c): return "kind" in c and c.kind == "cab")[0]
 	var frame = m.ui.get_children().filter(func(c): return "kind" in c and c.kind == "frame")[0]
 	m.choose(0)

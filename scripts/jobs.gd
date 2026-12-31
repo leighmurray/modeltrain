@@ -18,6 +18,7 @@ var next_person := 2.0
 var working := {}              # vehicle -> seconds into loading or boarding
 var carried := 0
 var delivered := 0
+var shown := true             # is the board of jobs up?
 
 var board: PanelContainer
 var heading: Label
@@ -31,7 +32,7 @@ func setup(g) -> void:
 
 
 func to_dict() -> Dictionary:
-	return {"calls": calls.duplicate(true), "waiting": waiting.duplicate(true), "next": next_id, "carried": carried, "delivered": delivered}
+	return {"calls": calls.duplicate(true), "waiting": waiting.duplicate(true), "next": next_id, "carried": carried, "delivered": delivered, "shown": shown}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -41,6 +42,8 @@ func from_dict(d: Dictionary) -> void:
 	next_id = d.get("next", 1)
 	carried = d.get("carried", 0)
 	delivered = d.get("delivered", 0)
+	shown = d.get("shown", true)
+	game._show_jobs()
 
 
 func reset() -> void:
@@ -165,7 +168,8 @@ func _new_call() -> void:
 	var n := randi_range(1, mini(3, o[3]))
 	calls.append({"id": next_id, "cargo": o[2], "from": o[0].id, "to": o[1].id, "n": n, "loaded": 0, "done": 0})
 	next_id += 1
-	game.sounds.touch("offer")
+	if shown and game.ui.visible:
+		game.sounds.touch("offer")
 
 
 func _new_person() -> void:

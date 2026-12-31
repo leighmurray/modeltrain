@@ -92,6 +92,9 @@ var crash_button: Button
 var rerail_button: Button
 var build_button: Button
 var crew_button: Button
+var jobs_button: Button
+var back: Control            # the way back when everything is hidden
+var back_for := 0.0
 var consoles: Array = []
 var hook := []               # [train, index] of the coupling under the pointer
 var press_at := Vector2.ZERO
@@ -966,6 +969,7 @@ func _process(delta: float) -> void:
 	people.run(delta)
 	guards.run(delta)
 	jobs.run(delta)
+	_show_way_back(delta)
 	for e in engines:
 		var dim := smoothstep(-0.5, 10.0, depth(e.body.global_position))
 		var now := Time.get_ticks_msec() * 0.001
@@ -1145,7 +1149,9 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_LEFT: _notch(-0.2)
 			KEY_RIGHT: _notch(0.2)
 			KEY_TAB: choose((current + 1) % engines.size())
-			KEY_U: ui.visible = not ui.visible
+			KEY_U: hide_ui(ui.visible)
+			KEY_ESCAPE: hide_ui(false)
+			KEY_J: toggle_jobs()
 
 
 func reverse() -> void:
@@ -1295,7 +1301,7 @@ func toggle_shop() -> void:
 		toggle_build()
 	shop.open(not shop.panel.visible)
 	sounds.touch("drawer_open" if shop.panel.visible else "drawer_shut")
-	jobs.board.visible = not shop.panel.visible
+	_show_jobs()
 	for c in consoles:
 		c.visible = not shop.panel.visible
 
@@ -1374,8 +1380,9 @@ func _build_ui() -> void:
 	light_button = _plate(row, "Daylight", toggle_evening)
 	crash_button = _plate(row, "Crashes on", toggle_crashes)
 	crew_button = _plate(row, "You drive", toggle_crew)
-	rerail_button = _plate(ui, "Re-rail", railway.rerail)
-	rerail_button.position = Vector2(318, 18)
+	_plate(row, "Hide all", func(): hide_ui(true), 120)
+	rerail_button = _plate(ui, "Re-rail", railway.rerail, 140)
+	rerail_button.position = Vector2(456, 18)
 	rerail_button.visible = false
 	var left := HBoxContainer.new()
 	left.add_theme_constant_override("separation", 10)
@@ -1383,6 +1390,7 @@ func _build_ui() -> void:
 	ui.add_child(left)
 	build_button = _plate(left, "Build", toggle_build, 130)
 	_plate(left, "Trains", toggle_shop, 130)
+	jobs_button = _plate(left, "Hide jobs", toggle_jobs, 140)
 	builder.build_ui(ui)
 	jobs.build_ui(ui)
 	shop.build_ui(ui)
@@ -1397,7 +1405,55 @@ func _build_ui() -> void:
 	note.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	note.position.y = 26
 	note.visible = false
+	# The one thing left when everything is hidden. It shows itself only when the pointer goes to the
+	# top of the screen, and for a moment at first so that the way back is known.
+	back = Control.new()
+	back.set_anchors_preset(Control.PRESET_FULL_RECT)
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	back.theme = th
+	back.visible = false
+	layer.add_child(back)
+	var b := _plate(back, "Show controls", func(): hide_ui(false))
+	b.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 18)
+	b.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_name_plates()
+
+
+## Hide everything on the screen but the railway, or bring it back.
+func hide_ui(hide: bool) -> void:
+	if hide == not ui.visible:
+		return
+	if hide and builder.open:
+		toggle_build()
+	if hide and shop.panel.visible:
+		toggle_shop()
+	ui.visible = not hide
+	back.visible = hide
+	back_for = 4.0
+	back.modulate.a = 1.0
+
+
+func _show_way_back(delta: float) -> void:
+	if not back.visible:
+		return
+	var at := back.get_local_mouse_position()
+	if at.y >= 0.0 and at.y < 90.0 and at.x > back.size.x * 0.5:
+		back_for = maxf(back_for, 1.0)
+	back_for -= delta
+	back.modulate.a = move_toward(back.modulate.a, 1.0 if back_for > 0.0 else 0.0, delta * 3.0)
+
+
+func toggle_jobs() -> void:
+	jobs.shown = not jobs.shown
+	_show_jobs()
+	changed()
+
+
+func _show_jobs() -> void:
+	if jobs.board:
+		jobs.board.visible = jobs.shown and not shop.panel.visible
+	if jobs_button:
+		jobs_button.text = "Hide jobs" if jobs.shown else "Show jobs"
 
 
 ## An engraved brass plate that works as a button.
@@ -1431,7 +1487,7 @@ func toggle_build() -> void:
 	for c in consoles:
 		c.visible = not builder.open
 	shop.panel.visible = false
-	jobs.board.visible = true
+	_show_jobs()
 	if builder.open:
 		set_view(0)
 		pitch = maxf(pitch, 0.75)
