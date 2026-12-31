@@ -17,6 +17,9 @@ const Jobs = preload("res://scripts/jobs.gd")
 const Life = preload("res://scripts/life.gd")
 const Crew = preload("res://scripts/crew.gd")
 const Shop = preload("res://scripts/shop.gd")
+const Warmup = preload("res://scripts/warmup.gd")
+
+signal ready_to_play
 
 const MODELS := "res://assets/models/"
 const SAVE := "user://railway.save"
@@ -43,6 +46,7 @@ var shop: Shop
 var hill_parts: Array = []   # portals and tunnel lining, there only with the hill
 var next_vehicle := 1
 var saving := true
+var warming := false         # behind the loading screen; nothing runs yet
 var save_in := -1.0
 var engines: Array = []      # the vehicles that can be driven
 var current := 0
@@ -135,6 +139,16 @@ func _ready() -> void:
 	_build_ui()
 	_pose_all()
 	_place_camera(1.0)
+	if DisplayServer.get_name() != "headless" and not OS.has_environment("MODELTRAIN_QUICK"):
+		warming = true
+		var w := Warmup.new()
+		add_child(w)
+		w.setup(self)
+		w.finished.connect(func():
+			warming = false
+			_place_camera(1.0)
+			ready_to_play.emit())
+		w.run.call_deferred()
 
 
 # --- the layout -----------------------------------------------------------
@@ -885,6 +899,9 @@ func throw_points(end: Vector2i) -> void:
 
 func _process(delta: float) -> void:
 	delta = minf(delta, 0.05)
+	if warming:
+		plume.run(0.0)
+		return
 	_keys(delta)
 	crew.run(delta)
 	railway.step(delta)
@@ -931,17 +948,13 @@ func _place_camera(delta: float) -> void:
 	var e = engine()
 	var loco: Node3D = e.body
 	var nose := Vector2(loco.global_position.x, loco.global_position.z)
-	var middle := loco.global_position + Vector3.UP * 1.8
-	if e.train and e.lift >= 1.0:   # look a little way back along the train
-		var o: float = e.train.origins[e.train.cars.find(e)]
-		var m: Vector2 = e.train.behind(clampf(e.train.length * 0.5, o - 12.0, o + 12.0))
-		middle = Vector3(m.x, 2.6, m.y)
+	var middle := loco.global_position + Vector3.UP * 2.2
 	var target := focus
 	var eye: Vector3
 	var fov := 32.0
 	match VIEWS[view]:
 		"Follow":
-			focus = focus.lerp(middle, 1.0 - exp(-delta * 5.0))
+			focus = focus.lerp(middle, 1.0 - exp(-delta * 14.0))
 			target = focus
 			eye = target + _orbit()
 		"Lineside":
@@ -1023,6 +1036,8 @@ func _pan(by: Vector2) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if warming:
+		return
 	if builder.open and builder.input(e):
 		return
 	if e is InputEventMouseButton:
