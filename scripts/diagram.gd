@@ -8,8 +8,8 @@ var game
 
 
 func to_panel(p: Vector2) -> Vector2:
-	var k := minf((size.x - 90.0) / 232.0, (size.y - 70.0) / 100.0)
-	return Vector2(size.x / 2.0, size.y / 2.0 + 14.0) + Vector2(p.x, p.y - 5.0) * k
+	var k := minf((size.x - 90.0) / 232.0, (size.y - 70.0) / 122.0)
+	return Vector2(size.x / 2.0, size.y / 2.0 + 4.0) + Vector2(p.x, p.y - 5.0) * k
 
 
 func _words(text: String, at: Vector2, px: int, colour := INK) -> void:
@@ -30,6 +30,19 @@ func _draw() -> void:
 				quad.append(to_panel(c + q.rotated(-i.turn)))
 			draw_colored_polygon(quad, Color("a9a08a"))
 			_words(i.name, to_panel(c + Vector2(0, -9.0).rotated(-i.turn)) + Vector2(0, 8), 22)
+	var want: Dictionary = game.jobs.wanted()
+	for i in game.jobs.places("goods"):
+		var mid := to_panel(Vector2(i.x, i.z) + Vector2(0, -3.0).rotated(-i.turn))
+		draw_rect(Rect2(mid - Vector2(19, 12), Vector2(38, 24)), Color("8f6f52"))
+		draw_rect(Rect2(mid - Vector2(19, 12), Vector2(38, 24)), INK, false, 3.0)
+		_words({"colliery": "PIT", "merchant": "COAL", "creamery": "DAIRY", "goods_shed": "GOODS"}[i.kind], mid + (Vector2(0, 33) if i.z < 5.0 else Vector2(52, 7)), 20)
+		# the lamp: amber where a wagon is wanted for loading, green where it is to be taken
+		draw_circle(mid, 9.0, INK, true, -1.0, true)
+		var lit := Color("5a4a3a")
+		if want.has(i.id):
+			lit = Color("ffb02e") if want[i.id][0] == "load" else Color("35d06a")
+			draw_circle(mid, 15.0, Color(lit, 0.35), true, -1.0, true)
+		draw_circle(mid, 6.5, lit, true, -1.0, true)
 	var plan = game.plan
 	for id in plan.alive():
 		var e: Dictionary = plan.edges[id]

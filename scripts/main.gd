@@ -82,7 +82,6 @@ var rerail_button: Button
 var build_button: Button
 var crew_button: Button
 var consoles: Array = []
-var hook_tag: Label
 var hook := []               # [train, index] of the coupling under the pointer
 var press_at := Vector2.ZERO
 var whistling := false
@@ -922,9 +921,9 @@ func _process(delta: float) -> void:
 		sounds.run(e, near(e.body.global_position), delta, smoothstep(0.0, 9.0, depth(e.body.global_position)), inside)
 	sounds.run_wheels(railway, near, delta)
 	rerail_button.visible = railway.is_wrecked()
-	hook_tag.visible = not hook.is_empty() and drag == "" and hook[0] in railway.trains and hook[1] < hook[0].cars.size() - 1
-	if hook_tag.visible:
-		hook_tag.position = cam.unproject_position(_hook_place(hook[0], hook[1])) + Vector2(-hook_tag.size.x / 2.0, -52)
+	# A hand shows that a coupling can be parted; the couplings themselves say nothing.
+	var parting: bool = not hook.is_empty() and drag == "" and hook[0] in railway.trains and hook[1] < hook[0].cars.size() - 1
+	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if parting else Input.CURSOR_ARROW)
 	var goal: float = life.dusk() if life.ticking else (1.0 if evening_on else 0.0)
 	sun.rotation_degrees.x = lerpf(-41.0, -9.0 - 44.0 * sin(PI * clampf((life.hour - 5.0) / 16.0, 0.12, 0.88)), 1.0) if life.ticking else -41.0
 	sun.rotation_degrees.y = lerpf(80.0, -40.0, clampf((life.hour - 5.0) / 16.0, 0.0, 1.0)) if life.ticking else 38.0
@@ -1306,11 +1305,6 @@ func _build_ui() -> void:
 	rerail_button = _plate(ui, "Re-rail", railway.rerail)
 	rerail_button.position = Vector2(318, 18)
 	rerail_button.visible = false
-	hook_tag = Label.new()
-	hook_tag.text = "Uncouple"
-	hook_tag.add_theme_stylebox_override("normal", enamel(10))
-	hook_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ui.add_child(hook_tag)
 	var left := HBoxContainer.new()
 	left.add_theme_constant_override("separation", 10)
 	left.position = Vector2(18, 18)

@@ -361,6 +361,9 @@ func _working(m) -> void:
 	for i in 60 * 3:
 		j.run(DT)
 	ok(goods[1].load.get("cargo", "") == "coal" and goods[1].body.find_children("Load*", "MeshInstance3D", true, false)[0].visible, "a wagon at the pit is filled with coal")
+	j.look = -1.0
+	j.run(DT)
+	ok(j.porters.has(ids.merchant) and not j.porters.has(ids.colliery), "the man with the lamp moves to where the coal is going")
 	var yard: Dictionary = m.scenery.items[ids.merchant]
 	d = m.plan.nearest(Vector2(yard.x, yard.z), 4.0)[2]
 	var kept: Dictionary = goods[1].load
@@ -435,6 +438,9 @@ func _working(m) -> void:
 
 ## Every button, card and tool answers with a sound that exists.
 func _sounds(m) -> void:
+	# lettering belongs on boards and plates, never in the air
+	var afloat: Array = m.find_children("*", "Label3D", true, false).filter(func(l): return l.billboard != BaseMaterial3D.BILLBOARD_DISABLED or l.no_depth_test)
+	ok(afloat.is_empty(), "no writing floats in the world")
 	var missing := []
 	for id in m.sounds.TOUCH:
 		var n: int = m.sounds.TOUCH[id][1]

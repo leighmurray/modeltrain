@@ -9,7 +9,8 @@ var game
 var calls: Array = []          # { id, cargo, from, to, n, loaded, done, pay }
 var waiting := {}              # station -> { destination -> how many }
 var crowds := {}               # station -> the figures standing there
-var tags := {}                 # place -> Label3D
+var porters := {}              # place -> the man with the lamp
+var working_at := {}           # place -> seconds for which it has just been busy
 var next_id := 1
 var next_call := 1.0
 var next_person := 2.0
@@ -54,9 +55,10 @@ func reset() -> void:
 			if is_instance_valid(n):
 				n.queue_free()
 	crowds = {}
-	for t in tags.values():
-		t.queue_free()
-	tags = {}
+	for p in porters.values():
+		p.node.queue_free()
+	porters = {}
+	working_at = {}
 
 
 # --- places ---------------------------------------------------------------
@@ -90,6 +92,9 @@ func _gap(a: Dictionary, b: Dictionary) -> float:
 # --- running --------------------------------------------------------------
 
 func run(delta: float) -> void:
+	for p in porters.values():
+		# he swings the lamp to call the train up, and holds it steady when it is right
+		p.hand.rotation.x = sin(Time.get_ticks_msec() * 0.0042) * lerpf(0.75, 0.04, p.green)
 	look -= delta
 	if look < 0.0:
 		_tidy()
@@ -112,7 +117,7 @@ func run(delta: float) -> void:
 	if look < 0.0:
 		look = 0.2
 		_show_crowds()
-		_show_tags()
+		_show_porters()
 		_show_board()
 
 
@@ -248,6 +253,7 @@ func _load(v, delta: float) -> void:
 		if working[v] < 1.8:
 			return
 		working[v] = 0.0
+		working_at[i.id] = 1.6
 		var at_place: Vector3 = v.body.global_position
 		game.sounds.handle(v.spec.carries, at_place, game.near(at_place))
 		if unloading:
@@ -300,36 +306,81 @@ func _show_crowds() -> void:
 			crowds[s.id][k].visible = k < n
 
 
-func _show_tags() -> void:
+## What each place is wanted for just now: "load" or "bring", with the cargo.
+func wanted() -> Dictionary:
 	var want := {}
-	if not game.builder.open:
-		for c in calls:
-			if c.loaded < c.n:
-				want[c.from] = "LOAD %d %s" % [c.n - c.loaded, CARGO[c.cargo].to_upper()]
-			if c.loaded > c.done:
-				want[c.to] = "BRING %s" % CARGO[c.cargo].to_upper()
-	for id in tags.keys():
+	for c in calls:
+		if c.loaded > c.done:
+			want[c.to] = ["bring", c.cargo, c.id]
+	for c in calls:
+		if c.loaded < c.n:
+			want[c.from] = ["load", c.cargo, c.id]
+	return want
+
+
+## Is the right wagon standing where the porter wants it?
+func _ready_at(i: Dictionary, want: Array) -> bool:
+	for v in game.railway.vehicles:
+		if v.wrecked or v.speed != 0.0 or v.spec.get("carries", "") != want[1] or not at(v, i):
+			continue
+		if want[0] == "load" and v.load.is_empty() or want[0] == "bring" and v.load.get("job", -1) == want[2]:
+			return true
+	return false
+
+
+## A railwayman with a lantern waits at every dock with work to do: amber while he waits, green
+## when the wagon is in the right place. Nothing is ever written in the air.
+func _show_porters() -> void:
+	var want := wanted()
+	for id in porters.keys():
 		if not want.has(id):
-			tags[id].queue_free()
-			tags.erase(id)
+			porters[id].node.queue_free()
+			porters.erase(id)
 	for id in want:
-		if not tags.has(id):
-			var l := Label3D.new()
-			l.font = preload("res://assets/fonts/Cabin.ttf")
-			l.font_size = 56
-			l.outline_size = 18
-			l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-			l.fixed_size = true
-			l.pixel_size = 0.00032
-			l.no_depth_test = true
-			l.outline_modulate = Color("1c140c")
-			l.modulate = Color("ffd977")
-			add_child(l)
-			tags[id] = l
 		var i: Dictionary = game.scenery.items[id]
-		var back := Vector2(0, -3.0).rotated(-i.turn)
-		tags[id].position = Vector3(i.x + back.x, 9.5 + (4.0 if i.kind == "colliery" else 0.0), i.z + back.y)
-		tags[id].text = want[id]
+		if not porters.has(id):
+			porters[id] = _porter(i)
+		var p: Dictionary = porters[id]
+		p.green = move_toward(p.green, 1.0 if _ready_at(i, want[id]) or working_at.get(id, 0.0) > 0.0 else 0.0, 0.5)
+		var c := Color("ffab33").lerp(Color("3dff7a"), p.green)
+		p.glass.emission = c
+		p.light.light_color = c
+		p.light.light_energy = lerpf(0.9, 4.5, game.evening)
+		working_at[id] = maxf(0.0, working_at.get(id, 0.0) - 0.2)
+
+
+func _porter(i: Dictionary) -> Dictionary:
+	var y: float = 1.36 if i.kind in ["goods_shed", "creamery"] else maxf(game.land.at(i.x, i.z), 0.0)
+	var q: Vector2 = Vector2(i.x, i.z) + Vector2(Scenery.KINDS[i.kind].box[0] - 0.75, -0.6 if y > 1.0 else 0.15).rotated(-i.turn)
+	var n := Node3D.new()
+	n.position = Vector3(q.x, y, q.y)
+	n.rotation.y = i.turn - PI / 2.0       # facing the track
+	add_child(n)
+	game._put("figure0", Vector3.ZERO, 0.0, n)
+	var hand := Node3D.new()               # the lantern swings from here
+	hand.position = Vector3(0.22, 1.12, 0.30)
+	n.add_child(hand)
+	game._box(hand, Vector3(0, -0.14, 0), Vector3(0.02, 0.22, 0.02), "Black")
+	for h in [-0.24, -0.52]:
+		game._box(hand, Vector3(0, h, 0), Vector3(0.21, 0.05, 0.21), "Black")
+	var lens := MeshInstance3D.new()
+	lens.mesh = CylinderMesh.new()
+	lens.mesh.top_radius = 0.085
+	lens.mesh.bottom_radius = 0.085
+	lens.mesh.height = 0.24
+	lens.mesh.radial_segments = 14
+	lens.position.y = -0.38
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.2, 0.2, 0.2)
+	m.emission_enabled = true
+	m.emission_energy_multiplier = 5.0
+	lens.material_override = m
+	hand.add_child(lens)
+	var l := OmniLight3D.new()
+	l.omni_range = 5.5
+	l.position = Vector3(0.25, -0.38, 0)
+	hand.add_child(l)
+	return {"node": n, "hand": hand, "glass": m, "light": l, "green": 0.0}
 
 
 func build_ui(ui: Control) -> void:
