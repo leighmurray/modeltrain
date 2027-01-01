@@ -16,7 +16,7 @@ func ok(good: bool, what: String) -> void:
 
 const Train = preload("res://scripts/train.gd")
 const Tunnels = preload("res://scripts/tunnels.gd")
-const TABLES := 7            # on the whole railway
+const TABLES := 8            # on the whole railway
 const TRAINS := 8             # four at work, and four standing by in the depot
 const TrackPlan = preload("res://scripts/track.gd")
 const DT := 1.0 / 60.0
@@ -1248,6 +1248,8 @@ func _initialize() -> void:
 		await _coast(m)
 	if half.is_empty() or half.has("airfield"):
 		await _airfield(m)
+	if half.is_empty() or half.has("quarry"):
+		await _quarry(m)
 	if half.is_empty() or half.has("mountain"):
 		await _mountain(m)
 	if half.is_empty() or half.has("works"):
@@ -1400,13 +1402,19 @@ func _diesels(m) -> void:
 			panel._move_cab(DT)
 		var at: float = (-panel.parts.NeedleSteam.rotation.z / panel.DIAL_SWEEP + 0.5) * 2000.0
 		ok(absf(at - e.rpm) < 30.0 and panel.words.REGULATOR.text == "THROTTLE" and panel.faces.steam.albedo_texture.resource_path.ends_with("diesel.png"), "its cab shows the engine's turns (%d of %d)" % [at, e.rpm])
-		var notes := {}
+		m.sounds.forget()
+		m.sounds._process(1.0)
 		m.sounds.whistle(true, e)
-		for i in 60:
+		for i in 6:
 			m.sounds._process(DT)
-			notes[m.sounds.horn.stream] = true
+		var blown: bool = m.sounds.horn.stream == m.sounds.bank[e.spec.horn]
 		m.sounds.whistle(false)
-		ok(notes.size() == e.spec.horn.size(), "its horn has %d note%s" % [notes.size(), "" if notes.size() == 1 else "s"])
+		var lasts := 0.1
+		while m.sounds.horn_level > 0.0 and lasts < 5.0:
+			m.sounds._process(DT)
+			lasts += DT
+		var two: bool = e.spec.has("tail")
+		ok(blown and m.sounds.echoed == two and (lasts > m.sounds.HOLD if two else lasts < 0.5), "a touch on its horn sounds %s (%.1f s)" % ["both notes, and then their echo" if two else "its one note", lasts])
 		if row[0] == "railcar":
 			ok(range(1, 3).all(func(d): return e.body.find_child("Door%dL*" % d, true, false) != null and e.body.find_child("Door%dR*" % d, true, false) != null) and e.bogies.size() == 2, "it has doors for its passengers, and two bogies")
 			e.riders = {m.jobs.places("station")[0].id: 3}
@@ -1632,7 +1640,7 @@ func _stories(m) -> void:
 	for id in s.acts:
 		if not by.has(s.acts[id].kind):
 			by[s.acts[id].kind] = id
-	var due: Array = s.CAST.keys().filter(func(k): return not k in ["summit_cross", "alpine_church", "mountain_hut", "terminus", "bandstand", "rapide", "tiger_moth", "castle", "refuge_box", "seal", "balloon", "workshop", "autogiro"])      # those are on other tables
+	var due: Array = s.CAST.keys().filter(func(k): return not k in ["summit_cross", "alpine_church", "mountain_hut", "terminus", "bandstand", "rapide", "tiger_moth", "castle", "refuge_box", "seal", "balloon", "workshop", "autogiro", "caban", "crusher"])      # those are on other tables
 	ok(due.all(func(k): return by.has(k)), "all %d little scenes are out on the layout" % due.size())
 	var caught := []
 	for k in 2:
@@ -2015,6 +2023,97 @@ func _airfield(m) -> void:
 	m.add_airfield()
 	ok(m.land.boards.size() == 4 and m.engines.filter(func(e): return e.duty != "").size() == 4, "the airfield can be joined on to a harbour")
 	m.start_again("elderwick")
+
+
+## The quarry: its line, its own little railway, the shovel, the ramp, blasting, and stone carried away.
+func _quarry(m) -> void:
+	m.start_again("harbour")
+	var q = m.quarrymen
+	var tight := INF
+	var steep := 0.0
+	for e in m.plan.alive():
+		tight = minf(tight, TrackPlan.tightest(m.plan.edges[e].pts))
+		steep = maxf(steep, TrackPlan.steepest(m.plan.edges[e].up, m.plan.edges[e].len))
+	ok(m.land.boards.size() == TABLES and tight > 29.5 and steep < 0.045, "the line to the quarry is neither too sharp nor too steep (%.1f cm, 1 in %d)" % [tight, roundi(1.0 / steep)])
+	await _level_clear(m)
+	q._look()
+	var t = q.train
+	ok(t != null and t.wagons.size() == 6 and q.ramp.cars.size() == 2 and q.men.size() == 5, "the little train, the ramp and the masons are at work")
+	var bad := 0.0
+	var inside := {}
+	for k in int(t.long * 2.0):              # it stands on the ground all the way round, and nothing is in its way
+		var p: Vector2 = t.spot(k * 0.5)[0]
+		bad = maxf(bad, absf(m.land.at(p.x, p.y) - t.level))
+		var id: int = m.scenery.under(p, 0.8)
+		if id >= 0 and m.scenery.items[id].kind != "crusher":
+			inside[m.scenery.items[id].kind] = true
+	ok(bad < 0.35 and inside.is_empty(), "the little railway lies on the quarry floor (within %.2f cm), clear of everything %s" % [bad, inside.keys()])
+	var sunk: Array = m.scenery.items.values().filter(func(i): return m.land.table_at(Vector2(i.x, i.z)) == q.Quarry.PLACE and i.kind != "crusher" and m.scenery.place(i).origin.y < m.land.at(i.x, i.z) - 0.5).map(func(i): return i.kind)
+	ok(sunk.is_empty(), "nothing in the quarry is buried %s" % [sunk])
+	var emptied := 0
+	var loaded := 0
+	var full: Array = q.filled.duplicate()
+	var gap := 0.0
+	for i in 60 * 260:
+		q.glide(DT)
+		if i % 4 == 0:
+			q.run(4.0 * DT)
+			gap = maxf(gap, absf(q.ramp.cars[0][0].position.z + q.ramp.cars[1][0].position.z - 2.0 * (q.Quarry.FOOT + q.Quarry.HEAD - 0.2) / 2.0))
+		for k in 6:
+			if full[k] != q.filled[k]:
+				loaded += 1 if q.filled[k] else 0
+				emptied += 0 if q.filled[k] else 1
+				full[k] = q.filled[k]
+	ok(emptied >= 12 and loaded >= 12, "it goes round and round: %d skips tipped and %d filled in four minutes" % [emptied, loaded])
+	ok(gap < 0.05, "one wagon on the ramp goes down as the other comes up")
+	q.due = 9999.0
+	q.blast = -1.0
+	ok(q.fire() and not q.fire(), "a blast is let off once at a time")
+	for i in 60 * 7:
+		q.run(DT)
+	ok(q.fallen != null, "and brings some rock down")
+	for i in 60 * 90:
+		q.run(DT)
+	ok(q.fallen == null, "which is cleared away")
+	# stone goes from the mill to the merchant
+	var j = m.jobs
+	var saddle = m.engines.filter(func(e): return e.number == 7)[0]
+	var mill: Dictionary = m.scenery.of("crusher")[0]
+	var buyer: Dictionary = m.scenery.of("merchant").filter(func(i): return i.x > 400.0)[0]
+	var cars: Array = saddle.train.cars.duplicate()
+	var road: Array = m.plan.nearest(Vector2(500, -78), 1.0)
+	lay(m, [[cars, road[1], 1, road[2]]])
+	j.reset()
+	j.next_call = 99999.0
+	j.calls = [{"id": 5, "cargo": "stone", "from": mill.id, "to": buyer.id, "n": 2, "loaded": 0, "done": 0}]
+	m.crew.forget()
+	saddle.crew = true
+	saddle.water = 1.0
+	var took := 0
+	for i in 60 * 900:
+		m.crew.run(DT)
+		m.railway.step(DT)
+		m._pose_all()
+		j.run(DT)
+		saddle.water = 1.0
+		took = i / 60
+		if j.calls.is_empty():
+			break
+	ok(j.calls.is_empty(), "a crew carries two wagons of granite from the mill to the city, in %d s" % took)
+	# joined on to what is there already, or not at all
+	m.start_again("port")
+	m.add_quarry()
+	ok(m.land.boards.size() == 3, "the quarry needs the airfield line")
+	m.add_airfield()
+	m.add_quarry()
+	q._look()
+	ok(m.land.boards.size() == 5 and q.open(), "and can be joined on to it")
+	m.scenery.remove(m.scenery.of("crusher")[0].id)
+	q._look()
+	ok(q.train == null, "without the mill there is no little railway")
+	m.start_again("elderwick")
+	q._look()
+	ok(q.train == null and not q.near_rails(Vector2(500, -93.8), 2.0), "nor anywhere else")
 
 
 ## The great station: four platforms that are all one place, and five trains that can find their way to it.
@@ -2681,8 +2780,29 @@ func _callout(m) -> void:
 		m.railway.step(DT)
 		if i % 4 == 0:
 			m.upkeep.run(DT * 4)
-	ok(fallen and not crane.wrecked and not crane.train.held and not m.railway.is_wrecked(), "the gang put the breakdown train itself back")
-	ok(not m.crew._road_home(crane).is_empty() and m.crew._goals(crane.train).size() == 1, "and then makes for home")
+	ok(fallen and not crane.wrecked and not crane.train.held, "the gang put the breakdown train itself back")
+	var more := 0                            # it may have knocked another over as it fell, and that it goes and fetches
+	for i in 60 * 240:
+		if not m.railway.is_wrecked():
+			break
+		more = i / 60
+		m.crew.run(DT)
+		m.railway.step(DT)
+		m._pose_all()
+		if i % 4 == 0:
+			m.upkeep.run(DT * 4)
+	ok(not m.railway.is_wrecked(), "and nothing it fell against is left lying (%d seconds more)" % more)
+	var back := -1
+	for i in 60 * 420:
+		m.crew.run(DT)
+		m.railway.step(DT)
+		m._pose_all()
+		if i % 4 == 0:
+			m.upkeep.run(DT * 4)
+		if i % 60 == 0 and not crane.called and m.crew.orders(crane.train) == "Standing by at the depot":
+			back = i / 60
+			break
+	ok(back >= 0, "and then it goes home to the depot (%d seconds)" % back)
 	var kept: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
 	m.start_again("bare")
 	m.from_dict(kept)

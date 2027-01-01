@@ -5,6 +5,7 @@ extends Node3D
 
 const Harbour = preload("res://scripts/harbour.gd")
 const Mountain = preload("res://scripts/mountain.gd")
+const Quarry = preload("res://scripts/quarry.gd")
 const Coast = preload("res://scripts/coast.gd")
 const Tunnels = preload("res://scripts/tunnels.gd")
 const STEP := 0.75
@@ -84,6 +85,11 @@ func fit(m: ShaderMaterial) -> void:
 		if b in boards and deep[b].size() > 2 and deep[b][2] == "tidal":
 			bay = Vector4(rect(b).position.x, rect(b).position.y, rect(b).end.x, rect(b).end.y)
 	m.set_shader_parameter("sands", bay)
+	var pit := Vector4.ZERO
+	for b in deep:
+		if b in boards and deep[b].size() > 2 and deep[b][2] == "quarry":
+			pit = Vector4(rect(b).position.x, rect(b).position.y, rect(b).end.x, rect(b).end.y)
+	m.set_shader_parameter("pit", pit)
 	m.set_shader_parameter("pools", where.size())
 	where.resize(9)
 	level.resize(9)
@@ -251,6 +257,9 @@ func change(all: Array, fresh := Vector2i(99, 99), style := "") -> void:
 func _shape_table(b: Vector2i, style: String) -> void:
 	if style == "coast":
 		Coast.shape(self, b)
+		return
+	if style == "quarry":
+		Quarry.shape(self, b)
 		return
 	if style == "mountain":
 		Mountain.shape(self, b)

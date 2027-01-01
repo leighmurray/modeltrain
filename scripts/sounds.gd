@@ -184,15 +184,17 @@ var digger: AudioStreamPlayer
 var pool: Array = []         # placed in the scene as they are needed
 var next := 0
 var passed := {}             # vehicle -> rail joints each axle has gone over
+const HOLD := 1.05               # where the held part of horn_two begins (tools/diesel.py)
 var horn: AudioStreamPlayer3D    # moves to the whistle of whichever engine is blowing
 var blower = null
 var horn_on := false
 var horn_level := 0.0
 var horn_time := 0.0
+var echoed := false                      # the recorded echo has been set going
 
 
 func _ready() -> void:
-	for id in ["simmer", "jet", "roar", "run_5", "run_10", "rolling", "brakes", "scrape", "whistle_hold", "horn_low", "horn_high", "gardner_idle", "gardner_run", "gardner_pull", "aec_idle", "aec_run", "aec_pull", "clunk", "notch", "chime", "aero", "grind", "band", "telephone", "grip", "drawer_open", "drawer_shut", "digging", "turntable", "rain", "wind", "thunder", "guard_whistle", "door", "pry", "coal", "crate", "splash", "offer", "refuse", "crash", "buffers_0", "buffers_1", "impact_0", "impact_1", "impact_2"]:
+	for id in ["simmer", "jet", "roar", "run_5", "run_10", "rolling", "brakes", "scrape", "whistle_hold", "horn_low", "horn_two", "horn_tail", "gardner_idle", "gardner_run", "gardner_pull", "aec_idle", "aec_run", "aec_pull", "clunk", "notch", "chime", "aero", "grind", "band", "telephone", "grip", "drawer_open", "drawer_shut", "digging", "turntable", "rain", "wind", "thunder", "guard_whistle", "door", "pry", "coal", "crate", "splash", "offer", "refuse", "crash", "buffers_0", "buffers_1", "impact_0", "impact_1", "impact_2"]:
 		bank[id] = load(AUDIO + id + ".wav")
 	for i in 4:
 		for l in ["slow", "mid"]:
@@ -203,10 +205,10 @@ func _ready() -> void:
 			bank["%s_%d" % [row[0], i]] = load(AUDIO + "%s_%d.wav" % [row[0], i])
 	for i in 3:
 		bank["joint_%d" % i] = load(AUDIO + "joint_%d.wav" % i)
-	for id in ["simmer", "jet", "roar", "run_5", "run_10", "rolling", "brakes", "scrape", "digging", "turntable", "rain", "wind", "whistle_hold", "horn_low", "horn_high", "gardner_idle", "gardner_run", "gardner_pull", "aec_idle", "aec_run", "aec_pull", "aero", "grind"]:
+	for id in ["simmer", "jet", "roar", "run_5", "run_10", "rolling", "brakes", "scrape", "digging", "turntable", "rain", "wind", "whistle_hold", "horn_low", "horn_two", "gardner_idle", "gardner_run", "gardner_pull", "aec_idle", "aec_run", "aec_pull", "aero", "grind"]:
 		var s: AudioStreamWAV = bank[id]
 		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		s.loop_begin = 0
+		s.loop_begin = int(HOLD * s.mix_rate) if id == "horn_two" else 0
 		s.loop_end = int(s.get_length() * s.mix_rate)
 	for id in ["rolling", "brakes", "scrape", "rain", "wind"]:
 		loops[id] = AudioStreamPlayer.new()
@@ -328,13 +330,18 @@ func knock(near: float, force: float, at := Vector3.INF) -> void:
 
 
 func _process(delta: float) -> void:
-	horn_level = move_toward(horn_level, 1.0 if horn_on else 0.0, delta * (9.0 if horn_on else 5.0))
+	var tail: String = blower.spec.get("tail", "") if blower else ""
+	var on := horn_on or tail != "" and horn_level > 0.0 and not echoed and horn_time < HOLD      # a two-tone horn always sounds both its notes
+	if tail != "" and not on and horn_level > 0.0 and not echoed:
+		echoed = true
+		var from: Vector3 = blower.body.to_global(blower.spec.whistle)
+		_play(tail, get_parent().near(from) - 8.0, 1.0, from)
+	horn_level = move_toward(horn_level, 1.0 if on else 0.0, delta * (9.0 if on else 5.0 if tail == "" else 12.0))
 	if horn_level <= 0.0:
 		horn.stop()
 		return
 	horn_time += delta
-	var notes: Array = blower.spec.get("horn", ["whistle_hold"]) if blower else ["whistle_hold"]
-	var note: AudioStream = bank[notes[0 if horn_time < 0.5 else -1]]        # the two tones, one after the other
+	var note: AudioStream = bank[blower.spec.get("horn", "whistle_hold") if blower else "whistle_hold"]
 	if horn.stream != note:
 		horn.stream = note
 	if not horn.playing:
@@ -342,7 +349,7 @@ func _process(delta: float) -> void:
 	if blower and blower.is_diesel:
 		horn.global_position = blower.body.to_global(blower.spec.whistle)
 		horn.volume_db = get_parent().near(horn.global_position) - 8.0 + linear_to_db(horn_level)
-		horn.pitch_scale = 0.985 + 0.015 * horn_level
+		horn.pitch_scale = 1.0 if tail != "" else 0.985 + 0.015 * horn_level
 		return
 	if blower:
 		horn.global_position = blower.body.to_global(blower.spec.whistle)
@@ -351,8 +358,10 @@ func _process(delta: float) -> void:
 
 
 func whistle(on: bool, e = null) -> void:
-	if on and not horn_on:
+	if on and not horn_on and (echoed or horn_level <= 0.0 or horn_time >= HOLD or e != blower):
 		horn_time = 0.0
+		echoed = false
+		horn.stop()
 	horn_on = on
 	if on:
 		blower = e
@@ -363,7 +372,7 @@ func toot(e) -> void:
 	if horn_on:
 		return
 	whistle(true, e)
-	get_tree().create_timer(1.0 if e.spec.get("horn", []).size() > 1 else 0.45).timeout.connect(func(): if not get_parent().whistling: horn_on = false)
+	get_tree().create_timer(0.45).timeout.connect(func(): if not get_parent().whistling: horn_on = false)
 
 
 func chime() -> void:

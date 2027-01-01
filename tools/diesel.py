@@ -1,10 +1,11 @@
 """The sounds of the diesels, made from nothing. An engine is a row of cylinders firing in turn, no two quite alike: each gives a
-thump in the exhaust, a knock in the iron and a click from its valves, and those ring in the pipe and the casing. The horns are
-reeds blown by air, rich in overtones. Needs only numpy.
+thump in the exhaust, a knock in the iron and a click from its valves, and those ring in the pipe and the casing. The shunter's
+horn is a reed blown by air, rich in overtones. The railcar's is a recording of a real one. Needs numpy, and ffmpeg to read that.
 
-    python tools/diesel.py        writes gardner_*, aec_* and horn_* in assets/audio, which all loop
+    python tools/diesel.py        writes gardner_*, aec_* and horn_* in assets/audio; all but horn_tail loop
 """
 import os
+import subprocess
 import wave
 
 import numpy as np
@@ -69,6 +70,42 @@ def engine(name, cylinders, rpm, turns, load, exhaust, iron, seed, pair=0.0, rms
     save(name, out, rms)
 
 
+def two_tone():
+    """The railcar's: both notes as they were recorded, the low one then held for as long as it is wanted, and the echo of it
+    afterwards by itself. The game has to know where the held part begins: HOLD in sounds.gd."""
+    take = os.path.join(os.path.dirname(os.path.abspath(__file__)), "recordings", "class_142_horn_ambiosis.flac")
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", take, "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True, check=True).stdout
+    x = np.frombuffer(raw, np.float32).astype(float)
+    whole = int(1.05 * SR)
+    low = x[int(.80 * SR):int(1.10 * SR)]
+    size, lap, held = int(.16 * SR), int(.06 * SR), int(3.0 * SR)
+    rng = np.random.default_rng(3)
+    fade = .5 - .5 * np.cos(np.pi * np.arange(lap) / lap)
+
+    def follow(end, goes):                    # the piece of the low note that best carries on from this end
+        fits = [np.dot(end, low[k:k + lap]) / np.linalg.norm(low[k:k + lap]) for k in goes]
+        return goes[int(np.argmax(fits))]
+
+    out = x[:whole].copy()
+    level = low.std()
+    while len(out) < whole + held + size:
+        k = follow(out[-lap:], rng.integers(0, len(low) - size - 1, 400))
+        bit = low[k:k + size] * level / low[k:k + size].std()
+        out = np.concatenate([out[:-lap], out[-lap:] * (1 - fade) + bit[:lap] * fade, bit[lap:]])
+    # the end of the held part runs into its beginning
+    begin = out[whole - lap:whole]
+    ends = range(whole + held, whole + held + size - 1)
+    end = max(ends, key=lambda k: np.dot(out[k - lap:k], begin) / np.linalg.norm(out[k - lap:k]))
+    out[end - lap:end] = out[end - lap:end] * (1 - fade) + begin * fade
+    loud = 10 ** (-15.5 / 20) / level
+    save("horn_two", out[:end], 20 * np.log10(out[:end].std() * loud))
+    tail = x[int(1.12 * SR):int(3.7 * SR)].copy()
+    n = int(.05 * SR)
+    tail[:n] *= np.linspace(0, 1, n)
+    tail[-n * 6:] *= np.linspace(1, 0, n * 6)
+    save("horn_tail", tail, 20 * np.log10(tail.std() * loud))
+
+
 def horn(name, pitch, seed, secs=4):
     n = SR * secs
     t = np.arange(n) / SR
@@ -97,4 +134,4 @@ if __name__ == "__main__":
     for tag, rpm, turns, load, rms in (("idle", 450, 32, .12, -17), ("run", 1125, 76, .25, -17), ("pull", 1125, 76, 1.0, -16)):
         engine("aec_" + tag, 6, rpm, turns, load, pipe, casing, 31, .0132, rms)
     horn("horn_low", 311.0, 1)
-    horn("horn_high", 370.0, 2)
+    two_tone()

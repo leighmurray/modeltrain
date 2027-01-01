@@ -8,6 +8,7 @@ const CAST := {
 	"angler": [Vector3(0, 1.0, 0.3), 1.6], "wedding": [Vector3(0, 1.4, 0.4), 3.0], "broken_lorry": [Vector3(0.6, 1.2, 0), 2.6],
 	"harbour_crane": [Vector3(0, 4.2, 0), 3.4], "fishing_boat": [Vector3(0, 1.8, 0), 3.4], "puffer": [Vector3(0, 2.2, 0), 5.5],
 	"summit_cross": [Vector3(0, 1.6, 0), 3.2], "castle": [Vector3(0, 5.0, 0), 7.5], "refuge_box": [Vector3(0, 4.6, 0), 2.6], "seal": [Vector3(0, 0.4, 0), 1.5], "balloon": [Vector3(0, 9.0, 0), 6.0], "workshop": [Vector3(0, 1.4, 0), 4.5], "autogiro": [Vector3(0, 2.2, 0), 4.0], "rapide": [Vector3(0, 2.0, 0), 5.5], "tiger_moth": [Vector3(0, 1.8, 0), 4.0], "alpine_church": [Vector3(-1.5, 5.5, 0), 5.0], "mountain_hut": [Vector3(0, 2.4, 0), 3.6], "buoy": [Vector3(0, 0.8, 0), 1.5],
+	"caban": [Vector3(0, 2.2, 0), 3.6], "crusher": [Vector3(-2, 8.0, -5.0), 9.0],
 	"terminus": [Vector3(0, 14.0, 4.5), 9.0], "bandstand": [Vector3(0, 2.2, 0), 3.4], "phone_box": [Vector3(0, 1.3, 0), 1.3], "scarecrow": [Vector3(0, 1.3, 0), 1.5],
 }
 const QUIET := ["rowing_boat", "lighthouse", "mill"]      # these only move
@@ -183,6 +184,22 @@ func _click_mountain_hut(a: Dictionary) -> void:
 		for n in call:
 			_after(a, 0.1 + n[0] + echo * 1.7, func(): _blast(a, n[2], n[1] * 0.62, -3.0 - echo * 10.0))
 	_after(a, 9.0, func(): a.t = -1.0)
+
+
+## The hooter on the quarrymen's hut, and then a blast.
+func _click_caban(a: Dictionary) -> void:
+	if not game.quarrymen.fire():
+		_blast(a, 0.6, 0.62, 2.0)
+	_after(a, 10.0, func(): a.t = -1.0)
+
+
+## The little engine answers from wherever it has got to, and the mill shakes some dust out.
+func _click_crusher(a: Dictionary) -> void:
+	game.quarrymen.toot()
+	_sound(a, "coal", 3.0, 0.7, Vector3(-4, 7, -8))
+	for k in 12:
+		_after(a, 0.15 * k, func(): game.plume.puff(a.node.to_global(Vector3(randf_range(-6, 3), randf_range(3.5, 4.5), randf_range(-0.5, 1.0))), Vector3(randf_range(-1, 1), randf_range(-0.5, 1.0), randf_range(0.5, 2.5)), 2.4, 0.5, 1.5, 0.0, 0.5, 0.0))
+	_after(a, 3.0, func(): a.t = -1.0)
 
 
 ## The chapel bell at the castle: it swings in its bellcote and rings, there is candlelight in the windows, and the gulls go up.

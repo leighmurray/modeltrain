@@ -13,8 +13,9 @@
 | `traction_engine_whistle_wws.ogg` | [Traction engine whistle](https://commons.wikimedia.org/wiki/File:WWS_TractionEngineWhistle.ogg), Work With Sounds project | CC BY 4.0 |
 | `anvil_wws.ogg` | [Blacksmith's anvil (shortened)](https://commons.wikimedia.org/wiki/File:WWS_Blacksmith8217sanvil.ogg), Work With Sounds project | CC BY 4.0 |
 | `shovel_wws.ogg` | [Shovel and bucket at a forge](https://commons.wikimedia.org/wiki/File:WWS_Shovelandbucketforge.ogg), Work With Sounds project | CC BY 4.0 |
+| `class_142_horn_ambiosis.flac` | [Train Diesel Double Horn from Class 142 with Reverb](https://freesound.org/s/316689/) by AMBIOSIS, Freesound; the held note is lengthened and the echo cut apart | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
 `tools/audio.py` reshapes these into the samples in `assets/audio`. The exhaust beats come from
 steaq's engine, and the simmer and roar from the first; the drain-cock and safety-valve steam comes from the second. The controls,
 tools, bells and whistle come from the others, cut, cleaned and in places slowed down. Wheels, brakes and wreckage are synthesised, and so are the
-diesels and their horns (`tools/diesel.py`).
+diesels' engines and the shunter's horn (`tools/diesel.py`, which also cuts the railcar's horn from the recording).

@@ -181,5 +181,5 @@ static func trains(game) -> void:
 	var hit: Array = game.plan.nearest(Vector2(510, ROWS[2]), 1.0)
 	var way: int = -1 if game.plan.heading(hit[1], hit[2]).x > 0.0 else 1        # ready to leave
 	var at: float = hit[2] if way > 0 else game.plan.edges[hit[1]].len - hit[2]
-	game._add_train([["saddle", 7], ["tank_wagon", 31], ["van", 24], ["open_wagon", 14]], hit[1], way, at)
+	game._add_train([["saddle", 7], ["tank_wagon", 31], ["van", 24], ["stone_wagon", 51], ["stone_wagon", 52]], hit[1], way, at)
 	game.railway.trains[-1].cars[0].crew = true

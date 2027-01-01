@@ -68,6 +68,12 @@ Under **Options > Picture**, **Lens** softens the picture above and below like a
 people, animals, road traffic, boats and the little scenes fifteen pictures a second, like stop-motion, or the
 wheels, rods and steam of the trains as well, or nothing. The trains themselves always glide, and light, water and weather run smoothly. **Frame rate** shows how many pictures a second the game is managing.
 
+## The quarry
+
+North of the airfield is Cragwell, a granite quarry cut in galleries, with a flooded pit. A steam shovel fills the skips of a little railway that
+goes round by itself and tips them into the crushing mill, and two wagons balance each other on a rope up the ramp. Crews carry the stone from
+under the mill to the city. Click the quarrymen's hut for the hooter, and stand back. **Tables > Quarry** joins it on to a layout that has the airfield.
+
 ## Looking after the line
 
 Trains wear the track, some places sooner than others, and worn track rocks what goes over it. In time a gang turns out with a hand
@@ -137,7 +143,7 @@ hard into the buffer stops. The limits are the constants at the top of `scripts/
     python tools/build_models.py    # vehicles, buildings, trees; also writes tools/models.blend
     python tools/instruments.py     # gauge faces and brass plate
     python tools/water.py           # the splash
-    python tools/diesel.py          # the diesels and their horns, made from nothing
+    python tools/diesel.py          # the diesels, made from nothing, and the railcar's recorded horn (needs ffmpeg)
     python tools/audio.py           # sounds, from the recordings in tools/recordings (needs ffmpeg)
     python tools/build_layout.py    # track, terrain, ballast, grass
 
@@ -153,4 +159,5 @@ The workshop lighting images come from the CC0 `@pmndrs/assets` package.
 
 Sound sources and licences are in `tools/recordings/CREDITS.md`. The steam in the drain cocks and safety valves is adapted from
 a [Work With Sounds](https://commons.wikimedia.org/wiki/File:WWS_PrussianpassengersteamlocomotiveP-8.ogg) recording, CC BY 4.0, and
-the sounds of the controls, tools, bells and whistle are adapted from seven more by the same project, listed there. The typeface is Cabin (SIL Open Font License).
+the sounds of the controls, tools, bells and whistle are adapted from seven more by the same project, listed there. The railcar's horn is
+[Train Diesel Double Horn from Class 142 with Reverb](https://freesound.org/s/316689/) by AMBIOSIS ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), with its held note lengthened. The typeface is Cabin (SIL Open Font License).

@@ -21,6 +21,7 @@ uniform vec4 pool_at[9];
 uniform float pool_y[9];
 uniform vec4 sands = vec4(0.0);      // the table with a tide
 uniform vec4 alps = vec4(0.0);       // the mountain table: darker rock, and snow on the heights all year
+uniform vec4 pit = vec4(0.0);        // the quarry: blue-grey granite, drilled and split, and the dust of it
 #include "res://shaders/clouds.gdshaderinc"
 varying vec3 wpos;
 varying float slope;
@@ -89,7 +90,15 @@ void fragment() {
 	// dark gneiss in beds that dip a little, streaked where water runs down it
 	float beds = texture(noise_map, vec2(wpos.y * 0.05 + wpos.x * 0.006, wpos.z * 0.004 + 0.3)).r;
 	vec3 gneiss = pow(rock, vec3(1.35)) * mix(vec3(0.34, 0.34, 0.37), vec3(0.66, 0.60, 0.54), smoothstep(0.3, 0.7, beds)) * (0.7 + 0.6 * n.g);
-	ALBEDO = mix(c, mix(stone, gneiss, alpine), k);
+	into = min(wpos.xz - pit.xy, pit.zw - wpos.xz);
+	float granite = pit.z > pit.x ? smoothstep(-2.0, 6.0, min(into.x, into.y)) : 0.0;
+	// upright joints with a tint of iron here and there, and a paler bloom of dust along the foot of each face
+	float joints = texture(noise_map, vec2((wpos.x + wpos.z * 0.7) * 0.11, wpos.y * 0.035)).r * 0.6 + f.r * 0.4;
+	float cold = dot(rock, vec3(0.33));
+	vec3 split = vec3(cold) * mix(vec3(0.52, 0.56, 0.62), vec3(0.98, 1.0, 1.04), smoothstep(0.3, 0.7, joints)) * (0.75 + 0.5 * n.g);
+	split = mix(split, split * vec3(1.12, 0.98, 0.84), smoothstep(0.66, 0.85, f.b + 0.25 * n.r - 0.1));
+	c = mix(c, vec3(dot(c, vec3(0.38))) * vec3(0.98, 1.0, 1.03), granite * smoothstep(0.3, 0.7, mask.b));
+	ALBEDO = mix(c, mix(mix(stone, gneiss, alpine), split, granite), k);
 	// mud darkens towards the water
 	float over = wpos.y - water_level(wpos.xz) - 0.75;
 	ALBEDO *= mix(0.45, 1.0, smoothstep(-1.1, -0.2, over));

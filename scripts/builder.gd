@@ -155,7 +155,7 @@ func pick(what: String, group := "") -> void:
 		s.value_changed.connect(func(v): brush_size = v)
 		shelf.add_child(s)
 	elif what == "table":
-		for row in [["fields", "Fields"], ["hills", "Hills"], ["lake", "Lake"], ["valley", "Valley"], ["harbour", "Harbour"], ["city", "City"], ["mountain", "Mountain"], ["airfield", "Airfield"], ["coast", "Coast"], ["deep", "Cut one deeper"], ["away", "Take one away"]]:
+		for row in [["fields", "Fields"], ["hills", "Hills"], ["lake", "Lake"], ["valley", "Valley"], ["harbour", "Harbour"], ["city", "City"], ["mountain", "Mountain"], ["airfield", "Airfield"], ["quarry", "Quarry"], ["coast", "Coast"], ["deep", "Cut one deeper"], ["away", "Take one away"]]:
 			game._plate(shelf, row[1], func(): _choose_land(row[0]), 190 if row[0] in ["away", "deep"] else 120)
 		style = "fields"
 		game.set_view(0)
@@ -177,6 +177,10 @@ func _choose_land(what: String) -> void:
 		return
 	if what == "airfield":
 		game.add_airfield()
+		_show_places()
+		return
+	if what == "quarry":
+		game.add_quarry()
 		_show_places()
 		return
 	if what == "mountain":

@@ -29,6 +29,8 @@ const Mountain = preload("res://scripts/mountain.gd")
 const Alpine = preload("res://scripts/alpine.gd")
 const Coast = preload("res://scripts/coast.gd")
 const Tide = preload("res://scripts/tide.gd")
+const Quarry = preload("res://scripts/quarry.gd")
+const Quarrymen = preload("res://scripts/quarrymen.gd")
 const Airfield = preload("res://scripts/airfield.gd")
 const Flying = preload("res://scripts/flying.gd")
 const City = preload("res://scripts/city.gd")
@@ -85,6 +87,7 @@ var clouds: Clouds
 var room: Room
 var alpine: Alpine
 var flying: Flying
+var quarrymen: Quarrymen
 var tide: Tide
 var help_button: Button
 var tunnels: Tunnels
@@ -222,6 +225,9 @@ func _ready() -> void:
 	flying = Flying.new()
 	add_child(flying)
 	flying.setup(self)
+	quarrymen = Quarrymen.new()
+	add_child(quarrymen)
+	quarrymen.setup(self)
 	tide = Tide.new()
 	add_child(tide)
 	tide.setup(self)
@@ -461,6 +467,24 @@ func add_airfield() -> void:
 	changed()
 
 
+## The quarry, north of the airfield.
+func add_quarry() -> void:
+	var why := Quarry.why_not(self)
+	if why != "":
+		say(why)
+		sounds.touch("refuse")
+		return
+	land.hush = true
+	Quarry.build(self)
+	Water.bring_cranes(self)
+	scenery.clear_trees()
+	crew.signals.plant([Quarry.PLACE])
+	_show_all()
+	say("The quarry has been joined on")
+	sounds.touch("hammer")
+	changed()
+
+
 ## The mountain, beyond the mill.
 func add_mountain() -> void:
 	var why := Mountain.why_not(self)
@@ -532,6 +556,8 @@ func _lay_out(which: String) -> void:
 	supply.reset()
 	alpine.reset()
 	flying.reset()
+	quarrymen.reset()
+	quarrymen.reset()
 	tide.reset()
 	land.hush = true
 	var own := which != "bare"
@@ -593,6 +619,7 @@ func _lay_out(which: String) -> void:
 			City.build(self)
 			Mountain.build(self)
 			Airfield.build(self)
+			Quarry.build(self)
 			Coast.build(self)
 		Water.bring_cranes(self)
 		scenery.clear_trees()
@@ -1419,6 +1446,7 @@ func _props(delta: float) -> void:
 	alpine.run(delta)
 	flying.run(delta)
 	tide.run(delta)
+	quarrymen.run(delta)
 	people.run(delta)
 	guards.run(delta)
 	jobs.run(delta)
@@ -1466,6 +1494,7 @@ func _process(delta: float) -> void:
 	life.pass_time(delta)
 	weather.run(delta)
 	stories.smooth(delta)
+	quarrymen.glide(delta)
 	_props(delta)
 	_show_way_back(delta)
 	_write_slip(delta)

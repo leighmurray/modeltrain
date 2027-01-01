@@ -18,10 +18,16 @@ const KINDS := {
 	"water_tower": {"label": "Water tower", "group": "Railway", "box": [1.7, -1.7, 1.7], "flat": true},
 	"water_crane": {"label": "Water crane", "group": "Railway", "box": [0.8, -0.8, 0.0], "snap": 3.3, "reach": 2.0},
 	"colliery": {"label": "Colliery", "group": "Industry", "box": [9.0, -7.0, 0.0], "snap": 2.2, "role": "goods", "reach": 9.0, "makes": ["coal"], "wants": ["parcels"], "lamps": [[2, 3.4, 1.0, 10.0, 5.0]]},
-	"merchant": {"label": "Coal merchant", "group": "Industry", "box": [6.9, -5.0, 0.0], "snap": 2.2, "role": "goods", "reach": 7.0, "makes": [], "wants": ["coal"], "lamps": [[4, 2.6, 0.6, 8.0, 3.0]]},
+	"merchant": {"label": "Coal merchant", "group": "Industry", "box": [6.9, -5.0, 0.0], "snap": 2.2, "role": "goods", "reach": 7.0, "makes": [], "wants": ["coal", "stone"], "lamps": [[4, 2.6, 0.6, 8.0, 3.0]]},
 	"creamery": {"label": "Creamery", "group": "Industry", "box": [7.2, -6.8, 0.0], "snap": 2.2, "role": "goods", "reach": 7.2, "makes": ["milk"], "wants": ["coal"], "lamps": [[0, 3.6, 0.8, 9.0, 4.0]]},
 	"goods_shed": {"label": "Goods shed", "group": "Industry", "box": [6.7, -6.8, 0.0], "snap": 2.2, "role": "goods", "reach": 6.7, "makes": ["parcels"], "wants": ["milk", "parcels"], "lamps": [[0, 3.8, 0.8, 9.0, 4.0]]},
 	"mill": {"label": "Watermill", "group": "Industry", "box": [5.3, -6.3, 0.0], "snap": 2.2, "role": "goods", "reach": 6.0, "makes": ["parcels"], "wants": ["parcels"], "lamps": [[0, 4.2, 0.8, 9.0, 4.0]]},
+	"crusher": {"label": "Stone mill", "group": "Industry", "box": [10.6, -12.6, 0.0], "snap": 2.2, "role": "goods", "reach": 7.0, "makes": ["stone"], "wants": ["coal"], "lamps": [[-4, 3.4, 1.0, 10.0, 5.0], [2, 3.4, 1.0, 10.0, 5.0]]},
+	"stone_shed": {"label": "Masons' shed", "group": "Industry", "box": [8.7, -3.0, 3.8], "flat": true, "lamps": [[0, 2.4, 2.0, 10.0, 3.0]]},
+	"stone_stack": {"label": "Granite blocks", "group": "Industry", "box": [2.0, -0.7, 1.4]},
+	"rocks": {"label": "Fallen rock", "group": "Industry", "model": "rock_fall", "box": [2.6, -1.8, 1.8]},
+	"caban": {"label": "Quarrymen's hut", "group": "Industry", "box": [2.8, -2.0, 2.6], "flat": true, "lamps": [[-0.9, 2.1, 2.4, 7.0, 1.8]]},
+	"drum_house": {"label": "Winding drum", "group": "Industry", "box": [4.0, -2.0, 1.9], "flat": true},
 	"fish_market": {"label": "Fish market", "group": "Industry", "box": [6.6, -6.2, 0.0], "snap": 2.2, "role": "goods", "reach": 6.6, "makes": ["parcels"], "wants": ["coal"], "lamps": [[0, 4.0, -1.5, 11.0, 5.0]]},
 	"house_brick": {"label": "Brick house", "group": "Village", "box": [4.7, -3.0, 3.2], "flat": true, "lamps": [[0, 3.0, 4.5, 8.0, 1.6]]},
 	"house_stone": {"label": "Stone house", "group": "Village", "box": [3.9, -2.8, 3.0], "flat": true, "lamps": [[0, 3.0, 4.5, 8.0, 1.6]]},
@@ -662,6 +668,8 @@ func fits(kind: String, at: Vector2, turn: float) -> String:
 		return "It needs deeper water"
 	if KINDS[kind].has("over"):
 		return ""
+	if game.quarrymen.near_rails(at, minf(maxf(b[0], b[2]), 4.0) + 0.8):
+		return "The quarry's own railway is in the way"
 	if SPREAD.has(kind):
 		var by := grown_into(kind, 0.8, at)
 		if by >= 0:

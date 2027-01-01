@@ -44,6 +44,8 @@ before opening a game window on the player's own computer.
   line while the bank is covered. Crews see it as `SEA` in `crew.gd`.
 - The airfield and the works depot: `airfield.gd` (`_fly_in` is the showground); the aeroplanes' routes and flying: `flying.gd`. Maintenance trains wait there on call
   (`duty`, `home` and `called` in `vehicle.gd`; `_standing_by` in `crew.gd`).
+- The quarry: `quarry.gd` (land, line, buildings; `near_rails` keeps things off its rails), `quarrymen.gd` (shovel, tipping, ramp, masons, blasting),
+  `narrow.gd` (any little railway that runs by itself: a loop, stops, and what is done at each). "quarry" in `land.deep` gives the blue-grey granite.
 - Where passenger trains go: `_bound` in `crew.gd` picks the station longest without a train; `roads_to` finds the way. `_ways` must see
   every line within reach, or the crews never leave the first table. Measure with the whole of `_props` running.
 - Clouds: `clouds.gd` (shells of fibre over the lumps in `cloud0` to `cloud2`); every out-of-doors shader reads their shadows from
@@ -62,7 +64,7 @@ before opening a game window on the player's own computer.
   what it has decided.
 - Water, filling up and rescues: `water.gd` (`supply` in `main.gd`); `filler` in `vehicle.gd` is where each tank has its lid.
 - Diesels: `diesel`, `gears`, `horn` and `voice` in `vehicle.gd` (`_turn_over` is the engine and gearbox), `Motor` in `sounds.gd`, `_motor` in
-  `plume.gd`; `tools/diesel.py` makes the sounds. Anything about fires, boilers or water must leave them out (`is_diesel`).
+  `plume.gd`; `tools/diesel.py` makes the sounds; the railcar's two-tone horn is a recording (`horn_two`, held from `HOLD`, then `horn_tail`). Anything about fires, boilers or water must leave them out (`is_diesel`).
 - The ready-made railway has two passenger trains at work and two goods: the player found more passenger trains than that too many.
 - Rough rails and the grinding train (duty "grind", its stones, sparks, water and night shift): `grinding.gd`; its siding is in `airfield.gd`.
 - Wear, the gang, the plough and the crane: `upkeep.gd`. Trains that come made up: `SETS` in `vehicle.gd`.
@@ -78,13 +80,13 @@ before opening a game window on the player's own computer.
 
 # Checks
 
-Run all seventeen parts before pushing. They can run side by side; `crews` has some luck in it, so run it more than once after
+Run all eighteen parts before pushing. They can run side by side; `crews` has some luck in it, so run it more than once after
 changing how crews behave.
 
-    MODELTRAIN_TEST=1 godot --headless --path . --fixed-fps 60 -s tests/check.gd -- first    (then second, third, crews, harbour, tools, city, mountain, airfield, coast, works, water, signals, traffic, junctions, callout, busy)
+    MODELTRAIN_TEST=1 godot --headless --path . --fixed-fps 60 -s tests/check.gd -- first    (then second, third, crews, harbour, tools, city, mountain, airfield, coast, works, water, signals, traffic, junctions, callout, busy, quarry)
 
 Look at pictures of anything visual before calling it done, in the browser renderer (`--rendering-method gl_compatibility`).
 
 # Ideas not yet done
 
-A shunting puzzle, a quarry, tides, a big terminus.
+A shunting puzzle, a timber forest with a sawmill.

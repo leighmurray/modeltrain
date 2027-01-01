@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://jnd8qnfq0ttl"
-path="res://.godot/imported/horn_high.wav-b8e1d174e5081aa355a1b662be9a48e3.sample"
+uid="uid://bkvq4wsofufi6"
+path="res://.godot/imported/horn_two.wav-2921cb883faa5ecdaac2412ee036cdcb.sample"
 
 [deps]
 
-source_file="res://assets/audio/horn_high.wav"
-dest_files=["res://.godot/imported/horn_high.wav-b8e1d174e5081aa355a1b662be9a48e3.sample"]
+source_file="res://assets/audio/horn_two.wav"
+dest_files=["res://.godot/imported/horn_two.wav-2921cb883faa5ecdaac2412ee036cdcb.sample"]
 
 [params]
 

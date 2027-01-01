@@ -4,7 +4,7 @@ extends Node3D
 const Scenery = preload("res://scripts/scenery.gd")
 const Vehicle = preload("res://scripts/vehicle.gd")
 const ALONG := 27.0           # how far past the dock a wagon of a standing train may be
-const CARGO := {"coal": "coal", "milk": "milk", "parcels": "parcels"}
+const CARGO := {"coal": "coal", "milk": "milk", "parcels": "parcels", "stone": "stone"}
 const CROWD := 10
 
 var game

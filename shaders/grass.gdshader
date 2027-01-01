@@ -50,7 +50,9 @@ void vertex() {
 	if (grows < luck * 0.98 + 0.01) {
 		VERTEX = vec3(0.0, -400.0, 0.0);
 	} else {
-		VERTEX.y += y / max(length(MODEL_MATRIX[1].xyz), 0.01);
+		// straight up, whichever way the tuft leans, or on high ground it would hang out over the edge
+		mat3 m = mat3(MODEL_MATRIX);
+		VERTEX += y * vec3(m[0].y / dot(m[0], m[0]), m[1].y / dot(m[1], m[1]), m[2].y / dot(m[2], m[2]));
 	}
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	shade = under_cloud(world);

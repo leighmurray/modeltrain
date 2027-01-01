@@ -6830,6 +6830,470 @@ def m_room_rug(c):
     p.done()
 
 
+# --- the quarry --------------------------------------------------------------
+# Its own little railway is two feet between the rails, .69 cm here, so its rails are .345 either side.
+
+def sheeting(p, mat, x0, x1, y, z0, z1, axis="y", thick=.03, step=.16):
+    """Corrugated iron, upright: a wall along X at y, or along Y at x = y if axis is "x"."""
+    n = max(4, int((x1 - x0) / step) * 4)
+    wave = [(x0 + (x1 - x0) * i / n, .028 * math.sin(i * PI / 2 + .4)) for i in range(n + 1)]
+    line = [(a, y + b + thick) for a, b in wave] + [(a, y + b - thick) for a, b in reversed(wave)]
+    p.prism(mat, line if axis == "y" else [(b, a) for a, b in line], z0, z1, "z", 0, 70)
+
+
+def sheet_roof(p, mat, x0, x1, ymid, half, eave, rise, over=.25, step=.2):
+    """A corrugated iron roof, its ridge along X."""
+    n = max(4, int((x1 - x0 + 2 * over) / step) * 4)
+    k = rise / half
+    for s in (-1, 1):
+        t = bmesh.new()
+        rows = []
+        for i in range(n + 1):
+            x = x0 - over + (x1 - x0 + 2 * over) * i / n
+            w = .03 * math.sin(i * PI / 2 + .4)
+            rows.append([t.verts.new((x, ymid + s * d, eave + rise - d * k + w + e)) for e in (.05, 0) for d in (0, half + over)])
+        for a, b in zip(rows, rows[1:]):
+            for i, j in ((0, 1), (1, 3), (3, 2)):
+                t.faces.new((a[i], a[j], b[j], b[i]))
+        t.faces.new([rows[0][i] for i in (0, 1, 3, 2)]), t.faces.new([rows[-1][i] for i in (0, 1, 3, 2)])
+        p.take(t, mat, True, True, 70)
+    p.tube(mat, [(x0 - over, ymid, eave + rise + .05), (x1 + over, ymid, eave + rise + .05)], .08, 8)
+
+
+def gable(p, mat, x, ymid, half, z0, rise, thick=.05):
+    p.prism(mat, [(ymid - half, z0), (ymid + half, z0), (ymid, z0 + rise)], x - thick, x + thick)
+
+
+def rubble(p, r, x0, x1, y0, y1, z, rise, n, small, big, mat="QuarryStone"):
+    """Broken stone heaped in a box."""
+    for i in range(n):
+        x, y = r.uniform(x0, x1), r.uniform(y0, y1)
+        u, v = (2 * x - x0 - x1) / (x1 - x0), (2 * y - y0 - y1) / (y1 - y0)
+        p.ball(mat, (x, y, z + rise * (1 - u ** 4) * (1 - v * v) + r.uniform(-.04, .04)), r.uniform(small, big), (1, r.uniform(.6, 1), r.uniform(.5, .9)), 1, .3, i)
+
+
+def small_wheels(c, name, x, r, parent=None, half=.345, mat="Iron"):
+    p = Part(c, name, (x, 0, r), parent)
+    p.cyl("Iron", (0, 0, 0), .035, half * 2 + .1, "y", seg=8)
+    for s in (-1, 1):
+        o = (0, s * half, 0)
+        p.lathe("Tyre", o, [(r - .05, -.05), (r, -.05), (r, .03), (r + .04, .04), (r + .04, .065), (r - .05, .065), (r - .05, -.05)] if s < 0 else
+                [(r - .05, -.065), (r + .04, -.065), (r + .04, -.04), (r, -.03), (r, .05), (r - .05, .05), (r - .05, -.065)], "y", 24)
+        p.cyl(mat, o, .07, .12, "y", seg=12)
+        for i in range(6):
+            a = TAU * i / 6
+            p.tube(mat, [(0, s * half, 0), (math.cos(a) * (r - .04), s * half, math.sin(a) * (r - .04))], .025, 5)
+    p.done()
+
+
+def m_quarry_engine(c):
+    """After the Quarry Hunslets of Dinorwic and Penrhyn: no cab, a saddle tank, and the driver out in all weathers."""
+    p = Part(c, "Body")
+    p.box("Black", -1.95, 1.95, -.27, .27, .28, .62, .01)
+    p.box("Black", -2.0, 2.05, -.86, .86, .6, .65, .008)
+    for s in (-1, 1):
+        p.box("Red", *sorted((s * 1.98, s * 2.08)), -.88, .88, .36, .68, .01)
+        p.box("Wood", *sorted((s * 2.08, s * 2.22)), -.2, .2, .36, .62, .03)       # a block for a buffer
+        p.tube("Steel", [(s * 2.2, 0, .36), (s * 2.32, 0, .3), (s * 2.3, 0, .2)], .025, 6)
+    p.cyl("SmokeboxBlack", (1.5, 0, 1.24), .46, .62, "x", seg=32, bevel=.015)
+    p.lathe("SmokeboxBlack", (1.81, 0, 1.24), [(.47, 0), (.42, .03), (.3, .07), (0, .09)], "x", 30)
+    p.tube("Steel", [(1.92, 0, 1.24), (1.93, .07, 1.06)], .018)
+    for a in span(0, TAU, TAU / 12)[:-1]:
+        p.ball("SmokeboxBlack", (1.83, .4 * math.cos(a), 1.24 + .4 * math.sin(a)), .022, sub=1)
+    p.lathe("SmokeboxBlack", (1.5, 0, 1.68), [(.27, -.03), (.19, .05), (.15, .14), (.15, 1.16), (.19, 1.2), (.19, 1.27), (.13, 1.3), (.11, 1.0), (0, 1.0)], "z", 26, 45)
+    tank = [(-.62, .86), (-.66, 1.2), (-.6, 1.52), (-.42, 1.74), (-.18, 1.84), (.18, 1.84), (.42, 1.74), (.6, 1.52), (.66, 1.2), (.62, .86), (.5, .84), (-.5, .84)]
+    p.prism("Paint", tank, -.62, 1.16, "x", .03)
+    for s in (-1, 1):
+        for x0, x1, z0, z1 in ((-.5, 1.04, 1.02, 1.035), (-.5, 1.04, 1.42, 1.435), (-.5, -.485, 1.02, 1.435), (1.025, 1.04, 1.02, 1.435)):
+            p.box("Lining", x0, x1, *sorted((s * .6, s * .672)), z0, z1, 0)
+        p.box("Brass", .02, .55, *sorted((s * .62, s * .69)), 1.15, 1.29, .006)
+        p.text("Black", "BETSY", (.285, s * .694, 1.22), .085, s)
+        p.tube("Steel", [(-.6, s * .5, 1.78), (1.1, s * .5, 1.78)], .016, 6)
+        # cylinders and slidebars, out in front of the wheels
+        p.cyl("Black", (1.28, s * .66, .46), .17, .5, "x", seg=20, bevel=.02)
+        p.box("Black", 1.05, 1.5, *sorted((s * .5, s * .8)), .58, .74, .01)
+        p.box("Steel", .5, 1.04, *sorted((s * .62, s * .7)), .5, .53, .004)
+        p.box("Paint", -1.98, -.95, *sorted((s * .8, s * .85)), .65, 1.5, .01)          # the coal bunkers either side of him
+        p.box("Paint", -.99, -.94, *sorted((s * .5, s * .85)), .65, 1.5, .01)
+        p.box("Coal", -1.92, -1.02, *sorted((s * .56, s * .8)), 1.0, 1.44, .05)
+        p.tube("Brass", [(-1.98, s * .825, 1.52), (-.95, s * .825, 1.52)], .018, 6)
+        for x in (-.79, .79):
+            p.tube("Steel", [(x, s * .8, .65), (x, s * .8, .55)], .02, 5)
+    p.cyl("Black", (-.9, 0, 1.3), .47, .6, "x", seg=28, bevel=.02)                       # the firebox end, with its fittings
+    p.lathe("Brass", (-.83, 0, 1.72), [(.25, -.05), (.2, .05), (.19, .3), (.15, .42), (.06, .48), (0, .5)], "z", 24, 60)
+    for s in (-1, 1):
+        p.cyl("Brass", (-.83 + s * .07, 0, 2.3), .035, .22, seg=10)
+    p.tube("Brass", [(-1.05, .2, 1.72), (-1.05, .2, 2.12)], .028, 8)
+    p.lathe("Brass", (-1.05, .2, 2.12), [(.05, 0), (.07, .05), (.07, .15), (0, .19)], "z", 12)
+    p.cyl("Brass", (-1.22, -.14, 1.5), .08, .03, "x", seg=14)
+    p.tube("Steel", [(-1.45, -.38, .65), (-1.52, -.38, 1.35)], .022, 6)
+    p.done()
+    for i, x in enumerate((.79, -.79)):
+        small_wheels(c, f"Axle{i}", x, .3, None, .345, "Red")
+    for s, n in ((-1, "RodL"), (1, "RodR")):                                            # round the wheel pins, which are .12 out
+        q = Part(c, n, (0, 0, .3))
+        q.box("Steel", -.85, .85, *sorted((s * .46, s * .5)), -.035, .035, .008)
+        for x in (-.79, .79):
+            q.cyl("Steel", (x, s * .47, 0), .06, .09, "y", seg=12)
+        q.done()
+
+
+def m_skip(c):
+    """A side-tipping wagon of the sort made by Hudson of Leeds: a steel V that rolls over on its frame."""
+    p = Part(c, "Body")
+    for s in (-1, 1):
+        p.box("Iron", -.98, .98, *sorted((s * .22, s * .28)), .24, .36, .008)
+        p.box("Iron", *sorted((s * .92, s * 1.0)), -.3, .3, .22, .38, .01)
+        p.cyl("Iron", (s * 1.05, 0, .3), .1, .1, "x", seg=14, bevel=.02)
+        for y in (-1, 1):
+            p.tube("Iron", [(s * .86, y * .25, .34), (s * .86, 0, .78)], .03, 6)
+        p.box("Iron", *sorted((s * .82, s * .9)), -.3, .3, .5, .55, .005)
+    p.done()
+    for i, x in enumerate((.42, -.42)):
+        small_wheels(c, f"Axle{i}", x, .2)
+    tub = Part(c, "Tub", (0, 0, .78))
+    out = [(-.74, .62), (-.74, .4), (-.2, -.28), (.2, -.28), (.74, .4), (.74, .62)]
+    inn = [(.69, .62), (.69, .42), (.17, -.23), (-.17, -.23), (-.69, .42), (-.69, .62)]
+    tub.prism("RustPaint", out + inn, -.76, .76, "x", 0, 25)
+    for s in (-1, 1):
+        tub.prism("RustPaint", out, *sorted((s * .74, s * .79)), "x", 0, 25)
+        tub.tube("RustPaint", [(-.8, s * .74, .62), (.8, s * .74, .62)], .03, 6)
+        tub.tube("RustPaint", [(s * .78, -.74, .62), (s * .78, .74, .62)], .03, 6)
+        tub.box("Iron", *sorted((s * .78, s * .86)), -.1, .1, -.1, .12, .01)
+    o = tub.done()
+    q = Part(c, "Load", (0, 0, 0), o)
+    q.box("QuarryStone", -.7, .7, -.55, .55, .2, .52, .05)
+    rubble(q, random.Random(4), -.68, .68, -.62, .62, .5, .3, 70, .08, .17)
+    q.done()
+
+
+def m_incline_wagon(c):
+    """One of the pair that balance each other on the rope: level on top, with long legs on the downhill side, like those on
+    the Vivian incline at Llanberis. +X is uphill, and the slope is .444."""
+    K = .444
+    p = Part(c, "Body")
+    for s in (-1, 1):
+        y = s * .8
+        p.box("Iron", -2.5, 2.5, *sorted((y - s * .08, y + s * .05)), 1.5, 1.72, .01)
+        p.tube("Iron", [(-2.35, y, 1.5), (-2.05, y, -.6)], .07, 6)
+        p.tube("Iron", [(2.1, y, 1.5), (2.05, y, 1.2)], .07, 6)
+        p.tube("Iron", [(-2.3, y, -.68), (2.3, y, 1.36)], .08, 6)                        # the frame that follows the slope
+        p.tube("Iron", [(-2.2, y, .2), (.6, y, 1.5)], .05, 6)
+        p.tube("Iron", [(-.2, y, .24), (-2.2, y, 1.5)], .05, 6)
+        p.box("White", 2.45, 2.52, *sorted((y - s * .08, y + s * .05)), 1.72, 2.3, .01)
+    for x in span(-2.4, 2.4, .4):
+        p.box("WoodGrey", x - .17, x + .17, -.95, .95, 1.72, 1.79, .01)
+    for x in (-1.9, 1.9):
+        z = x * K + .3
+        p.cyl("Iron", (x, 0, z), .05, 1.8, "y", seg=10)
+        for s in (-1, 1):
+            p.lathe("Tyre", (x, s * .8, z), [(.1, -.05), (.3, -.05), (.3, .05), (.1, .05), (.1, -.05)], "y", 22)
+    for x in (-1.2, 1.2):                                                               # two little slate wagons ride on it
+        for s in (-1, 1):
+            for z in (2.3, 2.55, 2.8):
+                p.box("Red", x - .95, x + .95, *sorted((s * .56, s * .62)), z, z + .09, .008)
+            for d in (-.9, 0, .9):
+                p.box("Red", x + d - .035, x + d + .035, *sorted((s * .54, s * .63)), 2.14, 2.9, .008)
+            p.box("Iron", x - .98, x + .98, *sorted((s * .3, s * .4)), 2.06, 2.18, .008)
+            for d in (-.45, .45):
+                p.cyl("Iron", (x + d, s * .345, 1.97), .17, .07, "y", seg=16)
+        p.box("WoodGrey", x - .95, x + .95, -.58, .58, 2.16, 2.22, .006)
+    p.done()
+    q = Part(c, "Load")
+    r = random.Random(8)
+    for x in (-1.2, 1.2):
+        for y in (-.27, .27):
+            for d in span(-.78, .78, .06):
+                q.box("Slate", x + d - .022, x + d + .022, y - .24, y + .24, 2.22, 2.84 + r.uniform(-.05, .05), 0)
+    q.done()
+
+
+def m_drum_house(c):
+    """At the head of the incline: a drum between two walls of slate waste, under a roof. The rope goes down towards -Y."""
+    p = Part(c, "Walls")
+    for s in (-1, 1):
+        p.box("DryStone", *sorted((s * 2.3, s * 3.2)), -1.6, 1.8, -.8, 4.4, .05)
+        p.prism("DryStone", [(s * 3.2, -.8), (s * 3.9, -.8), (s * 3.2, 2.6)], -1.2, 1.4, "y")
+        p.box("Wood", *sorted((s * 2.1, s * 3.1)), -.2, .2, 2.0, 2.4, .02)
+    slates(p, -3.2, 3.2, .1, 1.7, 4.4, 1.5, .3)
+    for s in (-1, 1):
+        gable(p, "DryStone", s * 2.9, .1, 1.7, 4.4, 1.45, .25)
+    p.box("Iron", 3.2, 4.0, -1.5, -1.3, .9, 1.0, .01)
+    p.tube("Steel", [(3.5, -1.7, .0), (3.6, -1.9, 1.7)], .05, 6)                          # the brake
+    p.done()
+    d = Part(c, "Drum", (0, 0, 2.6))
+    for x in (-2.1, 0, 2.1):
+        for a in span(0, TAU, TAU / 8)[:-1]:
+            d.tube("Iron", [(x, 0, 0), (x, math.cos(a) * 1.2, math.sin(a) * 1.2)], .05, 5)
+    for a in span(0, TAU, TAU / 20)[:-1]:
+        d.box("WoodGrey", -2.15, 2.15, -.13, .13, 1.16, 1.24, .01, None) if False else d.prism("WoodGrey", [(math.cos(a + e) * q, math.sin(a + e) * q) for e, q in ((-.14, 1.16), (.14, 1.16), (.14, 1.26), (-.14, 1.26))], -2.15, 2.15)
+    d.cyl("Iron", (0, 0, 0), .12, 4.5, "x", seg=12)
+    for x in span(-1.9, -.5, .12):
+        d.tube("Rope", [(x, math.cos(a) * 1.3, math.sin(a) * 1.3) for a in span(0, TAU, .3)], .045, 5)
+    d.done()
+
+
+def m_steam_shovel(c):
+    """After the Ruston steam navvy of 1931 at Threlkeld Quarry. House turns, Stick swings on the jib, and Load is in the bucket."""
+    p = Part(c, "Tracks")
+    for s in (-1, 1):
+        y0, y1 = sorted((s * 1.05, s * 1.75))
+        oval = [(1.75 + .58 * math.cos(a), .6 + .58 * math.sin(a)) for a in span(-PI / 2, PI / 2, .26)] + [(-1.75 + .58 * math.cos(a), .6 + .58 * math.sin(a)) for a in span(PI / 2, PI * 1.5, .26)]
+        p.prism("Iron", oval, y0 + .06, y1 - .06, "y")
+        for i in range(len(oval)):                                                      # the plates
+            a, b = Vector(oval[i]), Vector(oval[(i + 1) % len(oval)])
+            for k in range(max(1, round((b - a).length / .3))):
+                m = a + (b - a) * (k + .5) / max(1, round((b - a).length / .3))
+                d = (b - a).normalized()
+                p.prism("Iron", [(m.x + d.x * u - d.y * v, m.y + d.y * u + d.x * v) for u, v in ((-.12, .02), (.12, .02), (.12, -.06), (-.12, -.06))], y0, y1, "y")
+        for x in span(-1.5, 1.5, .6):
+            p.cyl("Steel", (x, s * 1.78, .42), .2, .06, "y", seg=16)
+    p.box("Iron", -1.6, 1.6, -1.2, 1.2, .6, 1.05, .03)
+    p.cyl("Iron", (0, 0, 1.2), 1.3, .36, seg=36, bevel=.03)
+    p.done()
+    h = Part(c, "House")
+    h.box("Iron", -4.2, 2.3, -1.6, 1.6, 1.38, 1.62, .02)
+    for s in (-1, 1):
+        sheeting(h, "Corrugated", -4.1, .7, s * 1.58, 1.62, 4.5)
+        h.box("Interior", -3.1, -1.9, *sorted((s * 1.57, s * 1.64)), 3.0, 3.9, 0)
+        h.box("Iron", -3.16, -1.84, *sorted((s * 1.58, s * 1.68)), 2.92, 3.0, .01)
+        h.box("Interior", -.9, .2, *sorted((s * 1.57, s * 1.635)), 1.64, 3.9, 0)
+        h.box("DoorPaint", -1.66, -1.62 + .6, *sorted((s * 1.6, s * 1.69)), 3.3, 4.1, .01)
+        h.text("White", "No 3", (-1.34, s * 1.697, 3.7), .3, s)
+    sheeting(h, "Corrugated", -1.56, 1.56, -4.08, 1.62, 4.5, "x")
+    sheeting(h, "Corrugated", -1.56, 1.56, .68, 2.9, 4.5, "x")
+    h.prism("Corrugated", arch(1.78, 4.5, .55, .05), -4.3, .95, sharp=40)
+    for x in (-4.08, .68):
+        h.prism("Corrugated", under_roof(1.56, 1.78, 4.5, .55, 4.45), x - .03, x + .03)
+    h.cyl("Black", (-.2, 0, 2.7), .75, 2.1, seg=28, bevel=.03)                           # the boiler, upright, seen through the doors
+    h.lathe("SmokeboxBlack", (-3.3, 0, 4.9), [(.3, 0), (.24, .1), (.24, 1.7), (.3, 1.74), (.3, 1.86), (.2, 1.88), (.18, 1.5), (0, 1.5)], "z", 22, 45)
+    foot, tip = Vector((1.9, 0, 1.75)), Vector((7.3, 0, 8.3))
+    for s in (-1, 1):                                                                   # the jib, two deep girders laced together
+        a, b = foot + Vector((0, s * .5, 0)), tip + Vector((0, s * .26, 0))
+        for e in (0, .5):
+            n = Vector((-.77, 0, .63)) * e
+            m = (a + b) / 2 + Vector((-.2, 0, .18)) * (1 if e else -1)
+            h.tube("Iron", [a + n * .6, m + n, b + n * .5], .09, 6)
+        for t in span(.05, .95, .09):
+            q = a + (b - a) * t
+            h.tube("Iron", [q, q + Vector((-.3, 0, .36)) + (b - a) * .045], .035, 5)
+        h.tube("Steel", [(-.4, s * .9, 6.2), b], .03, 5)
+        h.tube("Iron", [(.5, s * 1.0, 1.6), (-.4, s * .9, 6.2), (-2.6, s * 1.1, 1.6)], .08, 6)
+    h.tube("Iron", [(-.4, -.95, 6.2), (-.4, .95, 6.2)], .08, 6)
+    h.cyl("Iron", tuple(tip), .5, .22, "y", seg=26, bevel=.03)
+    h.cyl("Iron", (4.5, 0, 4.95), .36, 1.2, "y", seg=20, bevel=.03)
+    gear(h, "Iron", (4.5, .72, 4.95), .55, .12, 22)
+    o = h.done()
+    a = Part(c, "Stick", (4.5, 0, 4.95), o)
+    for s in (-1, 1):
+        a.box("Iron", -2.2, 4.0, *sorted((s * .58, s * .76)), -.14, .14, .02)
+    a.box("Iron", -2.2, -2.0, -.7, .7, -.14, .14, .02)
+    # the bucket: open at the top, which is towards +Z when the stick is level, with teeth at the lip
+    a.prism("RustPaint", [(3.5, .9), (3.5, -.85), (5.0, -1.1), (5.25, -.95), (5.25, -.85), (3.62, -.68), (3.62, .9)], -.85, .85, "y", .015)
+    a.prism("RustPaint", [(5.05, -1.08), (5.5, .9), (5.38, .9), (4.95, -.98)], -.85, .85, "y", .01)
+    for s in (-1, 1):
+        a.prism("RustPaint", [(3.5, .9), (3.5, -.85), (5.05, -1.08), (5.5, .9)], *sorted((s * .78, s * .87)), "y", .01)
+    for y in span(-.7, .7, .35):
+        a.prism("Steel", [(5.36, .8), (5.52, .8), (5.5, 1.35)], y - .08, y + .08, "y")
+    a.tube("Iron", [(4.4, -.85, .7), (4.4, -.6, 1.7), (4.4, .6, 1.7), (4.4, .85, .7)], .06, 6)
+    b = a.done()
+    q = Part(c, "Load", (0, 0, 0), b)
+    q.box("QuarryStone", 3.64, 5.25, -.76, .76, -.5, .62, .05)
+    rubble(q, random.Random(5), 3.7, 5.3, -.7, .7, .6, .35, 50, .14, .27)
+    q.done()
+
+
+def m_crusher(c):
+    """The mill, after those at Cliffe Hill and Threlkeld: skips tip into it from the floor of the quarry behind, six centimetres
+    up, and broken stone runs down through the bins into wagons in front."""
+    p = Part(c, "Mill")
+    C = "Corrugated"
+    r = random.Random(6)
+    # the bins, standing on legs beside the line
+    for s in (.6, 5.6):
+        sheeting(p, C, -7.0, 4.0, s, 4.3, 9.4)
+    for x in (-7.0, 4.0):
+        sheeting(p, C, .6, 5.6, x, 4.3, 9.4, "x")
+        gable(p, C, x, 3.1, 2.5, 9.4, 1.9)
+    sheet_roof(p, "RoofIron", -7.0, 4.0, 3.1, 2.5, 9.4, 1.9)
+    p.box("WoodGrey", -7.1, 4.1, .5, 5.7, 4.0, 4.35, .02)
+    for x in span(-6.9, 3.9, 2.7):
+        for y in (.8, 5.4):
+            p.box("Wood", x - .19, x + .19, y - .19, y + .19, -.8, 4.1, .02)
+        p.tube("Wood", [(x, .8, 2.6), (x, 2.2, 4.0)], .1, 6)
+        p.tube("Wood", [(x, .8, .2), (x, 5.4, 3.4)], .07, 6)
+    for x in (-5.5, -2.8, -.1, 2.6):                                                     # a chute for each size of stone
+        p.prism("Iron", [(1.4, 4.1), (-.4, 3.95), (-.95, 3.55), (-.85, 3.42), (1.0, 3.35), (1.4, 3.5)], x - .6, x + .6)
+        p.tube("Steel", [(x + .7, -.3, 3.8), (x + .7, -.5, 4.6)], .035, 6)
+        for d in (-.55, .55):
+            sash(p, x + d * .1, 6.3, .55, .5, .6) if d > 0 else None
+    p.box("White", -5.2, 2.2, .46, .53, 8.1, 9.2, .01)
+    p.text("Black", "CRAGWELL GRANITE", (-1.5, .45, 8.65), .62, -1)
+    # the crusher house behind, as high as the quarry floor and the same again
+    for y in (5.7, 11.4):
+        sheeting(p, C, -7.4, -.6, y, 5.9 if y > 6 else 5.0, 11.8)
+    for x in (-7.4, -.6):
+        sheeting(p, C, 5.7, 11.4, x, 4.6, 11.8, "x")
+        gable(p, C, x, 8.55, 2.85, 11.8, 2.1)
+    sheet_roof(p, "RoofIron", -7.4, -.6, 8.55, 2.85, 11.8, 2.1)
+    p.box("StoneWall", -7.6, -.4, 5.6, 11.6, -.8, 4.7, .03)
+    for x in (-6.2, -4.0, -1.8):
+        sash(p, x, 8.3, 11.45, .8, 1.0, 1)
+        sash(p, x, 10.2, 5.62, .7, .8, -1)
+        sash(p, x, 2.2, 5.55, .6, .9, -1)
+    # where the skips are tipped: a dark mouth with a sloping lip and a stout baulk
+    p.box("Interior", -6.6, -1.4, 11.3, 11.52, 5.95, 7.6, 0)
+    p.box("Iron", -6.9, -1.1, 11.36, 11.62, 7.55, 7.75, .02)
+    p.prism("Iron", [(11.4, 5.5), (12.5, 6.1), (12.5, 6.0), (11.4, 5.3)], -6.6, -1.4, "x")
+    p.box("Sleeper", -6.9, -1.1, 12.45, 12.75, 5.85, 6.3, .03)
+    p.box("DryStone", -10.5, 9.5, 11.6, 12.5, -.8, 5.95, .05)                            # the wall that holds the quarry floor up
+    # elevator up to the screens, in a slanting gallery on a trestle, and what falls from the end of it
+    a, b = Vector((-.6, 8.4, 6.4)), Vector((8.0, 8.4, 11.2))
+    d = (b - a).normalized()
+    n = Vector((-d.z, 0, d.x))
+    for z, mat, w in ((0, "WoodGrey", 1.0), (1.7, "RoofIron", 1.15)):
+        p.prism(mat, [((a + n * z).x, (a + n * z).z), ((b + n * z).x, (b + n * z).z), ((b + n * (z + .12)).x, (b + n * (z + .12)).z), ((a + n * (z + .12)).x, (a + n * (z + .12)).z)], 8.4 - w, 8.4 + w, "y")
+    for s in (-1, 1):
+        y = 8.4 + s * .95
+        p.prism(C, [((a + n * .1).x, (a + n * .1).z), ((b + n * .1).x, (b + n * .1).z), ((b + n * 1.7).x, (b + n * 1.7).z), ((a + n * 1.7).x, (a + n * 1.7).z)], y - .03, y + .03, "y")
+        for t in span(.06, .98, .115):
+            q = a + (b - a) * t
+            p.tube("WoodGrey", [(q + n * .1).to_tuple()[:1] + (8.4 + s * .99,) + ((q + n * .1).z,), (q + n * 1.7).to_tuple()[:1] + (8.4 + s * .99,) + ((q + n * 1.7).z,)], .05, 4)
+        for x, z in ((3.4, 8.5), (6.9, 10.4)):
+            p.tube("Wood", [(x, y, z), (x, 8.4 + s * 1.7, -.8)], .13, 6)
+    for x, z in ((3.4, 8.5), (6.9, 10.4)):
+        for k in (.25, .6):
+            p.tube("Wood", [(x, 8.4 - 1.7 + .7 * k, z * k), (x, 8.4 + 1.7 - .7 * k, z * k)], .08, 5)
+        p.tube("Wood", [(x, 6.9, 1.0), (x, 9.4, z * .6)], .06, 5)
+    p.prism("Iron", [(8.0, 11.0), (8.7, 10.4), (8.7, 9.2), (8.3, 9.2), (7.7, 10.6)], 7.9, 8.9, "y")
+    t = bmesh.new()                                                                     # the heap under it
+    bmesh.ops.create_cone(t, cap_ends=True, segments=30, radius1=3.7, radius2=.1, depth=3.9)
+    for v in t.verts:
+        k = 1 + r.uniform(-.07, .07)
+        v.co = Vector((8.5 + v.co.x * k, 8.0 + v.co.y * k, 1.15 + v.co.z))
+    p.take(t, "QuarryStone", True, True, 80)
+    for i in range(330):
+        e, f = r.uniform(0, TAU), math.sqrt(r.random())
+        p.ball("QuarryStone", (8.5 + 3.8 * f * math.cos(e), 8.0 + 3.8 * f * math.sin(e), 3.0 * (1 - f) + .02), r.uniform(.09, .2), (1, r.uniform(.6, 1), .8), 1, .3, i)
+    # the engine house, its chimney banded with iron
+    p.box("Brick", 5.2, 9.2, 1.0, 4.4, -.8, 3.4, .03)
+    slates(p, 5.2, 9.2, 2.7, 1.7, 3.4, 1.3, .25)
+    for s, x in ((-1, 5.2), (1, 9.2)):
+        gable(p, "Brick", x - s * .08, 2.7, 1.7, 3.4, 1.28, .07)
+    sash(p, 6.2, .9, .95, .6, 1.3)
+    door(p, 8.0, .95, 0, .5, 2.0)
+    p.lathe("Brick", (9.9, 5.4, -.8), [(.85, 0), (.85, 1.6), (.72, 1.8), (.5, 13.6), (.62, 13.8), (.62, 14.3), (.42, 14.4), (.4, 13.0), (0, 13.0)], "z", 24, 40)
+    for z in (4, 7, 10):
+        p.lathe("Iron", (9.9, 5.4, z), [(.74 - z * .019, 0), (.76 - z * .019, 0), (.76 - z * .019, .12), (.74 - z * .019, .12)], "z", 24)
+    p.done()
+
+
+def m_stone_shed(c):
+    """Where setts and kerbs are dressed: open arches along the front, and a man at a bench in every one."""
+    p = Part(c, "Shed")
+    W, D, H = 8.4, 2.6, 3.0
+    p.box("DryStone", -W, W, D - .5, D, -.8, H, .04)
+    for s in (-1, 1):
+        p.box("DryStone", *sorted((s * (W - .5), s * W)), -D, D, -.8, H, .04)
+        gable(p, "DryStone", s * (W - .25), 0, D, H, 1.9, .25)
+    p.box("Interior", -W + .4, W - .4, D - .56, D - .5, 0, H, 0)
+    for k in range(6):
+        x = -W + .4 + k * (2 * W - .8) / 5
+        p.box("DryStone", x - .38, x + .38, -D, -D + .6, -.8, H, .04)
+    p.box("Wood", -W + .1, W - .1, -D - .02, -D + .5, H - .32, H + .02, .02)
+    slates(p, -W, W, 0, D, H, 1.95, .35)
+    r = random.Random(12)
+    for k in range(5):
+        x = -W + .4 + (k + .5) * (2 * W - .8) / 5
+        p.box("Wood", x - .8, x + .5, -.5, .1, .7, .84, .02)
+        for d in (-.7, .4):
+            p.box("Wood", x + d - .07, x + d + .07, -.4, 0, 0, .7, .01)
+        p.box("QuarryStone", x - .4, x + .05, -.42, 0, .84, 1.1, .04)
+        for j in range(3):                                                              # finished setts, stacked outside
+            for i in range(5 - j):
+                p.box("QuarryStone", x - .95 + .3 * i + .15 * j, x - .68 + .3 * i + .15 * j, -D - .95, -D - .6, .26 * j, .25 + .26 * j, .03)
+    for i in range(150):
+        p.ball("QuarryStone", (r.uniform(-W, W), -D - .4 - abs(r.gauss(0, .9)), .03), r.uniform(.05, .13), (1, .8, .7), 1, .3, i)
+    p.done()
+
+
+def m_caban(c):
+    """Where the men eat and the hooter lives, after the cabans of the Welsh quarries."""
+    p = Part(c, "Caban")
+    p.box("DryStone", -2.5, 2.5, -1.7, 1.7, -.8, 2.5, .05)
+    slates(p, -2.5, 2.5, 0, 1.7, 2.5, 1.4, .25)
+    for s in (-1, 1):
+        gable(p, "DryStone", s * 2.3, 0, 1.7, 2.5, 1.38, .2)
+    door(p, -.9, -1.72, 0, .45, 1.9)
+    sash(p, .9, 1.0, -1.72, .55, .8)
+    chimney(p, 2.1, 0, 2.6, 4.9, 1)
+    p.tube("Iron", [(-2.2, 0, 3.4), (-2.2, 0, 5.3)], .07, 8)                               # the hooter, on a pipe of its own
+    p.lathe("Brass", (-2.2, 0, 5.3), [(.12, 0), (.16, .1), (.16, .5), (.28, .62), (.3, .68), (.1, .7), (0, .74)], "z", 20, 50)
+    p.box("Wood", -.1, 2.0, -2.5, -2.1, .55, .64, .01)
+    for x in (.1, 1.8):
+        p.box("Wood", x - .06, x + .06, -2.45, -2.15, 0, .55, .01)
+    p.done()
+
+
+def m_stone_stack(c):
+    """Kerbs and blocks waiting for a wagon."""
+    p = Part(c, "Stack")
+    r = random.Random(14)
+    for j in range(4):
+        for i in range(4):
+            if j == 3 and i in (0, 3):
+                continue
+            x = -1.5 + i * .95
+            p.box("QuarryStone", x, x + .88, -.6 + r.uniform(-.04, .04), .6 + r.uniform(-.04, .04), .34 * j, .34 * j + .32, .04)
+    for x in (-1.2, 1.9):
+        p.box("QuarryStone", x, x + .7, -1.3, -.75, 0, .5, .05, Matrix.Rotation(.3 * x, 3, "Z"))
+    p.done()
+
+
+def m_rock_fall(c):
+    """What a blast brings down."""
+    p = Part(c, "Rocks")
+    r = random.Random(15)
+    for i in range(130):
+        a, d = r.uniform(0, TAU), r.random() ** .7
+        s = r.uniform(.2, .75) * (1.1 - .6 * d)
+        p.ball("QuarryStone", (4.2 * d * math.cos(a), 2.6 * d * math.sin(a), 1.5 * (1 - d) ** 1.3 + s * .3), s, (1, r.uniform(.6, 1), r.uniform(.5, .85)), 1, .28, i)
+    p.done()
+
+
+def m_stone_wagon(c):
+    """A quarry company's own low wagon, after the granite wagons of Cliffe Hill and Enderby: granite is heavy, so four planks will do."""
+    L, W, Z, T = 2.60, 1.27, 1.36, 2.28
+    p = Part(c, "Body")
+    chassis(p, L, (1.43, -1.43), "WagonGrey", False, False)
+    p.box("WoodGrey", -L, L, -W + .05, W - .05, 1.3, Z + .03, .006)
+    for s in (-1, 1):
+        o = s * W
+        for x0, x1, k in ((-L, -.66, 5), (.66, L, 6), (-.64, .64, 8)):
+            planks(p, "WagonGrey", x0, x1, *sorted((s * (W - .085), o)), Z - .04, T, 4, k + s)
+        planks(p, "WagonGrey", *sorted((s * (L - .085), s * L)), -W + .08, W - .08, Z - .04, T, 4, 9 + s)
+        for x in (-L, L):
+            d = 1 if x > 0 else -1
+            p.box("Iron", *sorted((x + d * .016, x - d * .3)), *sorted((o - s * .02, o + s * .016)), Z - .03, T + .01, .006)
+            p.box("Iron", *sorted((x - d * .02, x + d * .016)), *sorted((o + s * .016, o - s * .3)), Z - .03, T + .01, .006)
+            p.rivets("Iron", [(x - d * e, o + s * .016, z) for e in (.06, .24) for z in span(Z + .06, T, .2)], (0, s, 0), .022)
+        for x in (-.7, .7, -1.65, 1.65):
+            p.box("Iron", x - .04, x + .04, *sorted((o - s * .01, o + s * .04)), 1.02, T, .008)
+            p.rivets("Iron", [(x, o + s * .04, z) for z in span(Z + .05, T, .2)], (0, s, 0), .02)
+        for x in (-.4, .4):
+            p.box("Iron", x - .035, x + .035, *sorted((o - s * .01, o + s * .03)), 1.26, T - .06, .006)
+        for y in (-.5, .5):
+            p.box("WagonGrey", *sorted((s * L, s * (L + .11))), y - .085, y + .085, .98, T - .02, .015)
+    lettering(p, [["CRAGWELL", 0, 1.98, .27], ["GRANITE", -1.6, 1.62, .16], ["10 Tons", 1.62, 1.62, .13]], W + .05)
+    p.done()
+    p = Part(c, "Load")
+    p.box("QuarryStone", -L + .09, L - .09, -W + .09, W - .09, 1.42, 2.1, .05)
+    rubble(p, random.Random(17), -L + .17, L - .17, -W + .17, W - .17, 2.1, .42, 330, .08, .18)
+    p.done()
+    for i, x in enumerate((1.43, -1.43)):
+        wheelset(c, f"Axle{i}", x, .53, 8, "Wheel")
+
+
 def build():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     for name, fn in list(globals().items()):
