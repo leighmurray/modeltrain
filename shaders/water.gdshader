@@ -1,5 +1,7 @@
 shader_type spatial;
 render_mode cull_back;
+global uniform float season_snow;
+global uniform float season_wet;
 uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable;
 uniform vec2 pits[16];      // turntable pits are drained: no water there
 uniform int pit_count = 0;
@@ -19,4 +21,13 @@ void fragment() {
 	ALPHA = mix(0.80, 0.97, edge);
 	ROUGHNESS = 0.05;
 	SPECULAR = 0.6;
+	// pitted by the rain, and frozen over under the snow
+	vec2 pit = texture(noise_map, w.xz * 0.9 + vec2(TIME * 0.9, -TIME * 0.7)).ga - 0.5;
+	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(pit.x, 0.0, pit.y, 0.0)).xyz * 0.20 * season_wet);
+	float ice = smoothstep(0.25, 0.75, season_snow);
+	float drift = smoothstep(0.42, 0.62, texture(noise_map, w.xz * 0.035).r + 0.25 * texture(noise_map, w.xz * 0.21).g);
+	NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, ice * 0.85));
+	ALBEDO = mix(ALBEDO, mix(vec3(0.30, 0.40, 0.46), vec3(0.78, 0.84, 0.92), drift), ice);
+	ROUGHNESS = mix(ROUGHNESS, mix(0.16, 0.85, drift), ice);
+	ALPHA = mix(ALPHA, 1.0, ice);
 }

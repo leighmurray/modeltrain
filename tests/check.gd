@@ -32,6 +32,7 @@ func lay(m, rows: Array) -> void:
 			v.lift = 1.0
 			v.shift = 0.0
 			v.surge = 0.0
+			v.slip = 0.0
 			v.body.freeze = true
 			v.regulator = 0.0
 			v.reverser = 1.0
@@ -257,6 +258,48 @@ func _more_tables(m) -> void:
 	m.start_again("elderwick")
 	passenger = m.railway.trains[0].cars.duplicate()
 	goods = m.railway.trains[1].cars.duplicate()
+
+
+## The seasons come round, the sky changes, and both are remembered.
+func _year(m) -> void:
+	var w = m.weather
+	ok(w.snow == 0.0 and w.fall == 0.0 and w.season_text() == "Summer", "an ordinary summer day to begin with")
+	w.season = 3
+	w.sky = 2
+	w.settle()
+	ok(w.snow == 1.0 and w.bare == 1.0 and w.sky_text() == "Snow" and w.Vehicle.rail_grip <= 1.0, "winter brings snow and bare trees")
+	w.run(DT)
+	ok(w.Vehicle.rail_grip < 0.9 and w.drops.visible, "snow falls, and the rails are slippery")
+	lay(m, [[passenger, 0, 1, 90.0], [goods, 3, 1, 70.0]])
+	passenger[0].spun = 0.0
+	passenger[0].regulator = 0.68
+	run(m, 2.0)
+	var slid: float = passenger[0].spun
+	w.season = 1
+	w.sky = 0
+	w.settle()
+	w.run(DT)
+	lay(m, [[passenger, 0, 1, 90.0], [goods, 3, 1, 70.0]])
+	passenger[0].spun = 0.0
+	passenger[0].regulator = 0.64
+	run(m, 2.0)
+	ok(slid > 1.0 and passenger[0].spun == 0.0, "so the same start that grips in summer slips in winter (%.1f cm)" % slid)
+	w.turning = true
+	w.season = 2
+	w.age = w.SEASON - 0.01
+	for i in 4:
+		w.run(DT)
+	ok(w.season == 3 and w.snow < 0.1, "one season turns into the next, and gently")
+	var kept: Dictionary = bytes_to_var(var_to_bytes(w.to_dict()))
+	w.turning = false
+	w.season = 0
+	w.from_dict(kept)
+	ok(w.turning and w.season == 3, "the time of year is saved")
+	w.turning = false
+	w.season = 1
+	w.sky = 0
+	w.settle()
+	w.run(DT)
 
 
 ## The tunnel's darkness and echo follow the track, not just a rough box.
@@ -1155,6 +1198,7 @@ func _second(m) -> void:
 	ok(passenger[0].rods.size() == 6, "the valve gear is connected")
 	await _clearance(m)
 	_tunnel(m)
+	_year(m)
 	await _giant(m)
 	_building(m)
 	await process_frame

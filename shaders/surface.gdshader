@@ -3,6 +3,9 @@ shader_type spatial;
 // hollows, track dust creeping up from the rails, rust and a little edge wear.
 render_mode cull_back;
 
+global uniform float season_snow;
+global uniform float season_wet;
+uniform float outdoors = 1.0;     // 0 for what never gets wet or snowed on
 uniform vec4 tint : source_color = vec4(1.0);
 uniform bool textured = false;
 uniform sampler2D albedo_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -30,11 +33,13 @@ uniform vec4 tunnel = vec4(0.0);
 varying vec3 wpos;
 varying vec3 opos;
 varying vec3 onrm;
+varying vec3 wnrm;
 
 void vertex() {
 	opos = VERTEX;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	onrm = NORMAL;
+	wnrm = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 }
 
 // Daylight reaching a point: 1 in the open, fading with distance from the nearer mouth.
@@ -90,11 +95,21 @@ void fragment() {
 	float sc = fine.a * scratches;
 	c = mix(c, c * 1.7 + 0.03, sc);
 	float day = daylight(wpos);
+	// Rain darkens everything and leaves it shining; snow settles on whatever faces the sky.
+	float open = outdoors * smoothstep(0.90, 0.99, day);
+	float top = normalize(wnrm).y;
+	float soak = season_wet * open;
+	c *= mix(1.0, 0.66, soak * clamp(0.45 + 0.55 * top, 0.0, 1.0));
+	r = mix(r, 0.16 + 0.2 * fine.g, soak * clamp(0.35 + 0.5 * top, 0.0, 1.0));
+	float lying = smoothstep(0.0, 0.22, season_snow * 1.12 * open * smoothstep(0.38, 0.80, top + (fine.r - 0.5) * 0.25) - 0.30 * big.g - 0.12);
+	c = mix(c, vec3(0.80, 0.85, 0.92) * (0.9 + 0.15 * fine.g), lying);
+	r = mix(r, 0.82, lying);
+	m *= 1.0 - lying;
 	ALBEDO = c * day;
 	ROUGHNESS = r;
 	METALLIC = m;
 	SPECULAR = specular * day;
-	CLEARCOAT = clearcoat * day * (1.0 - clamp(dirt + d, 0.0, 1.0));
+	CLEARCOAT = clearcoat * day * (1.0 - clamp(dirt + d, 0.0, 1.0)) * (1.0 - lying);
 	CLEARCOAT_ROUGHNESS = 0.12;
 	EMISSION = glow.rgb * glow_energy;
 }

@@ -787,7 +787,7 @@ func _drive(e, t, delta: float, think: bool) -> void:
 		return
 	if v < pace - 0.4:
 		e.brake = 0.0
-		e.regulator = move_toward(e.regulator, clampf(0.16 + t.mass() / 700.0 + (pace - v) * 0.02, 0.0, 0.7), delta * 0.5)
+		e.regulator = move_toward(e.regulator, clampf(0.16 + t.mass() / 700.0 + (pace - v) * 0.02, 0.0, 0.7 * game.Vehicle.rail_grip), delta * 0.5)
 	elif v > pace + 0.5:
 		e.regulator = 0.0
 		e.brake = clampf((v - pace) * 0.22, 0.0, 0.7)

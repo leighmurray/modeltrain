@@ -71,6 +71,9 @@ const TABLE := {
 # These carry their own darkness, painted in when the layout was built.
 const BAKED := ["Bore"]
 
+# Never out in the weather: the cab, the insides of carriages, people, the table, and bright metal.
+const DRY := ["Seat", "Leather", "Skin", "Interior", "Bore", "Varnish", "RailHead", "Tyre", "Steel", "Groove", "PlateRed", "Brass", "Glass", "Lamp", "LampRed", "Fascia"]
+
 var tunnel := Vector4.ZERO
 var plain: Array = []       # materials that carry their own darkness
 var cache := {}
@@ -100,6 +103,7 @@ func get_material(name: String, colour := "") -> Material:
 		if name != "Grass":
 			m.set_shader_parameter("tint", Vector3(0.115, 0.165, 0.042) if name == "Leaves" else Vector3(0.045, 0.085, 0.040))
 			m.set_shader_parameter("gradient_height", 9.0)
+			m.set_shader_parameter("evergreen", 1.0 if name == "Conifer" else 0.0)
 			m.set_shader_parameter("root_shade", 0.55)
 			m.set_shader_parameter("up_bias", 0.35)
 	else:
@@ -120,6 +124,8 @@ func _surface(name: String, row: Array, colour: String) -> ShaderMaterial:
 	m.set_shader_parameter("roughness", row[1])
 	m.set_shader_parameter("metallic", row[2])
 	m.set_shader_parameter("noise_map", noise)
+	if name in DRY or name.begins_with("Cab") or name.begins_with("Coat"):
+		m.set_shader_parameter("outdoors", 0.0)
 	if not name in BAKED:
 		m.set_shader_parameter("tunnel", tunnel)
 	else:

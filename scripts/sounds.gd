@@ -152,7 +152,7 @@ var horn_level := 0.0
 
 
 func _ready() -> void:
-	for id in ["simmer", "jet", "roar", "run_5", "run_10", "rolling", "brakes", "scrape", "whistle_hold", "clunk", "notch", "chime", "grip", "drawer_open", "drawer_shut", "digging", "turntable", "guard_whistle", "door", "pry", "coal", "crate", "offer", "refuse", "crash", "buffers_0", "buffers_1", "impact_0", "impact_1", "impact_2"]:
+	for id in ["simmer", "jet", "roar", "run_5", "run_10", "rolling", "brakes", "scrape", "whistle_hold", "clunk", "notch", "chime", "grip", "drawer_open", "drawer_shut", "digging", "turntable", "rain", "wind", "thunder", "guard_whistle", "door", "pry", "coal", "crate", "offer", "refuse", "crash", "buffers_0", "buffers_1", "impact_0", "impact_1", "impact_2"]:
 		bank[id] = load(AUDIO + id + ".wav")
 	for i in 4:
 		for l in ["slow", "mid"]:
@@ -163,12 +163,12 @@ func _ready() -> void:
 			bank["%s_%d" % [row[0], i]] = load(AUDIO + "%s_%d.wav" % [row[0], i])
 	for i in 3:
 		bank["joint_%d" % i] = load(AUDIO + "joint_%d.wav" % i)
-	for id in ["simmer", "jet", "roar", "run_5", "run_10", "rolling", "brakes", "scrape", "digging", "turntable", "whistle_hold"]:
+	for id in ["simmer", "jet", "roar", "run_5", "run_10", "rolling", "brakes", "scrape", "digging", "turntable", "rain", "wind", "whistle_hold"]:
 		var s: AudioStreamWAV = bank[id]
 		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		s.loop_begin = 0
 		s.loop_end = int(s.get_length() * s.mix_rate)
-	for id in ["rolling", "brakes", "scrape"]:
+	for id in ["rolling", "brakes", "scrape", "rain", "wind"]:
 		loops[id] = AudioStreamPlayer.new()
 		loops[id].stream = bank[id]
 		add_child(loops[id])
@@ -331,6 +331,17 @@ func dig(on: bool) -> void:
 
 
 ## Loading or emptying a wagon.
+## Rain on the roofs and wind in the trees, muffled inside the hill.
+func weather(rain: float, wind: float, under: bool, delta: float) -> void:
+	var less := -16.0 if under else 0.0
+	_loop("rain", FAR if rain < 0.01 else -17.0 + linear_to_db(rain) + less, 1.0, delta * 0.4)
+	_loop("wind", FAR if wind < 0.01 else -19.0 + linear_to_db(wind) + less, 0.85 + 0.25 * wind, delta * 0.4)
+
+
+func thunder() -> void:
+	_play("thunder", -7.0, randf_range(0.85, 1.1))
+
+
 ## Points moving, out on the line.
 func points(at: Vector3, near: float) -> void:
 	_play("clunk", near - 16.0, randf_range(0.95, 1.05), at)

@@ -2,6 +2,10 @@ shader_type spatial;
 // Static grass. Each tuft stands on the land wherever that is now, and lies hidden where the
 // land mask says that nothing grows.
 render_mode cull_disabled, diffuse_burley;
+global uniform float season_snow;
+global uniform float season_wet;
+global uniform float season_autumn;
+global uniform float season_bloom;
 uniform sampler2D land_h : filter_nearest, repeat_disable;
 uniform sampler2D land_m : filter_linear, repeat_disable;
 uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable;
@@ -11,6 +15,7 @@ const float STEP = 0.75;
 uniform ivec2 size = ivec2(326, 170);
 varying float up;
 varying vec3 world;
+varying flat float who;
 
 float h(ivec2 c) {
 	return texelFetch(land_h, clamp(c, ivec2(0), size - 1), 0).r;
@@ -27,6 +32,8 @@ void vertex() {
 	float grows = mask.r * smoothstep(1.9, 3.4, mask.a * 8.0) * smoothstep(1.25, 0.75, slope) * step(-0.7, y);
 	float luck = fract(sin(dot(floor(MODEL_MATRIX[3].xz * 64.0), vec2(12.9898, 78.233))) * 43758.5453);
 	up = clamp(VERTEX.y, 0.0, 1.0);
+	who = fract(luck * 91.7);
+	VERTEX.y *= 1.0 - 0.42 * season_snow;       // weighed down
 	NORMAL = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), 0.6));
 	if (grows < luck * 0.98 + 0.01) {
 		VERTEX = vec3(0.0, -400.0, 0.0);
@@ -39,6 +46,12 @@ void vertex() {
 void fragment() {
 	float n = texture(noise_map, world.xz * 0.31).g;
 	vec3 c = COLOR.rgb * mix(0.35, 1.0, up) * (0.65 + 0.7 * n);
+	c = mix(c, c * vec3(1.45, 0.86, 0.50), season_autumn * (0.35 + 0.6 * who));
+	c = mix(c, c * vec3(0.80, 1.25, 0.70), season_bloom);
+	// wild flowers in the spring grass
+	c = mix(c, who < 0.03 ? vec3(0.85, 0.82, 0.78) : vec3(0.80, 0.60, 0.06), season_bloom * step(who, 0.055) * smoothstep(0.45, 0.75, up));
+	c *= mix(1.0, 0.70, season_wet);
+	c = mix(c, vec3(0.78, 0.84, 0.92), season_snow * (0.30 + 0.62 * step(0.35, who)) * smoothstep(0.1, 0.6, up + n * 0.4));
 	ALBEDO = c;
 	ROUGHNESS = 0.85;
 	SPECULAR = 0.2;

@@ -334,6 +334,32 @@ def controls():
     save("refuse", take(wire, 9.40, 9.72, .5, 120, 2600, 1.6, .2), .45)
 
 
+def weather():
+    """Rain, wind and thunder are noise by nature, so they are made from it."""
+    n = int(7.3 * SR)
+    t = np.arange(n) / SR
+    sheet = band(rng.standard_normal(n), 900, 9000)
+    drops = np.zeros(n)
+    for at in rng.integers(0, n - 2000, 1500):  # single drops on slates and leaves
+        k = np.arange(1400) / SR
+        drops[at:at + 1400] += rng.uniform(.2, 1) ** 2 * np.sin(2 * np.pi * rng.uniform(900, 3800) * k) * np.exp(-k * rng.uniform(180, 600))
+    save("rain", loop(sheet / sheet.std() * .6 + drops / drops.std() * .5, .8), .5)
+    n = int(9.1 * SR)
+    swell = band(rng.standard_normal(n), None, .5)
+    swell = .55 + .45 * swell / np.abs(swell).max()
+    low, high = band(rng.standard_normal(n), 120, 420), band(rng.standard_normal(n), 380, 900)
+    save("wind", loop(low / low.std() * swell + .5 * high / high.std() * swell ** 3, 1.0), .5)
+    n = int(5.2 * SR)
+    t = np.arange(n) / SR
+    roll = np.zeros(n)
+    for at, a in ((0, 1), (.35, .7), (.9, .8), (1.7, .5), (2.5, .35)):
+        k = np.clip(t - at, 0, None)
+        g = band(rng.standard_normal(n), 28, 170 - 22 * at)
+        roll += a * g / g.std() * np.clip(k / .07, 0, 1) * np.exp(-k * 1.25)
+    crack = band(rng.standard_normal(n), 200, 1400) * np.exp(-t * 7) * np.clip(t / .02, 0, 1)
+    save("thunder", (roll + .5 * crack / crack.std() * .5) * np.clip((5.2 - t) / 1.2, 0, 1), .85)
+
+
 def guard_whistle():
     """The guard's whistle: one blast on a real one, without the rumble under it, and a little of the
     open air round it."""
@@ -370,3 +396,4 @@ if __name__ == "__main__":
     controls()
     guard_whistle()
     whistle()
+    weather()

@@ -50,6 +50,11 @@ An engine can be left to its crew (P, or the **You drive** plate). They keep a s
 their own points, go round a train that is in the way, and take turns with one coming the other way. With
 wagons on, they work through the jobs on the board by themselves. Touch any control to take over. The light plate also has a running clock, with dawn, dusk and night.
 
+## Seasons and weather
+
+Under **Options** the season can be spring, summer, autumn or winter, or left to turn (about six minutes each), and the weather
+fine, misty, wet or stormy, or left to change. Wet or snowy rails are slippery, so start gently.
+
 ## Building
 
 Press **Build** (or B). Click to lay track from a loose end, from the middle of existing track, or on open ground; it bends

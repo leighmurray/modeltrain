@@ -39,6 +39,8 @@ const KINDS := {
 		"solid": [[-3.7, 3.7, 1.42, 1.0, 2.5], [-2.2, 2.2, 1.42, 2.5, 4.05], [-2.4, 2.4, 1.0, 0.02, 1.0]]},
 }
 
+static var rail_grip := 1.0   # less in the wet, and less again in snow
+
 var id := 0
 var number := 0
 var colour := ""            # paint, as a hex string
@@ -132,7 +134,7 @@ func pull() -> float:
 func traction(delta: float) -> float:
 	var at_rim := pull() * maxf(0.0, 1.0 - (absf(speed) + slip) / 46.0)
 	var rail := 1.0 + 0.05 * sin(rolled * 0.13) + 0.03 * sin(rolled * 0.41)     # cleaner here, greasier there
-	var holds: float = spec.pull * 0.72 * rail
+	var holds: float = spec.pull * 0.72 * rail * rail_grip
 	if slip <= 0.0 and absf(at_rim) <= holds:
 		return pull()
 	var skid: float = spec.pull * 0.40

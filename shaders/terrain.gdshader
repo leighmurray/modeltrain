@@ -1,6 +1,10 @@
 shader_type spatial;
 // The land mask holds: r = static grass, g = painted rock, b = gravel, a = distance to track.
 // Steep ground shows bare rock of its own accord.
+global uniform float season_snow;
+global uniform float season_wet;
+global uniform float season_autumn;
+global uniform float season_bloom;
 uniform sampler2D land_h : filter_nearest, repeat_disable;
 uniform sampler2D land_m : filter_linear, repeat_disable;
 uniform sampler2D ground_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -44,12 +48,22 @@ void fragment() {
 	vec3 rock = mix(texture(rock_a, ruv).rgb, texture(rock_a, wpos.xz * 0.07).rgb, 0.3);
 	float k = smoothstep(0.35, 0.65, bare + (f.r - 0.5) * 0.5);
 	vec3 c = mix(soil, grass, smoothstep(0.2, 0.7, turf + (f.g - 0.5) * 0.4));
+	c = mix(c, c * vec3(1.18, 0.80, 0.55), season_autumn * 0.6 * turf);
+	c = mix(c, c * vec3(0.80, 1.16, 0.72), season_bloom * 0.7 * turf);
 	c = mix(c, gravel, smoothstep(0.25, 0.7, mask.b + (f.r - 0.5) * 0.35));
 	ALBEDO = mix(c, rock * vec3(0.95, 0.92, 0.86), k);
 	// mud darkens towards the water
 	ALBEDO *= mix(0.45, 1.0, smoothstep(-1.1, -0.2, wpos.y));
 	NORMAL_MAP = mix(texture(ground_n, guv).rgb, texture(rock_n, ruv).rgb, k);
-	NORMAL_MAP_DEPTH = 1.2;
 	ROUGHNESS = mix(0.95, 0.35, smoothstep(-0.45, -0.8, wpos.y) * 0.8);
+	// wet through, with puddles where it lies low
+	ALBEDO *= mix(1.0, 0.58, season_wet);
+	ROUGHNESS = mix(ROUGHNESS, mix(0.55, 0.08, smoothstep(0.56, 0.72, n.g + 0.3 * f.b) * (1.0 - smoothstep(0.1, 0.4, slope))), season_wet);
+	// snow, thin along the line where trains run and off the steep faces
+	float line = smoothstep(0.9, 3.2, mask.a * 8.0);
+	float lying = smoothstep(0.0, 0.30, season_snow * 1.15 * (1.0 - smoothstep(0.9, 1.9, slope + (n.g - 0.5) * 0.8)) * mix(0.52, 1.0, line) - 0.26 * f.r - 0.16 * n.g) * step(-0.95, wpos.y);
+	ALBEDO = mix(ALBEDO, vec3(0.80, 0.85, 0.93) * (0.90 + 0.16 * f.g), lying);
+	ROUGHNESS = mix(ROUGHNESS, 0.85, lying);
+	NORMAL_MAP_DEPTH = mix(1.2, 0.3, lying);
 	SPECULAR = 0.3;
 }

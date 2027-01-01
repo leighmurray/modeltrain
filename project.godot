@@ -39,3 +39,26 @@ environment/defaults/default_clear_color=Color(0.07, 0.07, 0.065, 1)
 camera/depth_of_field/depth_of_field_bokeh_shape=2
 camera/depth_of_field/depth_of_field_bokeh_quality=3
 limits/opengl/max_lights_per_object=16
+
+[shader_globals]
+
+season_snow={
+"type": "float",
+"value": 0.0
+}
+season_wet={
+"type": "float",
+"value": 0.0
+}
+season_autumn={
+"type": "float",
+"value": 0.0
+}
+season_bare={
+"type": "float",
+"value": 0.0
+}
+season_bloom={
+"type": "float",
+"value": 0.0
+}

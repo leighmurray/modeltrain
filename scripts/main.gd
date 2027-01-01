@@ -20,6 +20,7 @@ const Shop = preload("res://scripts/shop.gd")
 const Warmup = preload("res://scripts/warmup.gd")
 const Turntables = preload("res://scripts/turntables.gd")
 const Boards = preload("res://scripts/boards.gd")
+const Weather = preload("res://scripts/weather.gd")
 const Guards = preload("res://scripts/guards.gd")
 const Passengers = preload("res://scripts/passengers.gd")
 
@@ -49,6 +50,9 @@ var crew: Crew
 var shop: Shop
 var tables: Turntables
 var boards: Boards
+var weather: Weather
+var season_button: Button
+var sky_button: Button
 var spots: Array = []        # where the lineside cameras stand
 var guards: Guards
 var people: Passengers
@@ -154,6 +158,9 @@ func _ready() -> void:
 	add_child(jobs)
 	jobs.setup(self)
 	crew = Crew.new(self)
+	weather = Weather.new()
+	add_child(weather)
+	weather.setup(self)
 	shop = Shop.new()
 	add_child(shop)
 	shop.setup(self)
@@ -396,7 +403,7 @@ func start_again(which: String) -> void:
 func to_dict() -> Dictionary:
 	return {"version": 1, "hill": has_hill(), "land": land.to_dict(), "plan": plan.to_dict(), "scenery": scenery.to_dict(),
 		"railway": railway.to_dict(), "current": current, "evening": evening_on, "consoles": wanted.duplicate(),
-		"jobs": jobs.to_dict(), "hour": life.hour, "ticking": life.ticking}
+		"jobs": jobs.to_dict(), "weather": weather.to_dict(), "hour": life.hour, "ticking": life.ticking}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -454,6 +461,7 @@ func from_dict(d: Dictionary) -> void:
 	life.reset()
 	life.hour = d.get("hour", 9.0)
 	life.ticking = d.get("ticking", false)
+	weather.from_dict(d.get("weather", {}))
 
 
 func _clear_trains() -> void:
@@ -523,6 +531,10 @@ func _build_light() -> void:
 	env.glow_intensity = 0.35
 	env.glow_bloom = 0.02
 	env.glow_hdr_threshold = 1.4
+	env.fog_enabled = true          # always on, at nothing, so that mist does not need new shaders
+	env.fog_density = 0.0
+	env.fog_light_energy = 1.0
+	env.fog_sky_affect = 0.0
 	if web:
 		# The browser renderer has no bounced light, so open the lens up instead.
 		env.tonemap_exposure = 1.55
@@ -583,16 +595,23 @@ func _lamp(parent: Node3D, at: Vector3, reach: float, energy: float, colour := C
 
 func _apply_evening() -> void:
 	var k := smoothstep(0.0, 1.0, evening)
-	env.background_energy_multiplier = lerpf(1.0, 0.13, k)
-	sun.light_energy = lerpf(2.3, 0.32, k)
-	sun.light_color = Color("fff0d9").lerp(Color("8ea9ff"), k)
+	# cloud takes the sun away, and mist hangs in what light is left
+	var dull: float = weather.cloud if weather else 0.0
+	var haze: float = weather.mist if weather else 0.0
+	var bolt: float = weather.flash if weather else 0.0
+	env.background_energy_multiplier = lerpf(1.0, 0.13, k) * (1.0 - 0.34 * dull) + 0.5 * bolt
+	sun.light_energy = lerpf(2.3, 0.32, k) * (1.0 - 0.74 * dull) + 1.6 * bolt
+	sun.light_color = Color("fff0d9").lerp(Color("dfe6ee"), dull).lerp(Color("8ea9ff"), k)
+	env.fog_density = 0.0042 * haze * haze + 0.0005 * haze
+	env.fog_sky_affect = 0.6 * haze
+	env.fog_light_color = Color(0.60, 0.64, 0.69).lerp(Color(0.055, 0.065, 0.09), k)
 	surf.set_night(k)
 	if plume:
 		plume.light(sun, Color(0.34, 0.38, 0.44).lerp(Color(0.045, 0.052, 0.075), k))
 	if web:
-		env.ambient_light_energy = lerpf(1.35, 0.35, k)
+		env.ambient_light_energy = lerpf(1.35, 0.35, k) * (1.0 - 0.16 * dull)
 		for leaf in ["Leaves", "Conifer", "Grass"]:
-			surf.get_material(leaf).set_shader_parameter("lift", lerpf(0.45, 0.03, k))
+			surf.get_material(leaf).set_shader_parameter("lift", lerpf(0.45, 0.03, k) * (1.0 - 0.45 * dull))
 	night_lights = night_lights.filter(func(l): return is_instance_valid(l[0]))
 	for l in night_lights:
 		l[0].visible = k > 0.02
@@ -1055,6 +1074,7 @@ func _process(delta: float) -> void:
 	railway.step(delta)
 	_pose_all()
 	life.run(delta)
+	weather.run(delta)
 	people.run(delta)
 	guards.run(delta)
 	jobs.run(delta)
@@ -1372,6 +1392,8 @@ func toggle_evening() -> void:
 
 func _name_plates() -> void:
 	light_button.text = "Day and night" if life.ticking else ("Evening" if evening_on else "Daylight")
+	season_button.text = weather.season_text()
+	sky_button.text = weather.sky_text()
 	crew_button.text = "Crew drives" if engine().crew else "You drive"
 
 
@@ -1550,6 +1572,14 @@ func _build_options() -> void:
 	options.add_child(rows)
 	view_button = _option(rows, "Camera", VIEWS[view], func(): set_view((view + 1) % VIEWS.size()))
 	light_button = _option(rows, "Light", "Daylight", toggle_evening)
+	season_button = _option(rows, "Season", weather.season_text(), func():
+		weather.next_season()
+		_name_plates()
+		changed())
+	sky_button = _option(rows, "Weather", weather.sky_text(), func():
+		weather.next_sky()
+		_name_plates()
+		changed())
 	crash_button = _option(rows, "Crashes", "On", toggle_crashes)
 	jobs_button = _option(rows, "Jobs board", "Shown", toggle_jobs)
 	for i in 2:

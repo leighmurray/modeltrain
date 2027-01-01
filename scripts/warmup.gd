@@ -99,6 +99,7 @@ func run() -> void:
 		game.evening = maxf(steps[i][2], 0.001)
 		game._apply_evening()
 		game.gloom = steps[i][2]
+		game.weather.drops.visible = true
 		game.cam.near = 0.4
 		game.cam.fov = 60.0
 		game.cam.look_at_from_position(Vector3(0, 205, 105), Vector3(0, 0, -4))
@@ -121,6 +122,7 @@ func run() -> void:
 	game.plume.forget()
 	game.dust.emitting = false
 	game.gloom = 0.0
+	game.weather.drops.visible = false
 	game.evening = evening
 	game.evening_on = on
 	game._apply_evening()
