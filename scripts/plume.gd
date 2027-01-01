@@ -127,7 +127,7 @@ func _engine(e, delta: float) -> void:
 			puff(e.body.to_global(Vector3(x, 0.55, s * 1.2)), out * randf_range(6.0, 12.0) + with * 0.6, 1.9, 0.42, 2.5, 0.0, 0.42, 0.22)
 	if e.blowing:
 		for i in _owe(e, "valves", delta * 30.0):
-			puff(e.body.to_global(e.spec.whistle + Vector3(0.5, 0.1, 0)), Vector3(randf_range(-0.7, 0.7), randf_range(13, 18), randf_range(-0.7, 0.7)) + with * 0.7, 2.2, 0.26, 1.5, 0.0, 0.55, 0.6)
+			puff(e.body.to_global(e.spec.get("valves", e.spec.whistle + Vector3(0.5, 0.1, 0))), Vector3(randf_range(-0.7, 0.7), randf_range(13, 18), randf_range(-0.7, 0.7)) + with * 0.7, 2.2, 0.26, 1.5, 0.0, 0.55, 0.6)
 	if game.whistling and e == game.engine():
 		for i in _owe(e, "whistle", delta * 46.0):
 			puff(e.body.to_global(e.spec.whistle + Vector3(0, 0, randf_range(-0.42, 0.42))), Vector3(randf_range(-1.2, 1.2), randf_range(8, 12), randf_range(-1.2, 1.2)) + with * 0.7, 1.15, 0.20, 1.15, 0.0, 0.7, 0.5)

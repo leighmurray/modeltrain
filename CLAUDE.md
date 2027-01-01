@@ -40,6 +40,8 @@ before opening a game window on the player's own computer.
 - Props (people, traffic, boats, scenes) run through `_props` in `main.gd`, 15 times a second in stop-motion. The browser renderer
   has no depth of field, so `shaders/tiltshift.gdshader` does the lens.
 - `darkroom.gd` lets you place the camera from the browser console in a debug build, for taking pictures.
+- Options: `settings.gd`. What belongs to the computer (picture, sound, keys) is in `user://settings.cfg`, not in the layout. Sounds go to
+  one of three buses: Trains, World or Hands.
 - Screen: `console.gd` (cabs and track diagram), `diagram.gd`, `builder.gd`, `shop.gd`. Sound: `sounds.gd`. Smoke: `plume.gd`.
 - `tools/` makes the assets: models with Blender as a Python module, sounds from `tools/recordings`, dials and textures.
   See the README for how to run them. Credit every recording in `tools/recordings/CREDITS.md`.

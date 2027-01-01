@@ -5,6 +5,8 @@ extends Node
 const AUDIO := "res://assets/audio/"
 const JOINT := 22.0          # cm between rail joints: a 60 ft rail to scale
 const FAR := -60.0
+# These belong to the place rather than to a train, and go by the volume for that.
+const PLACES := ["rain", "wind", "thunder", "splash", "chime", "coal", "crate", "door", "guard_whistle", "turntable"]
 const Sound = preload("res://scripts/sounds.gd")
 
 
@@ -17,6 +19,7 @@ static func source(s: AudioStream) -> AudioStreamPlayer3D:
 	p.attenuation_filter_cutoff_hz = 20500.0
 	p.panning_strength = 1.4
 	p.max_db = 6.0
+	p.bus = "Trains"
 	return p
 
 
@@ -57,6 +60,11 @@ class Voice extends Node:
 		p.position = train.spec.chimney
 		train.body.add_child(p)
 		return p
+
+	func hush() -> void:
+		for id in loops:
+			loops[id].stop()
+			level[id] = FAR
 
 	func _beats() -> int:
 		return floori(train.turned / turn_of * 4.0)
@@ -171,17 +179,28 @@ func _ready() -> void:
 	for id in ["rolling", "brakes", "scrape", "rain", "wind"]:
 		loops[id] = AudioStreamPlayer.new()
 		loops[id].stream = bank[id]
+		loops[id].bus = "World" if id in PLACES else "Trains"
 		add_child(loops[id])
 		level[id] = FAR
 	digger = AudioStreamPlayer.new()
 	digger.stream = bank.digging
 	digger.volume_db = -14.0
+	digger.bus = "Hands"
 	add_child(digger)
 	for i in 14:
 		pool.append(source(null))
 		add_child(pool[i])
 	horn = source(bank.whistle_hold)
 	add_child(horn)
+
+
+## Time has stopped: nothing is heard of this engine.
+func hush(e) -> void:
+	if voices.has(e):
+		voices[e].hush()
+	for id in loops:
+		loops[id].stop()
+		level[id] = FAR
 
 
 func add_engine(e) -> void:
@@ -253,6 +272,7 @@ func _play(id: String, db: float, pitch := 1.0, at := Vector3.INF) -> void:
 	p.global_position = at if at.is_finite() else get_viewport().get_camera_3d().global_position + Vector3.FORWARD * 0.01
 	next = (next + 1) % pool.size()
 	p.stream = bank[id]
+	p.bus = "World" if id in PLACES else "Trains"
 	p.volume_db = db
 	p.pitch_scale = pitch
 	p.play()
@@ -384,6 +404,7 @@ func _once(id: String, db: float) -> void:
 	p.stream = bank[id]
 	p.volume_db = db
 	p.pitch_scale = randf_range(0.95, 1.05)
+	p.bus = "World" if id in PLACES else "Hands"
 	p.finished.connect(p.queue_free)
 	add_child(p)
 	p.play()

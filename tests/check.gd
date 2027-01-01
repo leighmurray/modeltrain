@@ -1025,6 +1025,7 @@ func _controls(m) -> void:
 	ok(faces.size() == 4 and true_, "each engine has its own cab, and its dials read true")
 	m.toggle_options()
 	ok(m.options.visible, "the options open")
+	_settings(m)
 	m.toggle_console(0)
 	ok(not m.consoles[0].visible and m.consoles[1].visible, "the diagram can be put away and the cab kept")
 	m.toggle_build()
@@ -1239,6 +1240,57 @@ func _third(m) -> void:
 	await _working(m)
 	_sounds(m)
 	await _controls(m)
+
+
+## Every page of the options, and what they do.
+func _settings(m) -> void:
+	var s = m.settings
+	for name in s.pages:
+		s.turn_to(name)
+	ok(s.pages.size() == 6 and s.pages.Game.visible and not s.pages.World.visible, "with six pages to them")
+	var was: Dictionary = s.p.duplicate()
+	var seen := []
+	for i in 3:
+		s._next_quality()
+		seen.append([s.quality(), s.p.edges, s.p.shadows, s.p.grass])
+	ok(seen.size() == 3 and seen.map(func(x): return x[0]) == ["Low", "Medium", "High"] and m.sun.shadow_enabled, "the picture can be made plainer, and back (%s)" % [seen])
+	s.set_to("grass", 0)
+	ok(s.quality() == "My own", "or mixed to taste")
+	s.set_to("Trains", 0.0)
+	var bus := AudioServer.get_bus_index("Trains")
+	ok(AudioServer.get_bus_volume_db(bus) < -60.0 and AudioServer.get_bus_volume_db(AudioServer.get_bus_index("World")) > -1.0, "trains can be silenced by themselves")
+	s.p = was
+	s.apply()
+	# keys
+	s.give(KEY_H, KEY_V)
+	ok(s.meant(KEY_V) == KEY_H and s.meant(KEY_H) == 0 and s.meant(KEY_R) == KEY_R, "a key can be changed")
+	s.give(KEY_R, KEY_V)
+	ok(s.meant(KEY_V) == KEY_R and s.meant(KEY_R) == KEY_H, "and two that clash change places")
+	for k in s.keys:
+		s.keys[k] = k
+	# movement
+	var loco: Node3D = m.railway.trains[0].cars[0].body
+	var moves := []
+	for kind in 3:
+		m.motion = kind
+		m.picture = 0.0
+		m.railway.trains[0].speed = 8.0
+		var n := 0
+		for i in 60:
+			var at := loco.position
+			m.railway.trains[0].advance(0.02)
+			m._take_picture(DT)
+			n += 0 if loco.position.is_equal_approx(at) else 1
+		moves.append(n)
+	m.railway.trains[0].speed = 0.0
+	m.motion = 1
+	ok(moves[0] >= 58 and moves[1] >= 58 and absi(moves[2] - 15) <= 1, "trains move %s times a second when smooth, with props, and with all in stop-motion" % [moves])
+	# copies of a layout
+	var copy: PackedByteArray = s.pack()
+	var d: Dictionary = s.unpack(copy)
+	ok(d.get("version", 0) == 1 and d.scenery.items.size() == m.scenery.items.size(), "a copy can be kept (%d kB)" % (copy.size() / 1024))
+	copy.resize(copy.size() / 2)
+	ok(s.unpack(copy).is_empty() and s.unpack("nonsense that is long enough to look at".to_utf8_buffer()).is_empty(), "and a damaged one, or something else, is turned away")
 
 
 ## The harbour line: height, bridges, and a train all the way there and back.

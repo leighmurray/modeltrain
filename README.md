@@ -28,7 +28,7 @@ signal-box diagram do the same.
 | C / L | Camera (also the plate at the top) / daylight and evening |
 | Drag, wheel, WASD | Look around, zoom, move |
 | Click a little scene | See what happens |
-| O | Options: lens, movement, light, crashes, and what is shown on the screen |
+| O, or Esc | Options: the world, the picture, sound, controls (every key here can be changed), the screen, and saving |
 | J | Hide or show the jobs |
 | U | Hide or show everything on the screen (or point at the top right corner) |
 
@@ -62,9 +62,9 @@ project began. The harbour can be joined on to a layout you already have, with *
 Some things do something when they are clicked: the angler, the wedding, the lorry in trouble, the harbour crane, the boats, and
 one or two that are not so obvious. All of them are in the building tray too.
 
-Under **Options**, **Lens** softens the picture above and below like a tilt-shift photograph, and **Movement** animates people,
-animals, road traffic, boats and the little scenes fifteen pictures a second, like stop-motion. Trains, light, water and weather
-always run smoothly. **Frame rate** shows how many pictures a second the game is managing.
+Under **Options > Picture**, **Lens** softens the picture above and below like a tilt-shift photograph, and under **World**, **Movement** animates
+people, animals, road traffic, boats and the little scenes fifteen pictures a second, like stop-motion, or the trains and their steam
+as well, or nothing. Light, water and weather always run smoothly. **Frame rate** shows how many pictures a second the game is managing.
 
 ## Seasons and weather
 
@@ -78,6 +78,7 @@ itself, joins up and makes points where it meets other track. **Higher** and **L
 steeper than 1 in 24. The land is banked up to meet it, and where it would be far above the ground it is carried on a bridge. It
 can cross over other track with 7 cm to spare. Place buildings, trees and animals, shape and paint the land,
 and take anything away again. Ctrl+Z undoes. Everything is saved in your browser as you go, and **New** starts again.
+**Options > Game** downloads a copy of a layout to keep, and brings one back.
 
 Track laid level through a high hill makes a tunnel, portals, lining and all, if it starts and finishes in the open. To cut
 through instead, press **High hills**. **Roads** lays a lane in the same way as track: it makes its own gated crossings, can go

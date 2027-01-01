@@ -26,6 +26,7 @@ const Passengers = preload("res://scripts/passengers.gd")
 const Harbour = preload("res://scripts/harbour.gd")
 const City = preload("res://scripts/city.gd")
 const Stories = preload("res://scripts/stories.gd")
+const Settings = preload("res://scripts/settings.gd")
 const Tunnels = preload("res://scripts/tunnels.gd")
 
 signal ready_to_play
@@ -80,7 +81,13 @@ var attrs: CameraAttributesPractical
 var lens: ColorRect           # softens the picture above and below, as a tilt-shift lens does
 var tilt_shift := true
 const FRAMES := 15.0          # pictures a second for everything animated by hand
-var stop_motion := true       # the world itself, and the trains, always run smoothly
+var motion := 1               # 0 all smooth, 1 props in stop-motion, 2 the trains and their steam as well
+var stop_motion: bool:        # props move a picture at a time
+	get: return motion > 0
+	set(on): motion = maxi(motion, 1) if on else 0
+var picture := 0.0            # time since the trains were last moved into their places
+var resting := false          # time is stopped, though the camera still moves
+var settings: Settings
 var frame := 0.0              # time since the last of those pictures
 var env: Environment
 var sky: PanoramaSkyMaterial
@@ -142,6 +149,9 @@ func _ready() -> void:
 	surf.tunnel = bore
 	_build_light()
 	_build_board()
+	settings = Settings.new()
+	add_child(settings)
+	settings.setup(self)
 	railway = Railway.new()
 	railway.plan = plan
 	railway.game = self
@@ -516,7 +526,7 @@ func start_again(which: String) -> void:
 func to_dict() -> Dictionary:
 	return {"version": 1, "hill": has_hill(), "land": land.to_dict(), "plan": plan.to_dict(), "scenery": scenery.to_dict(),
 		"railway": railway.to_dict(), "current": current, "evening": evening_on, "consoles": wanted.duplicate(),
-		"jobs": jobs.to_dict(), "weather": weather.to_dict(), "hour": life.hour, "ticking": life.ticking, "tilt_shift": tilt_shift, "stop_motion": stop_motion, "show_rate": show_rate}
+		"jobs": jobs.to_dict(), "weather": weather.to_dict(), "hour": life.hour, "ticking": life.ticking, "tilt_shift": tilt_shift, "stop_motion": stop_motion, "motion": motion, "show_rate": show_rate}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -574,7 +584,7 @@ func from_dict(d: Dictionary) -> void:
 	life.reset()
 	life.hour = d.get("hour", 9.0)
 	tilt_shift = d.get("tilt_shift", true)
-	stop_motion = d.get("stop_motion", true)
+	motion = d.get("motion", 1 if d.get("stop_motion", true) else 0)
 	show_rate = d.get("show_rate", false)
 	life.ticking = d.get("ticking", false)
 	weather.from_dict(d.get("weather", {}))
@@ -1221,17 +1231,42 @@ func _props(delta: float) -> void:
 	jobs.run(delta)
 
 
+## The trains keep their own time underneath; with everything in stop-motion they are only moved into their
+## places now and then, and the steam with them.
+func _take_picture(delta: float) -> void:
+	picture += delta
+	if motion == 2 and picture < 1.0 / FRAMES:
+		return
+	_pose_all()
+	plume.run(minf(picture, 0.1))
+	picture = fmod(picture, 1.0 / FRAMES) if motion == 2 else 0.0
+
+
+## Time has been stopped: only looking about goes on.
+func _still(delta: float) -> void:
+	_place_camera(delta)
+	_show_way_back(delta)
+	note_time -= delta
+	note.visible = note_time > 0.0
+	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+	for e in engines:
+		sounds.hush(e)
+
+
 func _process(delta: float) -> void:
 	delta = minf(delta, 0.05)
 	if warming:
 		plume.run(0.0)
 		return
 	_keys(delta)
+	if resting:
+		_still(delta)
+		return
 	tables.run(delta)
 	works.run(delta)
 	crew.run(delta)
 	railway.step(delta)
-	_pose_all()
+	_take_picture(delta)
 	life.pass_time(delta)
 	weather.run(delta)
 	stories.smooth(delta)
@@ -1248,7 +1283,6 @@ func _process(delta: float) -> void:
 		e.fire.visible = dim > 0.01 and not e.wrecked
 		e.fire.light_energy = dim * (30.0 + 5.0 * sin(now * 11.0) * sin(now * 4.3))
 	_tunnel_smoke(delta)
-	plume.run(delta)
 	gloom = lerpf(gloom, smoothstep(2.0, 16.0, depth(engine().body.global_position)), 1.0 - exp(-delta * 5.0))
 	var inside := eye_inside()
 	for e in engines:
@@ -1339,12 +1373,12 @@ func _orbit() -> Vector3:
 func _keys(delta: float) -> void:
 	var t = engine()
 	var turn := 0.0
-	if Input.is_key_pressed(KEY_UP): turn += 1.0
-	if Input.is_key_pressed(KEY_DOWN): turn -= 1.0
+	if settings.held(KEY_UP): turn += 1.0
+	if settings.held(KEY_DOWN): turn -= 1.0
 	if turn != 0.0:
 		take_over()
 		t.regulator = clampf(t.regulator + turn * delta * 0.5, 0.0, 1.0)
-	if Input.is_key_pressed(KEY_SPACE):
+	if settings.held(KEY_SPACE):
 		take_over()
 		t.regulator = move_toward(t.regulator, 0.0, delta * 3.0)
 		t.brake = move_toward(t.brake, 1.0, delta * 2.0)
@@ -1353,10 +1387,10 @@ func _keys(delta: float) -> void:
 		t.brake = 0.0
 		space_brake = false
 	var move := Vector2.ZERO
-	if Input.is_physical_key_pressed(KEY_A): move.x -= 1.0
-	if Input.is_physical_key_pressed(KEY_D): move.x += 1.0
-	if Input.is_physical_key_pressed(KEY_W): move.y -= 1.0
-	if Input.is_physical_key_pressed(KEY_S): move.y += 1.0
+	if settings.held(KEY_A): move.x -= 1.0
+	if settings.held(KEY_D): move.x += 1.0
+	if settings.held(KEY_W): move.y -= 1.0
+	if settings.held(KEY_S): move.y += 1.0
 	if move != Vector2.ZERO:
 		if view != 0:
 			set_view(0)
@@ -1394,25 +1428,25 @@ func _unhandled_input(e: InputEvent) -> void:
 			MOUSE_BUTTON_MIDDLE:
 				drag = "pan" if e.pressed else ""
 			MOUSE_BUTTON_WHEEL_UP:
-				distance = maxf(distance * 0.9, 11.0)
+				distance = maxf(distance * pow(0.9, settings.p.zoom / 100.0), 11.0)
 			MOUSE_BUTTON_WHEEL_DOWN:
-				distance = minf(distance * 1.1, 260.0 + 130.0 * (land.boards.size() - 1) + (160.0 if builder.open and builder.tool == "table" else 0.0))
+				distance = minf(distance * pow(1.1, settings.p.zoom / 100.0), 260.0 + 130.0 * (land.boards.size() - 1) + (160.0 if builder.open and builder.tool == "table" else 0.0))
 	elif e is InputEventMouseMotion:
 		if not builder.open:
 			_find_hook(e.position)
 		if drag == "orbit":
-			yaw -= e.relative.x * 0.005
-			pitch = clampf(pitch + e.relative.y * 0.004, 0.03, 1.45)
+			yaw -= e.relative.x * 0.005 * settings.p.look / 100.0
+			pitch = clampf(pitch + e.relative.y * 0.004 * settings.p.look / 100.0 * (-1.0 if settings.p.flip else 1.0), 0.03, 1.45)
 		elif drag == "pan":
 			if view != 0:
 				set_view(0)
 			_pan(-e.relative * distance * 0.0007)
 	elif e is InputEventMagnifyGesture:
 		distance = clampf(distance / e.factor, 11.0, 260.0)
-	elif e is InputEventKey and e.keycode == KEY_H and not e.echo:
+	elif e is InputEventKey and settings.meant(e.keycode) == KEY_H and not e.echo:
 		blow(e.pressed)
 	elif e is InputEventKey and e.pressed and not e.echo:
-		match e.keycode:
+		match settings.meant(e.keycode):
 			KEY_R: reverse()
 			KEY_C: next_view()
 			KEY_L: toggle_evening()
@@ -1428,8 +1462,12 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_TAB: choose((current + 1) % engines.size())
 			KEY_U: hide_ui(ui.visible)
 			KEY_ESCAPE:
-				hide_ui(false)
-				options.visible = false
+				if not ui.visible:
+					hide_ui(false)
+				elif shop.panel.visible:
+					toggle_shop()
+				else:
+					toggle_options()
 			KEY_O: toggle_options()
 			KEY_J: toggle_jobs()
 
@@ -1561,14 +1599,10 @@ func toggle_evening() -> void:
 
 
 func _name_plates() -> void:
-	light_button.text = "Day and night" if life.ticking else ("Evening" if evening_on else "Daylight")
-	season_button.text = weather.season_text()
-	sky_button.text = weather.sky_text()
 	crew_button.text = "Crew drives" if engine().crew else "You drive"
-	lens_button.text = "Tilt-shift" if tilt_shift else "Plain"
-	motion_button.text = "Stop-motion" if stop_motion else "Smooth"
-	rate_button.text = "Shown" if show_rate else "Hidden"
 	rate.visible = show_rate
+	if settings.panel:
+		settings.show_all()
 
 
 func toggle_crew() -> void:
@@ -1758,53 +1792,9 @@ func _show_way_back(delta: float) -> void:
 
 ## Everything that is set now and then rather than used all the time.
 func _build_options() -> void:
-	options = PanelContainer.new()
-	options.add_theme_stylebox_override("panel", timber(12))
-	options.visible = false
-	ui.add_child(options)
-	var rows := GridContainer.new()
-	rows.columns = 2
-	rows.add_theme_constant_override("h_separation", 26)
-	rows.add_theme_constant_override("v_separation", 8)
-	options.add_child(rows)
-	light_button = _option(rows, "Light", "Daylight", toggle_evening)
-	season_button = _option(rows, "Season", weather.season_text(), func():
-		weather.next_season()
-		_name_plates()
-		changed())
-	sky_button = _option(rows, "Weather", weather.sky_text(), func():
-		weather.next_sky()
-		_name_plates()
-		changed())
-	crash_button = _option(rows, "Crashes", "On", toggle_crashes)
-	lens_button = _option(rows, "Lens", "Tilt-shift", func():
-		tilt_shift = not tilt_shift
-		_name_plates()
-		changed())
-	motion_button = _option(rows, "Movement", "Stop-motion", func():
-		stop_motion = not stop_motion
-		_name_plates()
-		changed())
-	rate_button = _option(rows, "Frame rate", "Hidden", func():
-		show_rate = not show_rate
-		rate_in = 0.0
-		_name_plates()
-		changed())
-	jobs_button = _option(rows, "Jobs board", "Shown", toggle_jobs)
-	for i in 2:
-		console_buttons.append(_option(rows, ["Track diagram", "Cab controls"][i], "Shown", func(): toggle_console(i)))
-	_option(rows, "Everything", "Hide", func(): hide_ui(true))
-	options.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 18)
-	options.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	options.offset_top = 86
-
-
-func _option(rows: Control, what: String, now: String, action: Callable) -> Button:
-	var l := Label.new()
-	l.text = what
-	l.custom_minimum_size.x = 130
-	rows.add_child(l)
-	return _plate(rows, now, action, 190)
+	settings.build(ui)
+	options = settings.panel
+	settings.apply()
 
 
 func toggle_options() -> void:

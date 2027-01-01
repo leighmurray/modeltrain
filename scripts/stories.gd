@@ -95,6 +95,7 @@ func _sound(a: Dictionary, id: String, db := 0.0, pitch := 1.0, at := Vector3.ZE
 func _blast(a: Dictionary, secs: float, pitch: float, db: float) -> void:
 	var p: AudioStreamPlayer3D = Sounds.source(game.sounds.bank.whistle_hold)
 	a.node.add_child(p)
+	p.bus = "World"
 	p.pitch_scale = pitch
 	p.volume_db = -50.0
 	p.play(randf())
