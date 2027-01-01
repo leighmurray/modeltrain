@@ -5,6 +5,7 @@ extends RefCounted
 const TrackPlan = preload("res://scripts/track.gd")
 
 const TOP_SPEED := 32.0
+const GRAVITY := 40.0        # what a slope takes off or adds; gentler than life, as the engines are
 const DERAIL_K := 2.9        # an engine leaves a curve of radius r above DERAIL_K * sqrt(r)
 
 var plan: TrackPlan
@@ -104,6 +105,24 @@ func behind(d: float) -> Vector2:
 	return Vector2.ZERO
 
 
+## The same, with the height of the rails there.
+func place(d: float) -> Vector3:
+	var x := offset + length - d
+	for s in segs:
+		var l := _seg_len(s)
+		if x <= l or s == segs[-1]:
+			var at := x if s[1] > 0 else l - x
+			var p := plan.at(s[0], at)
+			return Vector3(p.x, plan.up(s[0], at), p.y)
+		x -= l
+	return Vector3.ZERO
+
+
+## How steeply the train stands, positive when its front is the higher end.
+func slope() -> float:
+	return (place(0.0).y - place(length).y) / maxf(length, 1.0)
+
+
 func heading(d: float) -> Vector2:
 	return (behind(d - 0.6) - behind(d + 0.6)).normalized()
 
@@ -135,6 +154,15 @@ func samples() -> PackedVector2Array:
 	return out
 
 
+## As above, with heights, for telling whether one train would touch another.
+func spots() -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var n := int(length / 1.5) + 1
+	for i in n + 1:
+		out.append(place(length * i / n))
+	return out
+
+
 ## Radius of the curve at distance d behind the front; large on straight track.
 func radius(d: float) -> float:
 	var turn := absf(heading(d - 1.5).angle_to(heading(d + 1.5)))
@@ -154,7 +182,14 @@ func pull_away(delta: float) -> void:
 			pull += e.traction(delta) * e.face
 	vacuum = move_toward(vacuum, wanted, (17.0 if wanted < vacuum else 8.0) * delta)
 	var grip := 1.0 - vacuum / 21.0
-	speed += pull * (1.0 - absf(speed) / TOP_SPEED) / mass() * delta
+	var go := pull * (1.0 - absf(speed) / TOP_SPEED) / mass()
+	var weigh := -GRAVITY * slope()
+	# standing on a slope it stays put, until the engine pulls harder than the slope does
+	if speed != 0.0 or absf(pull) >= 8.0 and (absf(go) > absf(weigh) or go * weigh > 0.0):
+		go += weigh
+	elif speed == 0.0:
+		go = 0.0
+	speed += go * delta
 	speed = move_toward(speed, 0.0, (0.15 + 0.004 * speed * speed + 14.0 * grip) * delta)
 	if absf(speed) < 0.02 and absf(pull) < 8.0:
 		speed = 0.0

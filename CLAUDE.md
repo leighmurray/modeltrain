@@ -3,6 +3,11 @@
 A cosy, realistic model railway in Godot 4.8 (GDScript), played in the browser at https://leighmurray.github.io/modeltrain/.
 Pushing to `master` runs the checks and publishes the site. One unit is one centimetre on the table, at 1:87.
 
+# Keep the beginning
+
+"Elderwick, as first built" stays exactly as it was: the player wants to remember where the project began. The `harbour` check
+adds it up and fails if anything has changed it. New things go in the harbour layout or the building tray.
+
 # Design rules
 
 - No floating text in the world. Lettering belongs on physical things (signs, number plates, the controls and panels).
@@ -23,7 +28,12 @@ before opening a game window on the player's own computer.
 - `scripts/main.gd` ties everything together: light, layout, saving, camera, buttons, options.
 - Land and tables: `terrain.gd`, `boards.gd`. Track: `track.gd` (plan), `trackwork.gd` (rails, levers), `turntables.gd`.
 - Trains: `vehicle.gd` (every kind, and wheel slip), `train.gd`, `railway.gd` (coupling, crashes), `crew.gd` (crews: planning, passing, jobs).
+- Height: track edges have `up` (height of each point) and `span` (on a bridge). `bridges.gd` builds viaducts, trestles and girders.
+- The harbour tables, town and trains: `harbour.gd`. Little clickable scenes: `stories.gd`.
 - People and life: `jobs.gd`, `passengers.gd`, `guards.gd`, `life.gd`, `weather.gd`.
+- Props (people, traffic, boats, scenes) run through `_props` in `main.gd`, 15 times a second in stop-motion. The browser renderer
+  has no depth of field, so `shaders/tiltshift.gdshader` does the lens.
+- `darkroom.gd` lets you place the camera from the browser console in a debug build, for taking pictures.
 - Screen: `console.gd` (cabs and track diagram), `diagram.gd`, `builder.gd`, `shop.gd`. Sound: `sounds.gd`. Smoke: `plume.gd`.
 - `tools/` makes the assets: models with Blender as a Python module, sounds from `tools/recordings`, dials and textures.
   See the README for how to run them. Credit every recording in `tools/recordings/CREDITS.md`.
@@ -32,14 +42,13 @@ before opening a game window on the player's own computer.
 
 # Checks
 
-Run all three parts before pushing. They can run side by side; `crews` has some luck in it, so run it more than once after
+Run all five parts before pushing. They can run side by side; `crews` has some luck in it, so run it more than once after
 changing how crews behave.
 
-    MODELTRAIN_TEST=1 godot --headless --path . --fixed-fps 60 -s tests/check.gd -- first    (then second, then crews)
+    MODELTRAIN_TEST=1 godot --headless --path . --fixed-fps 60 -s tests/check.gd -- first    (then second, third, crews, harbour)
 
 Look at pictures of anything visual before calling it done, in the browser renderer (`--rendering-method gl_compatibility`).
 
 # Ideas not yet done
 
-Little scenes to set off by clicking, hidden jokes, a fire engine for crashes, a shunting puzzle, a harbour, viaducts and
-bridges (track is all on one level so far), a quarry.
+A fire engine for crashes, a shunting puzzle, a quarry, tides, a big terminus.

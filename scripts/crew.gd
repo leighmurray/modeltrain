@@ -12,7 +12,7 @@ extends RefCounted
 const Scenery = preload("res://scripts/scenery.gd")
 const PACE := 11.0
 const LOOK := 130.0
-const HORIZON := 600.0        # how far ahead they plan
+var horizon := 600.0          # how far ahead they plan: further on a long line
 const CLEAR := 3.4            # nearer than this, trains on neighbouring tracks would touch
 
 var game
@@ -122,7 +122,7 @@ func _errands(t) -> Array:
 ## Is the siding at the end of this way already somebody's? Two trains cannot pass in one, so the
 ## second must not follow the first in, but come back later. Gives the train, or null.
 func _taken(way: Dictionary, d: float, t):
-	if way.dead >= HORIZON:
+	if way.dead >= horizon:
 		return null
 	var mouth := 0.0
 	for p in way.picks:
@@ -150,7 +150,7 @@ func _choose(t, front: bool, s: Dictionary) -> Dictionary:
 		var i: Dictionary = a[1]
 		if not spots_for.has(i.id):
 			var p: Vector2 = Vector2(i.x, i.z) + Vector2(0, Scenery.KINDS[i.kind].get("snap", 1.9)).rotated(-i.turn)
-			spots_for[i.id] = game.plan.nearest(p, 2.5)
+			spots_for[i.id] = game.plan.nearest(p, 2.5, 1 << 30, -1, i.y)
 		if not spots_for[i.id].is_empty():
 			jobs.append([a[0], i, spots_for[i.id]])
 	s.why = []
@@ -202,7 +202,7 @@ func _choose(t, front: bool, s: Dictionary) -> Dictionary:
 				for m in w.merges:
 					var clear: float = m[2] + t.length + 5.0
 					var key := [m[0], m[1], st[1]]
-					if clear > w.dead - 3.4 or clear > wall or clear > HORIZON - 2.0 or seen.has(key):
+					if clear > w.dead - 3.4 or clear > wall or clear > horizon - 2.0 or seen.has(key):
 						continue
 					seen[key] = true
 					var to: Vector2i = m[0]
@@ -336,18 +336,22 @@ func _explain(e, s: Dictionary) -> void:
 ## Where every train and wreck lies, as [distance along the edge, train or null, distance back
 ## along that train], for each edge. Anything close enough to foul the rails counts.
 func _survey() -> void:
+	var all := 0.0
+	for id in game.plan.alive():
+		all += game.plan.edges[id].len
+	horizon = clampf(all * 0.6, 600.0, 1100.0)
 	on = {}
 	var things := []
 	for t in game.railway.trains:
-		var p: PackedVector2Array = t.samples()
+		var p: PackedVector3Array = t.spots()
 		for i in p.size():
-			things.append([p[i], t, t.length * i / maxf(p.size() - 1, 1)])
+			things.append([Vector2(p[i].x, p[i].z), t, t.length * i / maxf(p.size() - 1, 1), p[i].y])
 	for v in game.railway.vehicles:
 		if v.wrecked:
 			var c: Transform3D = v.body.global_transform
 			for x in [-3.5, 0.0, 3.5]:
 				var q: Vector3 = c * Vector3(x, 0, 0)
-				things.append([Vector2(q.x, q.z), null, 0.0])
+				things.append([Vector2(q.x, q.z), null, 0.0, q.y - game.plan.rail_top])
 	for e in spots:
 		on[e] = []
 		var p: PackedVector2Array = spots[e][0]
@@ -358,7 +362,9 @@ func _survey() -> void:
 			var k := 0
 			while k < p.size():
 				var d: float = p[k].distance_to(thing[0])
-				if d < CLEAR:
+				if d < CLEAR and absf(game.plan.up(e, k * 2.0) - thing[3]) > 4.0:
+					k += 1                                    # it is on the line above, or below
+				elif d < CLEAR:
 					on[e].append([k * 2.0, thing[1], thing[2]])
 					k += 1
 				else:
@@ -378,7 +384,7 @@ func _measure() -> void:
 			box = box.expand(q)
 		spots[e] = [p, box.grow(CLEAR)]
 	for i in game.jobs.places("station"):
-		var hit: Array = game.plan.nearest(Vector2(i.x, i.z) + Vector2(0, Scenery.KINDS[i.kind].snap).rotated(-i.turn), 1.5)
+		var hit: Array = game.plan.nearest(Vector2(i.x, i.z) + Vector2(0, Scenery.KINDS[i.kind].snap).rotated(-i.turn), 1.5, 1 << 30, -1, i.y)
 		if not hit.is_empty():
 			stops[i.id] = hit
 
@@ -399,7 +405,7 @@ func _explore(found: Array, so_far: Dictionary, edge: int, x: float, out: int, g
 	gone += game.plan.edges[edge].len - x if out > 0 else x
 	var end := Vector2i(edge, 1 if out > 0 else 0)
 	var tos: Array = game.plan.links[end]
-	if gone >= HORIZON and not tos.is_empty():
+	if gone >= horizon and not tos.is_empty():
 		found.append(so_far)
 		return
 	if tos.is_empty():
@@ -513,18 +519,18 @@ func _plan(e, t, s: Dictionary, front: bool) -> Array:
 	var most := -INF
 	for w in _ways(nose[0], nose[1], nose[2]):
 		var met := _met(w, t)
-		var reach: float = minf(HORIZON, w.dead)
+		var reach: float = minf(horizon, w.dead)
 		for o in met:
 			var far: float = met[o][0]
 			if o != null and not met[o][1] and _going(o) != 0.0:
 				far += 150.0                      # it is going our way, and will move on
 			reach = minf(reach, far)
-		var score := reach - (220.0 if w.dead < HORIZON else 0.0)
+		var score := reach - (220.0 if w.dead < horizon else 0.0)
 		if not s.trip.is_empty() and not s.trip[0].is_empty():
 			var d := _leg(w, s.trip[0])
 			if d < INF:
 				score += 20000.0 - d * 10.0      # by the shortest road, not some time after the next station
-				if w.dead < HORIZON:
+				if w.dead < horizon:
 					score += 220.0
 		if coaches:
 			for i in stops:
@@ -674,7 +680,7 @@ func _behind(t, front: bool) -> float:
 		var met := _met(w, t)
 		for o in met:
 			far = minf(far, met[o][0])
-		most = maxf(most, minf(far, HORIZON))
+		most = maxf(most, minf(far, horizon))
 	return most
 
 
@@ -733,7 +739,7 @@ func _drive(e, t, delta: float, think: bool) -> void:
 	if not coaches.is_empty():
 		var mid: float = (t.origins[coaches[0]] + t.origins[coaches[-1]]) / 2.0
 		var p: Vector2 = t.behind(mid)
-		var here: Array = game.plan.nearest(p, 1.0)
+		var here: Array = game.plan.nearest(p, 1.0, 1 << 30, -1, t.place(mid).y)
 		if not here.is_empty():
 			var way: Vector2 = t.heading(mid) * (1.0 if front else -1.0)
 			var out := 1 if game.plan.heading(here[1], here[2]).dot(way) > 0.0 else -1
@@ -744,7 +750,7 @@ func _drive(e, t, delta: float, think: bool) -> void:
 					if far > 45.0:
 						s.served = -1
 					continue
-				var st: Array = game.plan.nearest(spot, 1.5)
+				var st: Array = stops.get(i.id, [])
 				if st.is_empty():
 					continue
 				var d := _to(here[1], here[2], out, st[1], st[2])
@@ -785,12 +791,13 @@ func _drive(e, t, delta: float, think: bool) -> void:
 			if may[1] != "end":
 				game.sounds.toot(e)
 		return
+	var hill: float = maxf(0.0, t.slope() * (1.0 if front else -1.0)) * t.GRAVITY * t.mass() / e.spec.pull      # more steam for the bank
 	if v < pace - 0.4:
 		e.brake = 0.0
-		e.regulator = move_toward(e.regulator, clampf(0.16 + t.mass() / 700.0 + (pace - v) * 0.02, 0.0, 0.7 * game.Vehicle.rail_grip), delta * 0.5)
+		e.regulator = move_toward(e.regulator, clampf(0.16 + t.mass() / 700.0 + (pace - v) * 0.02 + hill * 1.25, 0.0, 0.7 * game.Vehicle.rail_grip), delta * 0.5)
 	elif v > pace + 0.5:
 		e.regulator = 0.0
 		e.brake = clampf((v - pace) * 0.22, 0.0, 0.7)
 	else:
 		e.brake = 0.0
-		e.regulator = move_toward(e.regulator, 0.12 + t.mass() / 1400.0, delta * 0.5)
+		e.regulator = move_toward(e.regulator, (0.12 if t.slope() * (1.0 if front else -1.0) > -0.008 else 0.0) + t.mass() / 1400.0 + hill * 1.1, delta * 0.5)

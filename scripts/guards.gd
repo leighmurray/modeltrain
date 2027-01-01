@@ -147,7 +147,7 @@ func _door(g: Dictionary) -> Vector3:
 	var one := b.to_global(Vector3(7.7, 0, 0))
 	var two := b.to_global(Vector3(-7.7, 0, 0))
 	var d := one if one.distance_to(e) > two.distance_to(e) else two
-	return Vector3(d.x, 1.75, d.z)
+	return Vector3(d.x, 1.75 + g.station.y, d.z)
 
 
 func _to_engine(g: Dictionary) -> float:
@@ -161,7 +161,7 @@ func _get_down(g: Dictionary) -> void:
 	var q: Vector2 = game.scenery.local(s, Vector2(door.x, door.z))
 	var wide: float = Scenery.KINDS[s.kind].box[0] - 1.2
 	var p := Vector2(s.x, s.z) + Vector2(clampf(q.x, -wide, wide), -0.75).rotated(-s.turn)
-	g.spot = Vector3(p.x, 1.75, p.y)
+	g.spot = Vector3(p.x, 1.75 + s.y, p.y)
 	var n := Node3D.new()
 	add_child(n)
 	n.position = door

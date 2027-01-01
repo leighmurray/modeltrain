@@ -35,7 +35,7 @@ func setup(g) -> void:
 	multimesh.mesh = quad
 	multimesh.instance_count = room
 	multimesh.visible_instance_count = 0
-	custom_aabb = AABB(Vector3(-160, -10, -110), Vector3(320, 120, 220))
+	custom_aabb = AABB(Vector3(-1400, -20, -800), Vector3(2800, 140, 1600))      # wherever there may be tables
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 

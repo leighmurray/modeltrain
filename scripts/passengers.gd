@@ -58,7 +58,8 @@ func board(v, dest: int, from: Vector3, look: int) -> void:
 	var node: Node3D = game._put("figure%d" % look, from, 0.0, self)
 	folk.append({"v": v, "dest": dest, "seat": n, "look": look, "node": node, "state": "coming", "side": side, "door": d, "step": 0, "wait": 0.0, "aboard": false,
 		"path": [from, v.body.to_global(Vector3(x, 0, side * 2.25)), Vector3(x, FLOOR, side * 1.1), Vector3(x, FLOOR, 0), Vector3(spot[0].x + 0.4 * spot[1], FLOOR, 0), Vector3(spot[0].x + 0.4 * spot[1], FLOOR, signf(spot[0].z) * 0.75)]})
-	folk[-1].path[1].y = PLATFORM
+	folk[-1].path[1].y = from.y
+	folk[-1].stand = from.y             # the height of this platform
 
 
 ## Get off: from a seat, out of the nearest door, and away to `to`.
@@ -74,7 +75,8 @@ func alight(v, dest: int, to: Vector3) -> void:
 		p.state = "going"
 		p.step = 0
 		var out: Vector3 = v.body.to_global(Vector3(x, 0, p.side * 2.25))
-		out.y = PLATFORM
+		out.y = to.y
+		p.stand = to.y
 		p.path = [Vector3(spot[0].x + 0.4 * spot[1], FLOOR, signf(spot[0].z) * 0.6), Vector3(spot[0].x + 0.4 * spot[1], FLOOR, 0), Vector3(x, FLOOR, 0), Vector3(x, FLOOR, p.side * 1.1), out, to]
 		p.node.position = p.path[0]
 		return
@@ -173,7 +175,7 @@ func _walk(p: Dictionary, delta: float) -> void:
 		return
 	if to == cut:
 		if hold(p.v, p.door, p.side) < 0.75:
-			p.node.position.y = PLATFORM if coming else FLOOR
+			p.node.position.y = p.stand if coming else FLOOR
 			return
 		if coming and not p.aboard:
 			_stand(p)

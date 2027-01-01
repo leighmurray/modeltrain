@@ -1,6 +1,7 @@
 extends Node3D
 ## Builds what you see for each edge of the plan: rails, sleepers, chairs and ballast.
 
+const Bridges = preload("res://scripts/bridges.gd")
 const TILE := 3.84          # length of a ballast tile: six sleepers
 const HEAD := 0.86          # rail centre from the track centre
 const SIDE := [Vector2(-0.1, 0.57), Vector2(-0.1, 0.595), Vector2(-0.018, 0.625), Vector2(-0.018, 0.73), Vector2(-0.04, 0.75),
@@ -62,7 +63,8 @@ func _drop(e: int) -> void:
 
 
 ## Sweep a profile, given as [side, up] running over the top from left to right, along a path.
-static func sweep(path: PackedVector2Array, shift: float, profile: Array) -> Array:
+## `ups` is how high each point of the path is, if it is not all level.
+static func sweep(path: PackedVector2Array, shift: float, profile: Array, ups := PackedFloat32Array()) -> Array:
 	var v := PackedVector3Array()
 	var n := PackedVector3Array()
 	var uv := PackedVector2Array()
@@ -89,7 +91,7 @@ static func sweep(path: PackedVector2Array, shift: float, profile: Array) -> Arr
 			for q in 2:
 				var c := a if q == 0 else b
 				var p := path[r] + s * (shift + c.x)
-				v.append(Vector3(p.x, c.y, p.y))
+				v.append(Vector3(p.x, c.y if ups.is_empty() else c.y + ups[r], p.y))
 				n.append(normal)
 				uv.append(Vector2(run[r], u + (0.0 if q == 0 else a.distance_to(b))))
 			if r < rows - 1:
@@ -135,9 +137,9 @@ func _many(mesh: Mesh, rows: PackedFloat32Array, shadow := true) -> MultiMeshIns
 	return n
 
 
-static func _row(out: PackedFloat32Array, at: Vector3, along: Vector2, sx: float, sz: float, tone: Color) -> void:
+static func _row(out: PackedFloat32Array, at: Vector3, along: Vector2, sx: float, sz: float, tone: Color, grade := 0.0) -> void:
 	# local X runs along the track, local Z across it
-	out.append_array([along.x * sx, 0.0, -along.y * sz, at.x, 0.0, 1.0, 0.0, at.y, along.y * sx, 0.0, along.x * sz, at.z, tone.r, tone.g, tone.b, 1.0])
+	out.append_array([along.x * sx, 0.0, -along.y * sz, at.x, grade * sx, 1.0, 0.0, at.y, along.y * sx, 0.0, along.x * sz, at.z, tone.r, tone.g, tone.b, 1.0])
 
 
 func _make(id: int) -> void:
@@ -150,17 +152,19 @@ func _make(id: int) -> void:
 	made[id] = node
 	var path := PackedVector2Array()
 	var n := maxi(3, roundi(e.len / 0.8))
+	var ups := PackedFloat32Array()
 	for i in n + 1:
 		path.append(plan.at(id, e.len * i / n))
+		ups.append(plan.up(id, e.len * i / n))
 	var steel := ArrayMesh.new()
-	surface(steel, [sweep(path, -HEAD, SIDE), sweep(path, HEAD, SIDE)], game.surf.get_material("RailSide"))
-	surface(steel, [sweep(path, -HEAD, TOP), sweep(path, HEAD, TOP)], game.surf.get_material("RailHead"))
+	surface(steel, [sweep(path, -HEAD, SIDE, ups), sweep(path, HEAD, SIDE, ups)], game.surf.get_material("RailSide"))
+	surface(steel, [sweep(path, -HEAD, TOP, ups), sweep(path, HEAD, TOP, ups)], game.surf.get_material("RailHead"))
 	var rails := MeshInstance3D.new()
 	rails.mesh = steel
 	node.add_child(rails)
 	var y := 0.42 - 0.002 * (id % 9)
 	var bed := ArrayMesh.new()
-	surface(bed, [sweep(path, 0.0, [Vector2(-2.75, -0.12), Vector2(-1.9, y), Vector2(1.9, y), Vector2(2.75, -0.12)])], game.surf.get_material("Ballast"))
+	surface(bed, [sweep(path, 0.0, [Vector2(-2.75, -0.12), Vector2(-1.9, y), Vector2(1.9, y), Vector2(2.75, -0.12)], ups)], game.surf.get_material("Ballast"))
 	var ground := MeshInstance3D.new()
 	ground.mesh = bed
 	node.add_child(ground)
@@ -170,6 +174,7 @@ func _make(id: int) -> void:
 	c.shape.backface_collision = true
 	body.add_child(c)
 	node.add_child(body)
+	Bridges.new(game, id, node).build()
 
 	var r := RandomNumberGenerator.new()
 	r.seed = 100 + id
@@ -183,23 +188,25 @@ func _make(id: int) -> void:
 		var h: Vector2 = plan.heading(id, d)
 		var side := Vector2(-h.y, h.x)
 		var tone := Color(1, 0.97, 0.93) * r.randf_range(0.72, 1.15)
-		var under: Array = _beneath(p, 2.75, id)
+		var high: float = plan.up(id, d)
+		var tilt: float = plan.grade(id, d)
+		var under: Array = _beneath(p, 2.75, id, high)
 		if not under.is_empty():
 			# the other road's timbers carry this one through the turnout
 			if under[0] > 0.55:
 				for s in [-HEAD, HEAD]:
-					_row(irons, Vector3(p.x + side.x * s, 0.57, p.y + side.y * s), h, 1, 1, Color.WHITE)
+					_row(irons, Vector3(p.x + side.x * s, 0.57 + high, p.y + side.y * s), h, 1, 1, Color.WHITE, tilt)
 			continue
-		var beside: Array = plan.nearest(p, 2.75, 1 << 30, id)
+		var beside: Array = plan.nearest(p, 2.75, 1 << 30, id, high)
 		var middle := p
 		var long := 1.0
 		if not beside.is_empty() and beside[0] > 0.25:
 			var off: float = (beside[3] - p).dot(side)
 			middle = p + side * off / 2.0
 			long = (2.95 + absf(off)) / 2.95
-		_row(ties, Vector3(middle.x, 0.57, middle.y), h.rotated(r.randfn(0.0, 0.012)), 1, long, tone)
+		_row(ties, Vector3(middle.x, 0.57 + high, middle.y), h.rotated(r.randfn(0.0, 0.012)), 1, long, tone, tilt)
 		for s in [-HEAD, HEAD]:
-			_row(irons, Vector3(p.x + side.x * s, 0.57, p.y + side.y * s), h, 1, 1, Color.WHITE)
+			_row(irons, Vector3(p.x + side.x * s, 0.57 + high, p.y + side.y * s), h, 1, 1, Color.WHITE, tilt)
 	node.add_child(_many(sleeper, ties))
 	node.add_child(_many(chair, irons, false))
 
@@ -211,17 +218,18 @@ func _make(id: int) -> void:
 		var p: Vector2 = plan.at(id, d)
 		var h: Vector2 = plan.heading(id, d)
 		var clear := true
+		var high: float = plan.up(id, d)
 		for q in [-0.5, 0.0, 0.5]:
-			if not plan.nearest(plan.at(id, d + span * q), 5.2, id).is_empty():
+			if not plan.nearest(plan.at(id, d + span * q), 5.2, id, -1, high).is_empty():
 				clear = false
 		if clear:
 			var flip := -1.0 if r.randf() < 0.5 else 1.0
-			_row(plain[r.randi() % 2], Vector3(p.x, 0, p.y), h * flip, span / TILE, 1, Color.WHITE)
+			_row(plain[r.randi() % 2], Vector3(p.x, high, p.y), h * flip, span / TILE, 1, Color.WHITE, plan.grade(id, d) * flip)
 			continue
-		var turn := Transform3D(Basis(Vector3(h.x, 0, h.y), Vector3.UP, Vector3(-h.y, 0, h.x)), Vector3(p.x, 0, p.y))
+		var turn := Transform3D(Basis(Vector3(h.x, 0, h.y), Vector3.UP, Vector3(-h.y, 0, h.x)), Vector3(p.x, high, p.y))
 		for k in range(0, loose.size(), 16):
 			var at := turn * Vector3(loose[k + 3], loose[k + 7], loose[k + 11])
-			var under: Array = _beneath(Vector2(at.x, at.z), 2.3, id)
+			var under: Array = _beneath(Vector2(at.x, at.z), 2.3, id, high)
 			if not under.is_empty():
 				continue
 			var b := turn.basis * Basis(Vector3(loose[k], loose[k + 4], loose[k + 8]), Vector3(loose[k + 1], loose[k + 5], loose[k + 9]), Vector3(loose[k + 2], loose[k + 6], loose[k + 10]))
@@ -236,8 +244,8 @@ func _make(id: int) -> void:
 
 ## An earlier track running alongside or under this spot. One that merely ends here, where ours
 ## carries on from it, does not count.
-func _beneath(p: Vector2, reach: float, id: int) -> Array:
-	var hit: Array = game.plan.nearest(p, reach, id)
+func _beneath(p: Vector2, reach: float, id: int, level: float) -> Array:
+	var hit: Array = game.plan.nearest(p, reach, id, -1, level)
 	if not hit.is_empty() and hit[0] > 0.02 and (hit[2] < 0.05 or hit[2] > game.plan.edges[hit[1]].len - 0.05):
 		return []
 	return hit
@@ -255,7 +263,7 @@ func _fit_stops() -> void:
 		b.freeze = true
 		var h: Vector2 = game.plan.end_heading(end)
 		var p: Vector2 = game.plan.end_pos(end) + h * 0.6
-		b.transform = Transform3D(Basis(Vector3.UP, -h.angle()), Vector3(p.x, game.plan.rail_top, p.y))
+		b.transform = Transform3D(Basis(Vector3.UP, -h.angle()), Vector3(p.x, game.plan.rail_top + game.plan.end_up(end), p.y))
 		var c := CollisionShape3D.new()
 		c.shape = BoxShape3D.new()
 		c.shape.size = Vector3(1.6, 1.5, 2.6)
@@ -288,7 +296,7 @@ func _fit_levers() -> void:
 				if score > most:
 					most = score
 					best = p
-		var n: Node3D = game._put("point_lever", Vector3(best.x, 0.0, best.y), 0.0, self)
+		var n: Node3D = game._put("point_lever", Vector3(best.x, plan.end_up(end), best.y), 0.0, self)
 		var over := (at - h * 1.0 - best).dot(Vector2(-h.y, h.x)) > 0.0
 		n.rotation.y = -h.angle() + (0.0 if over else PI)      # its rod reaches towards the points
 		var l := {"node": n, "arm": n.find_child("Arm*", true, false), "arrow": n.find_child("Arrow*", true, false), "ways": [], "lean": 0.0}
@@ -328,7 +336,7 @@ func points_at(cam: Camera3D, spot: Vector2) -> Vector2i:
 	var best := 26.0
 	for end in levers:
 		var p: Vector2 = game.plan.end_pos(end)
-		for w in [levers[end].node.global_position + Vector3.UP * 1.6, Vector3(p.x, 0.7, p.y)]:
+		for w in [levers[end].node.global_position + Vector3.UP * 1.6, Vector3(p.x, 0.7 + game.plan.end_up(end), p.y)]:
 			if cam.is_position_behind(w) or game.hidden(Vector2(w.x, w.z)):
 				continue
 			# as big a target as the lever looks, and never too small to hit

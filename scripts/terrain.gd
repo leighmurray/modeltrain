@@ -3,6 +3,7 @@ extends Node3D
 ## ground and the grass follow every change at once. Track presses it flat without spoiling
 ## what is underneath, so lifting the track brings the land back.
 
+const Harbour = preload("res://scripts/harbour.gd")
 const STEP := 0.75
 const ACROSS := 325                   # squares along and across one table
 const DEEP := 169
@@ -10,9 +11,11 @@ const TABLE := Vector2(ACROSS * STEP, DEEP * STEP)
 const HOME := Vector2(-122.0, -61.0)  # corner of the first table
 const MOST := 6                       # tables, counting any gaps in the rectangle they fill
 const WATER := -0.75
+const FLOOR := -3.2                   # as deep as an ordinary table can be dug
 
 # The grid covers the rectangle that holds every table. Squares with no table under them are cut away.
 var boards: Array = [Vector2i.ZERO]
+var deep := {}                        # table -> [its floor, its water], for those cut lower than the rest
 var low := Vector2i.ZERO              # the table nearest the top left corner of the grid
 var W := ACROSS + 1
 var D := DEEP + 1
@@ -27,6 +30,7 @@ var mask := PackedByteArray()         # grass, painted rock, gravel, distance to
 var gone := PackedByteArray()         # squares cut away for the tunnel mouths
 var sunk := PackedByteArray()         # cells inside a turntable pit, which track does not fill in
 var near := PackedFloat32Array()      # distance to track laid in the game
+var bed := PackedFloat32Array()       # and how high that track is
 var height_tex: ImageTexture
 var mask_tex: ImageTexture
 var body: StaticBody3D
@@ -54,6 +58,27 @@ func fit(m: ShaderMaterial) -> void:
 		fitted.append(m)
 	m.set_shader_parameter("origin", Vector2(X0, Z0))
 	m.set_shader_parameter("size", Vector2i(W, D))
+	var where := PackedVector4Array()
+	var level := PackedFloat32Array()
+	for b in deep:
+		if b in boards:
+			var r := rect(b)
+			where.append(Vector4(r.position.x, r.position.y, r.end.x, r.end.y))
+			level.append(deep[b][1])
+	m.set_shader_parameter("pools", where.size())
+	where.resize(6)
+	level.resize(6)
+	m.set_shader_parameter("pool_at", where)
+	m.set_shader_parameter("pool_y", level)
+
+
+func floor_of(b: Vector2i) -> float:
+	return deep[b][0] if deep.has(b) else FLOOR
+
+
+## The level of the water, whether or not there is any showing here.
+func water(b: Vector2i) -> float:
+	return deep[b][1] if deep.has(b) else WATER
 
 
 func _spread(all: Array) -> void:
@@ -171,7 +196,7 @@ func change(all: Array, fresh := Vector2i(99, 99), style := "") -> void:
 ## New land, brought gently level with the tables it touches.
 func _shape_table(b: Vector2i, style: String) -> void:
 	var n := FastNoiseLite.new()
-	n.seed = 7 + b.x * 31 + b.y * 57
+	n.seed = 7 if style == "harbour" else 7 + b.x * 31 + b.y * 57
 	n.frequency = 0.018
 	var o := (b - low) * Vector2i(ACROSS, DEEP)
 	var left := b + Vector2i.LEFT in boards
@@ -179,11 +204,19 @@ func _shape_table(b: Vector2i, style: String) -> void:
 	var up := b + Vector2i.UP in boards
 	var down := b + Vector2i.DOWN in boards
 	const EASE := 34.0
+	var corner := rect(b).position
 	for j in DEEP + 1:
 		for i in ACROSS + 1:
 			if left and i == 0 or right and i == ACROSS or up and j == 0 or down and j == DEEP:
 				continue                      # the seam belongs to the table that was there first
 			var k := (o.y + j) * W + o.x + i
+			if style == "harbour":                # its two tables are shaped as one
+				var g: float = Harbour.height(corner + Vector2(i, j) * STEP, n)
+				base[k] = maxf(lerpf(base[(o.y + j) * W + o.x], g, smoothstep(0.0, 20.0, i)) if left else g, floor_of(b) + 0.2)
+				mask[k * 4] = 255
+				mask[k * 4 + 1] = 0
+				mask[k * 4 + 2] = 0
+				continue
 			var h := 0.7 * (n.get_noise_2d(i, j) + 0.25)
 			var out := minf(minf(i, ACROSS - i), minf(j, DEEP - j))
 			if style == "hills":
@@ -207,6 +240,7 @@ func _shape_table(b: Vector2i, style: String) -> void:
 
 
 func load_default() -> void:
+	deep = {}
 	_spread([Vector2i.ZERO])
 	var f := FileAccess.open("res://assets/scatter/land.bin", FileAccess.READ)
 	base = f.get_buffer(W * D * 4).to_float32_array()
@@ -220,6 +254,7 @@ func load_bare() -> void:
 	var n := FastNoiseLite.new()
 	n.seed = 7
 	n.frequency = 0.018
+	deep = {}
 	_spread([Vector2i.ZERO])
 	base.resize(W * D)
 	mask.resize(W * D * 4)
@@ -236,10 +271,11 @@ func load_bare() -> void:
 
 
 func to_dict() -> Dictionary:
-	return {"base": base, "mask": mask, "gone": gone, "boards": boards.duplicate()}
+	return {"base": base, "mask": mask, "gone": gone, "boards": boards.duplicate(), "deep": deep.duplicate(true)}
 
 
 func from_dict(d: Dictionary) -> void:
+	deep = d.get("deep", {}).duplicate(true)
 	_spread(d.get("boards", [Vector2i.ZERO]))
 	base = d.base.duplicate()
 	mask = d.mask.duplicate()
@@ -250,6 +286,8 @@ func from_dict(d: Dictionary) -> void:
 func _begin() -> void:
 	near.resize(W * D)
 	near.fill(99.0)
+	bed.resize(W * D)
+	bed.fill(0.0)
 	height = base.duplicate()
 	locked.resize(W * D)
 	locked.fill(0)
@@ -309,7 +347,7 @@ func _make_mesh() -> void:
 		var m := MeshInstance3D.new()
 		m.material_override = material
 		var place := rect(b)
-		m.custom_aabb = AABB(Vector3(place.position.x, -6, place.position.y), Vector3(place.size.x, 60, place.size.y))
+		m.custom_aabb = AABB(Vector3(place.position.x, -16, place.position.y), Vector3(place.size.x, 70, place.size.y))
 		m.mesh = _top(b)
 		add_child(m)
 		tops[b] = m
@@ -407,32 +445,41 @@ func _cells(centre: Vector2, r: float) -> Rect2i:
 
 
 func _settle(k: int) -> void:
-	height[k] = base[k] if sunk[k] else base[k] * smoothstep(1.9, 5.0, near[k])
+	# beside a line that climbs, the bank or the cutting is as wide as it is high
+	var wide := 5.0 + maxf(0.0, absf(base[k] - bed[k]) - 3.0) * 0.8 if bed[k] != 0.0 else 5.0
+	height[k] = base[k] if sunk[k] else lerpf(bed[k], base[k], smoothstep(1.9, wide, near[k]))
 	mask[k * 4 + 3] = int(clampf(near[k] / 8.0, 0.0, 1.0) * 255.0)
 
 
-## Press the land flat along some new track.
-func lay(pts: PackedVector2Array) -> void:
+## Press the land to the level of some new track, leaving out the parts that are on bridges.
+func lay(e: Dictionary) -> void:
+	var pts: PackedVector2Array = e.pts
 	for n in range(0, pts.size(), 3):
+		if not e.span.is_empty() and e.span[n]:
+			continue
 		var p := pts[n]
-		var r := _cells(p, 5.2)
+		var y: float = 0.0 if e.up.is_empty() else e.up[n]
+		var r := _cells(p, 5.2 if y == 0.0 else 5.2 + clampf(absf(at(p.x, p.y) - y) * 0.8, 3.0, 12.0))
 		for j in range(r.position.y, r.end.y):
 			for i in range(r.position.x, r.end.x):
 				var k := j * W + i
 				var d := p.distance_to(Vector2(X0 + i * STEP, Z0 + j * STEP))
 				if d < near[k]:
 					near[k] = d
+					bed[k] = y
 					_settle(k)
 
 
 ## Start again from no track at all; every piece laid in the game is then pressed in once more.
 func relay(all: Array) -> void:
+	var was := near.duplicate()
 	near.fill(99.0)
+	bed.fill(0.0)
 	for k in W * D:
-		if mask[k * 4 + 3] != 255:
+		if was[k] < 99.0 or mask[k * 4 + 3] != 255:
 			_settle(k)
-	for pts in all:
-		lay(pts)
+	for e in all:
+		lay(e)
 
 
 ## Note where a turntable pit is, or is no longer.
@@ -443,6 +490,18 @@ func mark(centre: Vector2, on: bool) -> void:
 			if centre.distance_to(Vector2(X0 + i * STEP, Z0 + j * STEP)) < 10.2:
 				sunk[j * W + i] = 1 if on else 0
 				_settle(j * W + i)
+
+
+## Tread the grass away: cobbles and dust along a line, for streets and yards.
+func pave(a: Vector2, b: Vector2, wide: float) -> void:
+	var c := _cells((a + b) / 2.0, a.distance_to(b) / 2.0 + wide + 2.0)
+	for j in range(c.position.y, c.end.y):
+		for i in range(c.position.x, c.end.x):
+			var p := Vector2(X0 + i * STEP, Z0 + j * STEP)
+			var k := (j * W + i) * 4
+			var g := 1.0 - smoothstep(wide - 1.0, wide + 0.6, p.distance_to(Geometry2D.get_closest_point_to_segment(p, a, b)))
+			mask[k] = mini(mask[k], int(255.0 * (1.0 - g)))
+			mask[k + 2] = maxi(mask[k + 2], int(235.0 * g))
 
 
 ## Dig a pit for a turntable, or fill it in again.
@@ -485,7 +544,7 @@ func sculpt(centre: Vector2, r: float, what: String, amount: float, level: float
 				"smooth":
 					var mean := (base[k - 1] + base[k + 1] + base[k - W] + base[k + W]) / 4.0
 					base[k] = lerpf(base[k], mean, minf(1.0, w * amount * 2.0))
-			base[k] = clampf(base[k], -3.2, 34.0)
+			base[k] = clampf(base[k], floor_of(table_at(Vector2(X0 + i * STEP, Z0 + j * STEP))), 34.0)
 			_settle(k)
 
 

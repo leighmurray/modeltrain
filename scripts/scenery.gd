@@ -16,25 +16,62 @@ const KINDS := {
 	"merchant": {"label": "Coal merchant", "group": "Industry", "box": [6.9, -5.0, 0.0], "snap": 2.2, "role": "goods", "reach": 7.0, "makes": [], "wants": ["coal"], "lamps": [[4, 2.6, 0.6, 8.0, 3.0]]},
 	"creamery": {"label": "Creamery", "group": "Industry", "box": [7.2, -6.8, 0.0], "snap": 2.2, "role": "goods", "reach": 7.2, "makes": ["milk"], "wants": ["coal"], "lamps": [[0, 3.6, 0.8, 9.0, 4.0]]},
 	"goods_shed": {"label": "Goods shed", "group": "Industry", "box": [6.7, -6.8, 0.0], "snap": 2.2, "role": "goods", "reach": 6.7, "makes": ["parcels"], "wants": ["milk", "parcels"], "lamps": [[0, 3.8, 0.8, 9.0, 4.0]]},
+	"mill": {"label": "Watermill", "group": "Industry", "box": [5.3, -6.3, 0.0], "snap": 2.2, "role": "goods", "reach": 6.0, "makes": ["parcels"], "wants": ["parcels"], "lamps": [[0, 4.2, 0.8, 9.0, 4.0]]},
+	"fish_market": {"label": "Fish market", "group": "Industry", "box": [6.6, -6.2, 0.0], "snap": 2.2, "role": "goods", "reach": 6.6, "makes": ["parcels"], "wants": ["coal"], "lamps": [[0, 4.0, -1.5, 11.0, 5.0]]},
 	"house_brick": {"label": "Brick house", "group": "Village", "box": [4.7, -3.0, 3.2], "flat": true, "lamps": [[0, 3.0, 4.5, 8.0, 1.6]]},
 	"house_stone": {"label": "Stone house", "group": "Village", "box": [3.9, -2.8, 3.0], "flat": true, "lamps": [[0, 3.0, 4.5, 8.0, 1.6]]},
+	"house_white": {"label": "White house", "group": "Village", "box": [4.1, -2.6, 3.7], "flat": true, "lamps": [[0, 3.0, 4.5, 8.0, 1.6]]},
+	"cottage": {"label": "Thatched cottage", "group": "Village", "box": [3.9, -2.6, 2.7], "flat": true, "lamps": [[0, 3.0, 4.5, 8.0, 1.6]]},
+	"terrace": {"label": "Terrace", "group": "Village", "box": [6.8, -2.5, 2.8], "flat": true, "lamps": [[0, 3.0, 4.5, 8.0, 1.6]]},
+	"inn": {"label": "Inn", "group": "Village", "box": [5.6, -3.1, 4.3], "flat": true, "lamps": [[-3.2, 2.2, 4.6, 8.0, 2.4], [3.2, 2.2, 4.6, 8.0, 2.4]]},
+	"shop": {"label": "Shop", "group": "Village", "box": [3.5, -2.8, 4.1], "flat": true, "lamps": [[0, 2.0, 4.4, 8.0, 2.4]]},
 	"church": {"label": "Church", "group": "Village", "box": [6.8, -5.8, 5.8], "flat": true, "lamps": [[4.8, 2.4, 3.4, 8.0, 1.6]]},
 	"barn": {"label": "Barn", "group": "Village", "box": [5.4, -3.0, 4.2], "flat": true},
 	"car": {"label": "Motor car", "group": "Village", "box": [2.1, -0.9, 0.9]},
 	"lorry": {"label": "Lorry", "group": "Village", "box": [3.3, -1.0, 1.0]},
+	"broken_lorry": {"label": "Lorry in trouble", "group": "Village", "model": "lorry", "box": [3.4, -1.0, 1.0]},
+	"bus": {"label": "Country bus", "group": "Village", "box": [3.8, -1.2, 1.2]},
+	"wedding": {"label": "Wedding", "group": "Village", "box": [2.4, -1.4, 3.5], "flat": true},
+	"phone_box": {"label": "Telephone box", "group": "Village", "box": [0.6, -0.6, 0.6], "lamps": [[0, 1.9, 0.9, 4.0, 1.5]]},
+	"post_box": {"label": "Pillar box", "group": "Village", "box": [0.4, -0.4, 0.4]},
+	"bench": {"label": "Bench", "group": "Village", "box": [1.1, -0.4, 0.5]},
+	"bicycle": {"label": "Bicycle", "group": "Village", "box": [1.0, -0.3, 0.3]},
+	"hoarding": {"label": "Hoarding", "group": "Village", "box": [2.6, -1.3, 0.2]},
+	"quay_wall": {"label": "Quay wall", "group": "Harbour", "box": [4.0, -2.3, 0.3], "above": 1.55},
+	"lighthouse": {"label": "Lighthouse", "group": "Harbour", "box": [6.6, -3.3, 3.3], "flat": true, "lamps": [[0, 13.7, 0, 16.0, 8.0], [4.2, 2.4, 2.6, 7.0, 1.6]]},
+	"harbour_crane": {"label": "Harbour crane", "group": "Harbour", "box": [1.9, -1.9, 1.9]},
+	"net_loft": {"label": "Net loft", "group": "Harbour", "box": [2.4, -2.3, 3.4], "flat": true},
+	"puffer": {"label": "Steam coaster", "group": "Harbour", "box": [11.4, -3.0, 3.0], "above": 0.0, "float": true, "lamps": [[-4.4, 3.6, 0, 8.0, 2.5]]},
+	"fishing_boat": {"label": "Fishing boat", "group": "Harbour", "box": [6.9, -1.9, 1.9], "above": 0.0, "float": true, "lamps": [[-1.3, 3.0, 0, 7.0, 2.0]]},
+	"rowing_boat": {"label": "Rowing boat", "group": "Harbour", "box": [2.3, -0.8, 0.8], "above": 0.0, "float": true},
+	"buoy": {"label": "Buoy", "group": "Harbour", "box": [0.7, -0.7, 0.7], "above": 0.0, "float": true},
+	"angler": {"label": "Angler", "group": "Harbour", "box": [0.9, -0.6, 0.7]},
+	"crates": {"label": "Crates", "group": "Harbour", "box": [1.9, -0.7, 0.7]},
+	"barrels": {"label": "Barrels", "group": "Harbour", "box": [1.8, -0.7, 0.6]},
+	"lobster_pots": {"label": "Lobster pots", "group": "Harbour", "box": [2.2, -0.6, 0.6]},
 	"tree0": {"label": "Oak", "group": "Country", "box": [1.2, -1.2, 1.2], "many": true},
 	"tree1": {"label": "Ash", "group": "Country", "box": [1.2, -1.2, 1.2], "many": true},
 	"tree2": {"label": "Fir", "group": "Country", "box": [1.0, -1.0, 1.0], "many": true},
+	"tree3": {"label": "Birch", "group": "Country", "box": [0.9, -0.9, 0.9], "many": true},
+	"tree4": {"label": "Poplar", "group": "Country", "box": [1.0, -1.0, 1.0], "many": true},
+	"tree5": {"label": "Willow", "group": "Country", "box": [1.3, -1.3, 1.3], "many": true},
+	"weeds": {"label": "Weeds", "group": "Country", "box": [0.9, -0.5, 0.5], "many": true},
 	"bush": {"label": "Bush", "group": "Country", "box": [1.0, -0.8, 0.8], "many": true},
 	"cow": {"label": "Cow", "group": "Country", "box": [0.7, -0.4, 0.4]},
 	"sheep": {"label": "Sheep", "group": "Country", "box": [0.5, -0.3, 0.3]},
+	"hay_cart": {"label": "Hay cart", "group": "Country", "box": [3.0, -1.2, 1.2]},
+	"churns": {"label": "Milk churns", "group": "Country", "box": [0.9, -0.4, 0.4]},
+	"scarecrow": {"label": "Scarecrow", "group": "Country", "box": [0.5, -1.0, 1.0]},
 	"figure0": {"label": "Railwayman", "group": "Country", "box": [0.3, -0.3, 0.3]},
 	"figure1": {"label": "Traveller", "group": "Country", "box": [0.3, -0.3, 0.3]},
 	"figure2": {"label": "Lady", "group": "Country", "box": [0.3, -0.3, 0.3]},
 	"fence": {"label": "Fence", "group": "Country", "box": [2.0, -0.2, 0.2]},
 	"telegraph": {"label": "Telegraph pole", "group": "Country", "box": [0.3, -1.0, 1.0]},
 }
-const NAMES := ["ELDERWICK", "FERNHOLLOW", "MARLOW END", "STOKE BARTON", "HAZELMERE", "ASHBOURNE", "THORNLEY", "WREN'S CROSS", "LITTLE DEEPING", "OXBRIDGE"]
+const NAMES := ["ELDERWICK", "FERNHOLLOW", "MARLOW END", "STOKE BARTON", "HAZELMERE", "GULL HAVEN", "ASHBOURNE", "THORNLEY", "WREN'S CROSS", "LITTLE DEEPING", "OXBRIDGE"]
+
+const INNS := ["THE SHIP INN", "THE THREE FISHES", "THE GOOD INTENT"]
+const SHOPS := ["BAKER & GROCER", "SHIP CHANDLER", "POST OFFICE"]
 
 var game
 var items := {}               # id -> { "id", "kind", "x", "z", "turn", "scale", "tint", "name" }
@@ -52,7 +89,7 @@ var loading := false
 
 func setup(g) -> void:
 	game = g
-	for k in ["tree0", "tree1", "tree2", "bush"]:
+	for k in ["tree0", "tree1", "tree2", "tree3", "tree4", "tree5", "bush", "weeds"]:
 		var n := MultiMeshInstance3D.new()
 		n.multimesh = MultiMesh.new()
 		n.multimesh.transform_format = MultiMesh.TRANSFORM_3D
@@ -122,7 +159,7 @@ func refresh() -> void:
 func add(kind: String, x: float, z: float, turn: float, extra := {}) -> Dictionary:
 	var spec: Dictionary = KINDS[kind]
 	var i := {"id": extra.get("id", next_id), "kind": kind, "x": x, "z": z, "turn": turn,
-		"scale": extra.get("scale", 1.0), "tint": extra.get("tint", Color.WHITE), "name": extra.get("name", "")}
+		"scale": extra.get("scale", 1.0), "tint": extra.get("tint", Color.WHITE), "name": extra.get("name", ""), "y": extra.get("y", 0.0)}      # y: the level of the track it stands beside
 	next_id = maxi(next_id, i.id) + 1
 	if spec.get("role", "") == "station" and i.name == "":
 		i.name = _new_name()
@@ -160,7 +197,11 @@ func _new_name() -> String:
 
 
 func ground(i: Dictionary) -> float:
-	return 0.0 if KINDS[i.kind].has("snap") or KINDS[i.kind].has("level") else game.land.at(i.x, i.z)
+	if KINDS[i.kind].has("snap"):
+		return i.y
+	if KINDS[i.kind].has("above"):         # measured from the water
+		return game.land.water(game.land.table_at(Vector2(i.x, i.z))) + KINDS[i.kind].above
+	return 0.0 if KINDS[i.kind].has("level") else game.land.at(i.x, i.z)
 
 
 func place(i: Dictionary) -> Transform3D:
@@ -178,17 +219,42 @@ func _stand(i: Dictionary) -> void:
 	var paint := {}
 	if i.kind == "car":
 		paint = {"Paint": ["27405e", "5c1f1c", "2f4a34", "22232a", "6d6146"][i.id % 5]}
-	elif i.kind == "lorry":
+	elif i.kind == "bus":
+		paint = {"Paint": ["1f4672", "2f4a34", "5c1f1c"][i.id % 3]}
+	elif i.kind in ["lorry", "broken_lorry"]:
 		paint = {"Paint": ["3a4f2f", "6a3a1e", "2b3d57"][i.id % 3]}
-	var n: Node3D = game._put(i.kind, Vector3.ZERO, 0.0, self, paint)
+	var n: Node3D = game._put(spec.get("model", i.kind), Vector3.ZERO, 0.0, self, paint)
+	if i.kind in ["broken_lorry", "scarecrow"]:      # these rock about inside their place
+		var outer := Node3D.new()
+		add_child(outer)
+		n.reparent(outer, false)
+		n = outer
 	n.transform = place(i)
 	nodes[i.id] = n
+	if spec.group in ["Village", "Harbour"] and spec.box[0] < 2.3:      # too small to see from across the room
+		for m in n.find_children("*", "MeshInstance3D", true, false):
+			m.visibility_range_end = 240.0
 	if spec.box[0] > 1.0 and i.kind != "fence":
 		game._solid(n)
 	for l in spec.get("lamps", []):
 		game._lamp(n, Vector3(l[0], l[1], l[2]), l[3], l[4])
 	if i.kind == "station":
 		_dress_station(n, i.name)
+	elif i.kind == "inn":
+		game._sign(n, INNS[i.id % INNS.size()], Vector3(0, 3.46, 2.95), 0.0075, Color("f0cf86"))
+		for s in [-1.0, 1.0]:
+			game._sign(n, INNS[i.id % INNS.size()].replace("THE ", "").replace(" ", "\n"), Vector3(4.8 + 0.07 * s, 3.25, 3.75), 0.0042, Color("f3ecd8")).rotation.y = PI / 2.0 * s
+	elif i.kind == "shop":
+		game._sign(n, SHOPS[i.id % SHOPS.size()], Vector3(0, 3.17, 2.82), 0.0082, Color("f3ecd8"))
+	elif i.kind == "fish_market":
+		game._sign(n, "FISH MARKET", Vector3(0, 4.45, -6.05), 0.0105, Color("f3ecd8")).rotation.y = PI
+	elif i.kind == "phone_box":
+		game._sign(n, "TELEPHONE", Vector3(0, 2.42, 0.585), 0.0026, Color("26221d"))
+	elif i.kind == "bus":
+		game._sign(n, "GULL HAVEN", Vector3(2.55, 2.6, 0), 0.0032, Color("26221d")).rotation.y = PI / 2.0
+	elif i.kind == "hoarding":
+		for row in [["GRAND\nFLOWER\nSHOW", -1.65, 1.95, 0.0062, "26221d"], ["GULL\nHAVEN", 0.0, 1.1, 0.0052, "fff6dc"], ["TEA\nat the\nhalt", 1.65, 1.95, 0.0066, "1f3558"]]:
+			game._sign(n, row[0], Vector3(row[1], row[2], 0.075), row[3], Color(row[4]))
 	elif i.kind == "halt":
 		_name_board(n, i.name, Vector3(-7.0, 1.75, -4.3))
 		_name_board(n, i.name, Vector3(7.0, 1.75, -4.3))
@@ -232,7 +298,7 @@ func _plant() -> void:
 			var y: float = game.land.at(i.x, i.z) - 0.1
 			mm.set_instance_transform(k, Transform3D(Basis(Vector3.UP, i.turn).scaled(Vector3.ONE * i.scale), Vector3(i.x, y, i.z)))
 			mm.set_instance_color(k, i.tint)
-			if kind != "bush":
+			if not kind in ["bush", "weeds"]:
 				var c := CollisionShape3D.new()
 				c.shape = CylinderShape3D.new()
 				c.shape.radius = 0.32
@@ -317,7 +383,7 @@ func _make_crossing(at: Vector2, rail: Vector2, lane: Vector2, edge: int, along:
 		if road[k].distance_to(at) < best:
 			best = road[k].distance_to(at)
 			c.k = k
-	game._put("crossing", Vector3(at.x, game.plan.rail_top, at.y), -rail.angle(), crossing_root)
+	game._put("crossing", Vector3(at.x, game.plan.rail_top + game.plan.up(edge, along), at.y), -rail.angle(), crossing_root)
 	for s in [-1.0, 1.0]:   # one gate each side, hinged on the left of the lane
 		var post: Vector2 = at + lane * s * 3.4 + lane.orthogonal() * s * 2.3
 		var g: Node3D = game._put("gate", Vector3(post.x, 0.0, post.y), 0.0, crossing_root)
@@ -357,6 +423,8 @@ func fits(kind: String, at: Vector2, turn: float) -> String:
 		return "That is off the board"
 	if KINDS[kind].has("round") and (game.has_hill() and game.depth(Vector3(at.x, 1, at.y), 24.0, 24.0) > 0.0 or not game.land.on_board(at, 12.9)):
 		return "There is no room for it there"
+	if KINDS[kind].has("float") and game.land.at(at.x, at.y) > game.land.water(game.land.table_at(at)) - 0.5:
+		return "It needs deeper water"
 	var big: bool = b[0] > 1.5
 	var step := 1.0 if big else 0.5
 	var x: float = -b[0]
@@ -400,4 +468,15 @@ func beside_track(kind: String, p: Vector2) -> Array:
 	var side := h.orthogonal()
 	if side.dot(out) < 0.0:
 		side = -side
-	return [hit[3] + side * KINDS[kind].snap, Vector2(-side.x, -side.y).angle_to(Vector2.DOWN)]
+	return [hit[3] + side * KINDS[kind].snap, Vector2(-side.x, -side.y).angle_to(Vector2.DOWN), game.plan.up(hit[1], hit[2]), hit]
+
+
+## Why nothing can be put beside the track here: it has to be level, and on the ground.
+func track_unfit(kind: String, hit: Array) -> String:
+	for k in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+		var d: float = clampf(hit[2] + k * KINDS[kind].reach, 0.0, game.plan.edges[hit[1]].len)
+		if game.plan.bridged(hit[1], d):
+			return "It cannot stand beside a bridge"
+		if absf(game.plan.up(hit[1], d) - game.plan.up(hit[1], hit[2])) > 0.12:
+			return "The track has to be level there"
+	return ""

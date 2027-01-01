@@ -17,7 +17,7 @@ func setup(g) -> void:
 	tuft = g._mesh_of("tuft")
 	for x in 8:
 		for z in 4:
-			tufts.append([g.scatter_mesh("grass_%d_%d" % [x, z], tuft, 0.4 if g.web else 1.0), AABB(Vector3(-122 + x * 30.5, -4, -61 + z * 31.75), Vector3(31, 42, 32))])
+			tufts.append([g.scatter_mesh("grass_%d_%d" % [x, z], tuft, 0.4 if g.web else 1.0), AABB(Vector3(-122 + x * 30.5, -14, -61 + z * 31.75), Vector3(31, 52, 32))])
 
 
 ## Put everything where the tables now are.
@@ -62,7 +62,8 @@ func _frame(b: Vector2i) -> void:
 	var all: Array = game.land.boards
 	var r: Rect2 = game.land.rect(b)
 	var mid := r.get_center()
-	_box(Vector3(mid.x, -4.0, mid.y), Vector3(r.size.x, 1.2, r.size.y), true)
+	var drop: float = game.land.floor_of(b) - game.land.FLOOR        # a table cut low for a valley
+	_box(Vector3(mid.x, -4.0 + drop, mid.y), Vector3(r.size.x, 1.2, r.size.y), true)
 	for d in SIDES:
 		if b + d in all:
 			continue
@@ -74,10 +75,10 @@ func _frame(b: Vector2i) -> void:
 				long += RAIL
 				shift += e * RAIL / 2.0
 		var at := mid + Vector2(d) * (r.size + Vector2.ONE * RAIL) / 2.0 + Vector2(side) * shift
-		_box(Vector3(at.x, -6.75, at.y), Vector3(RAIL, 12.5, long) if d.x else Vector3(long, 12.5, RAIL), true)
+		_box(Vector3(at.x, -6.75 + drop, at.y), Vector3(RAIL, 12.5, long) if d.x else Vector3(long, 12.5, RAIL), true)
 	for x in [r.position.x + 8.0, r.end.x - 8.0]:
 		for z in [r.position.y + 8.0, r.end.y - 8.0]:
-			_box(Vector3(x, -48.0, z), Vector3(7, 88, 7))
+			_box(Vector3(x, -48.0 + drop / 2.0, z), Vector3(7, 88 + drop, 7))
 		_box(Vector3(x, -68.0, mid.y), Vector3(3, 8, r.size.y - 16.0))
 
 
@@ -99,7 +100,7 @@ func _skirt() -> ArrayMesh:
 				var p := r.position + (Vector2(r.size.x if d.x > 0 else 0.0, i * land.STEP) if d.x else Vector2(i * land.STEP, r.size.y if d.y > 0 else 0.0))
 				var inside := p - Vector2(d) * 0.01
 				var h: float = land.at(inside.x, inside.y)
-				for y in [-3.4, h]:
+				for y in [game.land.floor_of(b) - 0.2, h]:
 					v.append(Vector3(p.x, y, p.y))
 					n.append(Vector3(d.x, 0, d.y))
 					uv.append(Vector2(i * land.STEP, y))
@@ -129,7 +130,11 @@ func _water(b: Vector2i) -> void:
 	pond.mesh = PlaneMesh.new()
 	pond.mesh.size = r.size
 	pond.material_override = game.water
-	pond.position = Vector3(r.get_center().x, game.land.WATER, r.get_center().y)
+	if game.land.deep.has(b):             # the sea is livelier than a pond, and clearer
+		pond.material_override = game.water.duplicate()
+		pond.material_override.set_shader_parameter("body", Vector3(0.030, 0.085, 0.095))
+		pond.material_override.set_shader_parameter("chop", 2.6)
+	pond.position = Vector3(r.get_center().x, game.land.water(b), r.get_center().y)
 	pond.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	frames.add_child(pond)
 

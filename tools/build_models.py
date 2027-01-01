@@ -931,6 +931,8 @@ def tree(c, seed, height, spread, trunk, kind):
     r = random.Random(seed)
     p = Part(c, "Tree")
     tips = []
+    bark = "BirchBark" if kind == "birch" else "Bark"
+    rise = {"poplar": 1.5, "birch": .8}.get(kind, .55)
 
     def limb(at, d, length, rad, depth):
         pts, q, dd = [at], at.copy(), d.normalized()
@@ -940,14 +942,14 @@ def tree(c, seed, height, spread, trunk, kind):
             pts.append(q.copy())
         for i in range(4 if depth < 4 else 0):  # the finest twigs are hidden by foliage
             p_r = rad * (1 - .13 * i)
-            p.tube("Bark", [pts[i], pts[i + 1]], p_r, 7 if depth < 2 else 4)
+            p.tube(bark, [pts[i], pts[i + 1]], p_r, 7 if depth < 2 else 4)
         if depth >= 2:
             tips.extend((pts[k], depth) for k in (2, 3, 4))
         if depth < 4:
             for k in range(r.randint(3, 4) if depth else 6):
                 base = pts[r.randint(2, 4)]
                 side = Vector((r.gauss(0, 1), r.gauss(0, 1), r.uniform(-.1, .5))).normalized()
-                limb(base, dd * .55 + side * spread, length * r.uniform(.52, .74), rad * .55, depth + 1)
+                limb(base, dd * rise + side * spread, length * r.uniform(.52, .74), rad * .55, depth + 1)
 
     if kind == "conifer":
         p.tube("Bark", [(0, 0, -.3), (.05, 0, height * .5), (0, .05, height)], .19, 8)
@@ -961,14 +963,22 @@ def tree(c, seed, height, spread, trunk, kind):
                     q = reach * (m + 1) / 4 * r.uniform(.8, 1.08)
                     tips.append((Vector((q * math.cos(a), q * math.sin(a), z - q * .28 + r.gauss(0, .05))), 4))
     else:
-        limb(Vector((0, 0, -.4)), Vector((0, 0, 1)), height * .42, trunk, 0)
+        limb(Vector((0, 0, -.4)), Vector((0, 0, 1)), height * (.5 if kind == "poplar" else .42), trunk, 0)
+        if kind == "willow":  # long switches hanging from every twig
+            ends = [q for q, _ in tips]
+            tips = []
+            for q in ends:
+                out = Vector((q.x, q.y, 0)) * .05
+                for m in range(7):
+                    z = q.z - m * max(q.z - .9, .3) / 7 * r.uniform(.7, 1.0)
+                    tips.append((Vector((q.x, q.y, z)) + out * m + Vector((r.gauss(0, .05), r.gauss(0, .05), 0)), 4))
     t = bmesh.new()
-    n = 3800 if kind != "conifer" else 5600
-    sz = .225 if kind != "conifer" else .15
+    n = {"conifer": 5600, "willow": 5200, "birch": 2300}.get(kind, 3800)
+    sz = {"conifer": .15, "willow": .15, "birch": .17, "poplar": .19}.get(kind, .225)
     top = max(q.z for q, _ in tips)
     for _ in range(n):
         q, _d = r.choice(tips)
-        j = .42 if kind != "conifer" else .15
+        j = {"conifer": .15, "willow": .12, "birch": .3, "poplar": .26}.get(kind, .42)
         o = q + Vector((r.gauss(0, j), r.gauss(0, j), r.gauss(0, j * .7)))
         u = Vector((r.gauss(0, 1), r.gauss(0, 1), r.gauss(0, .6))).normalized()
         w = u.cross(Vector((r.gauss(0, 1), r.gauss(0, 1), r.gauss(0, 1)))).normalized()
@@ -2158,6 +2168,819 @@ def m_lever_frame(c):  # signal-box diagram in its case
             p.box("CabBrass", x - .5, x + .5, -.6, -.5, z - .5, z + .5, .03)
             turned(p, "CabSteel", x, -.6, z, [(.13, 0), (.13, .05), (0, .07)], 14)
     p.done()
+
+
+# --- the harbour, its town, and the people with stories ---------------------
+
+def front(p, w, d, zs, n, doors=(), dy=0.0, w0=.4, h0=.66, doormat="DoorPaint"):
+    """A row of windows along the front for each height in zs, with doors in the bottom row at the places given."""
+    for f, z in enumerate(zs):
+        for i in range(n):
+            x = -w + .95 + (2 * w - 1.9) * i / max(n - 1, 1)
+            if f == 0 and i in doors:
+                door(p, x, -d + dy, .25, mat=doormat)
+                p.box("Stone", x - .6, x + .6, -d + dy - .5, -d + dy, 0, .2, .02)
+            else:
+                sash(p, x, z, -d + dy, w0, h0)
+
+
+def shell(p, w, d, h, wall, rise, roof="Slate", footing="Stone"):
+    p.box(footing, -w - .06, w + .06, -d - .06, d + .06, -2.0, .3, .02)
+    p.box(wall, -w, w, -d, d, .2, h, .01)
+    for x in (-w, w - .12):
+        p.prism(wall, [(-d, h - .02), (d, h - .02), (0, h + rise)], x, x + .12)
+    slates(p, -w, w, 0, d, h, rise, mat=roof)
+
+
+def m_house_white(c):  # limewashed, with a porch
+    p = Part(c, "House")
+    w, d, h = 3.9, 2.4, 5.1
+    shell(p, w, d, h, "Limewash", 2.2)
+    front(p, w, d, (1.55, 4.0), 3, (1,), doormat="BoatBlue")
+    for x in (-2.95, 0, 2.95):
+        sash(p, x, 4.0, d, .4, .6, 1)
+    p.box("Limewash", -.85, .85, -d - 1.1, -d, 2.5, 2.62, .02)
+    p.prism("Slate", [(-.95, 2.6), (.95, 2.6), (0, 3.25)], -d - 1.2, -d, "y")
+    for x in (-.78, .78):
+        p.box("White", x - .07, x + .07, -d - 1.1, -d - .96, .1, 2.5, .01)
+    chimney(p, -w + .55, 0, h + 1.1, h + 3.6)
+    p.done()
+
+
+def m_cottage(c):  # low, thick-walled and thatched
+    p = Part(c, "House")
+    w, d, h = 3.5, 2.1, 2.75
+    p.box("Stone", -w - .08, w + .08, -d - .08, d + .08, -1.5, .25, .03)
+    p.box("Limewash", -w, w, -d, d, .2, h, .09)
+    for x in (-w, w - .14):
+        p.prism("Limewash", [(-d, h - .05), (d, h - .05), (0, h + 2.3)], x, x + .14)
+    n = 14
+    top, under = [], []
+    for i in range(n + 1):
+        a = -1 + 2 * i / n
+        y = a * (d + .45)
+        z = h + 2.75 - 2.75 * abs(a) ** 1.35
+        top.append((y, z))
+        under.append((y * .93, z - .5 + .1 * abs(a)))
+    p.prism("Thatch", top + under[::-1], -w - .35, w + .35, "x", .06)
+    p.prism("ThatchRidge", [(-.75, h + 2.3), (0, h + 2.95), (.75, h + 2.3), (.7, h + 2.15), (0, h + 2.75), (-.7, h + 2.15)], -w - .4, w + .4, "x", .03)
+    door(p, .2, -d, .2, h=1.95, mat="BarnRed")
+    for x in (-2.0, 2.2):
+        sash(p, x, 1.4, -d, .42, .5, arch_top=False)
+    sash(p, 0, 1.4, d, .42, .5, 1, False)
+    chimney(p, w - .6, 0, h + 1.6, h + 3.7, 1, .5)
+    for i in range(9):  # flowers under the windows
+        x = -3.1 + i * .25
+        p.ball("FlowerPink" if i % 3 else "FlowerYellow", (x, -d - .18 - .06 * (i % 2), .3 + .07 * (i % 3)), .1, sub=1, rough=.2, seed=i)
+        p.ball("Hedge", (x + .05, -d - .16, .17), .15, sub=1, rough=.25, seed=i + 20)
+    p.done()
+
+
+def m_terrace(c):  # three fishermen's houses in a row, each painted its own colour
+    p = Part(c, "House")
+    w, d, h = 6.6, 2.2, 5.2
+    p.box("Stone", -w - .06, w + .06, -d - .06, d + .06, -2.0, .3, .02)
+    for k, (wall, doormat) in enumerate((("WashBlue", "White"), ("Limewash", "BoatBlue"), ("WashYellow", "BarnRed"))):
+        x0 = -w + k * 4.4
+        p.box(wall, x0, x0 + 4.4, -d, d, .2, h, .008)
+        door(p, x0 + 1.0, -d, .25, mat=doormat)
+        p.box("Stone", x0 + .45, x0 + 1.55, -d - .45, -d, 0, .2, .02)
+        sash(p, x0 + 2.95, 1.55, -d, .5, .66)
+        for q in (1.1, 3.2):
+            sash(p, x0 + q, 4.0, -d, .38, .58)
+            sash(p, x0 + q, 4.0, d, .38, .58, 1)
+        p.tube("IronPaint", [(x0 + 4.33, -d - .07, .1), (x0 + 4.33, -d - .07, h - .1)], .045)
+    for x, m in ((-w, "WashBlue"), (w - .12, "WashYellow")):
+        p.prism(m, [(-d, h - .02), (d, h - .02), (0, h + 2.0)], x, x + .12)
+    slates(p, -w, w, 0, d, h, 2.0)
+    for k in range(3):
+        chimney(p, -w + 4.4 * k + (.5 if k == 0 else 0), 0, h + 1.1, h + 3.3, 3 if k else 2, .5)
+    chimney(p, w - .5, 0, h + 1.1, h + 3.3, 2, .5)
+    p.done()
+
+
+def m_inn(c):  # its name goes on the board and the hanging sign
+    p = Part(c, "House")
+    w, d, h = 5.4, 2.8, 5.6
+    shell(p, w, d, h, "Limewash", 2.5)
+    for x in (-w + .05, w - .05):  # dark timbers at the corners and between the floors
+        p.box("TarBoard", x - .16, x + .16, -d - .05, -d + .2, .3, h, .02)
+    p.box("TarBoard", -w, w, -d - .06, -d + .1, 2.95, 3.2, .02)
+    for i in range(5):
+        x = -4.3 + i * 2.15
+        sash(p, x, 4.3, -d, .42, .62)
+        sash(p, x, 4.3, d, .42, .62, 1)
+    for x in (-3.2, 3.2):  # bays below
+        p.box("TarBoard", x - 1.25, x + 1.25, -d - .7, -d, .1, .9, .02)
+        p.box("TarBoard", x - 1.3, x + 1.3, -d - .78, -d, 2.45, 2.62, .02)
+        p.box("Interior", x - 1.1, x + 1.1, -d - .58, -d, .9, 2.45, 0)
+        for q in range(6):
+            p.box("White", x - 1.15 + q * .46 - .03, x - 1.15 + q * .46 + .03, -d - .66, -d - .58, .9, 2.45, .005)
+        p.box("White", x - 1.15, x + 1.15, -d - .66, -d - .58, 1.65, 1.7, .005)
+    door(p, 0, -d, .25, .55, mat="TarBoard")
+    p.box("TarBoard", -2.6, 2.6, -d - .12, -d, 3.3, 3.62, .02)
+    p.tube("Iron", [(w - .6, -d, 3.9), (w - .6, -d - 1.6, 3.9)], .05)
+    p.box("BoatBlue", w - .66, w - .54, -d - 1.55, -d - .35, 2.75, 3.75, .02)
+    chimney(p, -w + .6, 0, h + 1.2, h + 4.0, 4, .6)
+    chimney(p, w - .6, 0, h + 1.2, h + 4.0, 3, .55)
+    for x in (-1.5, 1.35):  # a bench each side of the door
+        p.box("Wood", x - .55, x + .55, -d - 1.35, -d - .95, .5, .58, .01)
+        for q in (-.45, .45):
+            p.box("Wood", x + q - .05, x + q + .05, -d - 1.3, -d - 1.0, 0, .5, .01)
+    p.done()
+
+
+def m_shop(c):  # lettering on the fascia, striped blind over the window
+    p = Part(c, "House")
+    w, d, h = 3.3, 2.5, 5.5
+    shell(p, w, d, h, "Brick", 2.2)
+    p.box("BoatBlue", -w - .02, w + .02, -d - .16, -d, .1, 2.95, .02)
+    p.box("BoatBlue", -w - .1, w + .1, -d - .3, -d, 2.85, 3.5, .03)
+    for x in (-1.75, 1.75):
+        p.box("Interior", x - 1.15, x + 1.15, -d - .2, -d, .75, 2.55, 0)
+        for q in (-1.15, 0, 1.15):
+            p.box("White", x + q - .04, x + q + .04, -d - .26, -d - .18, .75, 2.55, .005)
+        for k in range(5):  # loaves and tins
+            p.ball("Straw" if x < 0 else "Terracotta", (x - .8 + k * .4, -d - .24, .85), .13, (1.2, .6, .8), 1)
+    door(p, 0, -d - .16, .2, .42, 2.2, mat="White")
+    for i in range(12):
+        x0 = -3.2 + i * 6.4 / 12
+        p.prism("White" if i % 2 else "BoatBlue", [(-d - .2, 2.9), (-d - 1.5, 2.35), (-d - 1.5, 2.15), (-d - .2, 2.82)], x0, x0 + 6.4 / 12)
+    for x in (-2.0, 0, 2.0):
+        sash(p, x, 4.45, -d, .4, .58)
+        sash(p, x, 4.45, d, .4, .58, 1)
+    chimney(p, w - .5, 0, h + 1.1, h + 3.5)
+    for x in (-2.7, 2.6):  # boxes of fruit outside
+        p.box("Wood", x - .4, x + .4, -d - .95, -d - .4, 0, .5, .02)
+        for k in range(8):
+            p.ball("FruitOrange" if x < 0 else "Hedge", (x - .28 + (k % 4) * .19, -d - .8 + (k // 4) * .22, .54), .09, sub=1)
+    p.done()
+
+
+def m_net_loft(c):  # tall, tarred and weatherboarded, where the nets are dried
+    p = Part(c, "Shed")
+    w, d, h = 2.1, 2.0, 7.4
+    p.box("Stone", -w - .05, w + .05, -d - .05, d + .05, -2.0, .2, .02)
+    p.box("TarBoard", -w, w, -d, d, .1, h, .01)
+    for i in range(18):
+        z = .25 + i * .4
+        for s in (-1, 1):
+            p.box("TarBoard", -w - .03, w + .03, s * d - (.05 if s < 0 else 0), s * d + (.05 if s > 0 else 0), z, z + .36, .01, seg=1)
+            p.box("TarBoard", s * w - (.05 if s < 0 else 0), s * w + (.05 if s > 0 else 0), -d - .03, d + .03, z, z + .36, .01, seg=1)
+    for y in (-d, d - .1):
+        p.prism("TarBoard", [(-w, h), (w, h), (0, h + 2.1)], y, y + .1, "y")
+    for s in (-1, 1):  # the gable faces the front
+        p.prism("RoofGrey", [(0, h + 2.12), (s * (w + .25), h - .25), (s * (w + .25), h - .1), (0, h + 2.28)], -d - .25, d + .25, "y")
+    for z, hh in ((.15, 2.2), (3.1, 1.5), (5.6, 1.4)):  # loading doors one above another
+        p.box("BarnRed", -.6, .6, -d - .09, -d, z, z + hh, .02)
+        p.box("TarBoard", -.02, .02, -d - .11, -d, z, z + hh, .005)
+    p.box("Wood", -.1, .1, -d - 1.3, -d, h + 1.1, h + 1.3, .02)
+    p.tube("Rope", [(0, -d - 1.15, h + 1.1), (0, -d - 1.15, 1.2)], .02, 5)
+    for s in (-1, 1):
+        p.tube("Rope", [(s * 1.4, -d - .1, 6.9), (s * 1.1, -d - .25, 5.0), (s * 1.3, -d - .16, 3.2)], .16, 7)
+    p.done()
+
+
+def m_lighthouse(c):
+    p = Part(c, "Tower")
+    p.lathe("Stone", (0, 0, 0), [(3.2, -2.5), (3.2, .5), (2.9, .6), (0, .6)], "z", 32)
+    p.lathe("Limewash", (0, 0, .6), [(2.0, 0), (1.72, 4.0), (1.5, 8.0), (1.38, 11.2)], "z", 36)
+    p.lathe("BoatBlue", (0, 0, .6), [(1.735, 4.0), (1.57, 6.9), (1.0, 6.9)], "z", 36)
+    p.lathe("Flag", (0, 0, 11.8), [(1.38, 0), (2.0, .35), (2.05, .55), (0, .55)], "z", 32)
+    for i in range(16):
+        a = TAU * i / 16
+        p.tube("IronPaint", [(1.95 * math.cos(a), 1.95 * math.sin(a), 12.3), (1.95 * math.cos(a), 1.95 * math.sin(a), 13.3)], .03, 6)
+    for z in (12.8, 13.3):
+        p.tube("IronPaint", [(1.95 * math.cos(TAU * i / 32), 1.95 * math.sin(TAU * i / 32), z) for i in range(33)], .035, 6)
+    p.lathe("Limewash", (0, 0, 12.35), [(1.15, 0), (1.15, .7), (0, .7)], "z", 24)
+    p.lathe("Lamp", (0, 0, 13.05), [(.45, 0), (.6, .6), (.45, 1.25), (0, 1.25)], "z", 20)
+    for i in range(10):
+        a = TAU * i / 10
+        p.tube("IronPaint", [(1.08 * math.cos(a), 1.08 * math.sin(a), 13.0), (1.08 * math.cos(a), 1.08 * math.sin(a), 14.6)], .035, 6)
+    p.lathe("BoatBlue", (0, 0, 14.55), [(1.3, 0), (1.25, .12), (.75, .75), (.18, 1.1), (.16, 1.3), (.24, 1.42), (0, 1.55)], "z", 24)
+    p.tube("Iron", [(0, 0, 16.0), (0, 0, 17.0)], .03, 6)
+    door(p, 0, -1.98, .6, .42, 1.9, mat="BoatBlue")
+    for z, r, a in ((4.0, 1.78, -.1), (8.6, 1.52, .25), (10.6, 1.45, -.2)):
+        p.box("Interior", a - .2, a + .2, -r, -r + .25, z, z + .65, .01)
+    # the keeper's cottage against its foot
+    p.box("Stone", 2.0, 6.5, -1.7, 1.7, -2.5, .3, .02)
+    p.box("Limewash", 2.0, 6.4, -1.6, 1.6, .2, 2.6, .02)
+    p.prism("Limewash", [(-1.6, 2.58), (1.6, 2.58), (0, 4.0)], 6.28, 6.4)
+    slates(p, 2.0, 6.4, 0, 1.6, 2.6, 1.4)
+    door(p, 4.2, -1.6, .25, .4, 1.9, mat="BoatBlue")
+    sash(p, 3.1, 1.45, -1.6, .36, .5)
+    sash(p, 5.5, 1.45, -1.6, .36, .5)
+    chimney(p, 5.9, 0, 3.4, 5.1, 2, .4)
+    p.done()
+
+
+def m_mill(c):  # a watermill beside the track; the wheel is separate and turns behind it
+    p = Part(c, "Mill")
+    w = 5.2
+    p.box("Stone", -w, w, .1, 6.2, -4.5, .25, .03)
+    p.box("Flag", -w, w, 0, 1.7, .8, 1.36, .03)  # the loading dock
+    p.box("Stone", -w + .05, w - .05, .08, 1.7, -2.5, .8, .02)
+    p.box("StoneWall", -w + .2, w - .2, 1.6, 6.1, .2, 8.2, .02)
+    for x in (-w + .2, w - .32):
+        p.prism("StoneWall", [(1.6, 8.18), (6.1, 8.18), (3.85, 10.5)], x, x + .12)
+    slates(p, -w + .2, w - .2, 3.85, 2.25, 8.2, 2.3)
+    for z in (4.4, 6.9):
+        for x in (-3.6, -1.7, 1.7, 3.6):
+            sash(p, x, z, 1.6, .36, .5, arch_top=False)
+            sash(p, x, z, 6.1, .36, .5, 1, False)
+    p.box("BarnRed", -.85, .85, 1.5, 1.62, 1.36, 3.5, .03)
+    p.box("BarnRed", -.6, .6, 1.5, 1.62, 5.9, 7.4, .03)
+    p.box("TarBoard", -1.1, 1.1, .1, 1.7, 8.0, 9.2, .03)  # the hoist, hung out over the dock
+    p.prism("Slate", [(-1.25, 9.15), (1.25, 9.15), (0, 10.1)], 0, 3.0, "y")
+    p.tube("Rope", [(0, .5, 8.0), (0, .5, 2.6)], .025, 5)
+    for i in range(5):
+        p.ball("Sack", (-3.6 + (i % 3) * .55, 1.1 + (i // 3) * .1, 1.66 + (i // 3) * .5), .32, (1, .75, 1.15), 2, .04, i)
+    p.cyl("Stone", (-4.3, 5.3, 9.2), .5, 4.0, seg=16)
+    p.cyl("Terracotta", (-4.3, 5.3, 11.4), .3, .5, seg=14)
+    p.done()
+
+
+def m_mill_wheel(c):  # turns about the origin, its axle along Y
+    p = Part(c, "Wheel")
+    R = 3.2
+    for y in (-.75, .75):
+        for r in (R, R - .55):
+            p.tube("Sleeper", [(r * math.cos(TAU * i / 32), y, r * math.sin(TAU * i / 32)) for i in range(33)], .1, 6)
+    for i in range(8):
+        a = TAU * i / 8
+        for y in (-.75, .75):
+            p.tube("Sleeper", [(0, y, 0), (R * math.cos(a), y, R * math.sin(a))], .09, 6)
+    for i in range(24):
+        a = TAU * i / 24
+        p.box("WoodGrey", R * math.cos(a) * .92 - .33, R * math.cos(a) * .92 + .33, -.75, .75, R * math.sin(a) * .92 - .04, R * math.sin(a) * .92 + .04, .01, Matrix.Rotation(-a, 3, "Y"))
+    p.cyl("Iron", (0, 0, 0), .2, 2.2, "y", seg=14)
+    p.done()
+
+
+def m_fish_market(c):  # open-fronted towards the track, with its dock; the back faces the town
+    p = Part(c, "Shed")
+    w = 6.4
+    p.box("Stone", -w, w, .02, 6.0, -2.0, 1.3, .03)
+    p.box("Flag", -w - .05, w + .05, 0, 6.05, 1.24, 1.36, .02)
+    p.box("TarBoard", -w + .1, w - .1, 5.7, 5.9, 1.3, 4.9, .02)
+    for x in (-w + .1, w - .25):
+        p.box("TarBoard", x, x + .15, 2.0, 5.9, 1.3, 4.9, .02)
+    for i in range(6):
+        p.box("Wood", -w + .1 + i * 2.5 - .1, -w + .1 + i * 2.5 + .1, 1.9, 2.1, 1.3, 4.9, .02)
+    for x in (-w + .1, w - .22):
+        p.prism("TarBoard", [(1.0, 4.85), (5.9, 4.85), (3.45, 6.5)], x, x + .12)
+    slates(p, -w + .1, w - .1, 3.45, 2.5, 4.9, 1.6)
+    for x in (-4.6, -2.3, 2.3, 4.6):  # the landward side
+        sash(p, x, 3.5, 5.9, .42, .55, 1, False)
+    door(p, 0, 5.9, .1, .8, 3.0, 1, "BoatBlue")
+    p.box("BoatBlue", -3.4, 3.4, 5.9, 6.02, 4.15, 4.75, .02)
+    r = random.Random(5)
+    for i in range(9):  # boxes of fish, in ice
+        x, y = -5.2 + (i % 5) * 1.1, 2.9 + (i // 5) * 1.0
+        p.box("Wood", x - .42, x + .42, y - .3, y + .3, 1.36, 1.68, .015)
+        p.box("Porcelain", x - .38, x + .38, y - .26, y + .26, 1.6, 1.71, .03)
+        for k in range(4):
+            p.ball("FishSilver", (x - .25 + k * .17, y + r.uniform(-.06, .06), 1.73), .15, (.4, 1.4, .35), 1)
+    p.done()
+
+
+def m_quay_wall(c):  # eight centimetres of harbour wall; the water is towards -Y and the top is at z = 0
+    p = Part(c, "Wall")
+    p.box("Stone", -4, 4, 0, 2.2, -5.5, -.24, .02)
+    for i in range(5):
+        p.box("Flag", -4 + i * 1.6 + .01, -4 + (i + 1) * 1.6 - .01, -.12, 1.15, -.26, .04, .03)
+    for x in (-3.2, 0, 3.2):  # timber fenders
+        p.box("Sleeper", x - .16, x + .16, -.24, .02, -3.6, -.3, .03)
+    p.lathe("Iron", (1.6, .6, .04), [(.3, 0), (.2, .1), (.17, .5), (.3, .6), (.28, .74), (0, .8)], "z", 16)
+    for x in (-1.85, -1.35):
+        p.tube("Iron", [(x, -.1, -3.5), (x, -.1, -.05), (x, .25, .1)], .035, 6)
+    for i in range(9):
+        p.tube("Iron", [(-1.85, -.1, -3.3 + i * .36), (-1.35, -.1, -3.3 + i * .36)], .025, 6)
+    p.done()
+
+
+def hull(p, mat, L, B, low, high, sheer=.8, deep=.5, rake=.6, full=2.4, deckmat="Wood", rim="White"):
+    """A boat's hull, its bow towards +X. Returns the height of the deck at t, -1 at the stern to 1 at the bow."""
+    N, K = 28, 7
+
+    def beam(t):
+        return max(B * ((1 - t ** full) ** .75 if t > 0 else (1 - .42 * abs(t) ** 3)), .012)
+
+    def top(t):
+        return high + sheer * t * t * (1.3 if t > 0 else .55)
+
+    def at(t, y, z):
+        f = (z - low) / (top(t) - low)
+        return Vector((t * L + rake * f * max(t, 0) ** 3, y, z))
+
+    t = bmesh.new()
+    rings = []
+    for i in range(N + 1):
+        q = -1 + 2 * i / N
+        b, z1 = beam(q), top(q)
+        side = [(b * math.sin(k / K * PI / 2) ** .55, low + (z1 - low) * (k / K) ** 1.7) for k in range(1, K + 1)]
+        inner = [(b * .93 if b > .05 else b * .5, z1), (b * .93 if b > .05 else b * .5, z1 - deep)]
+        half = side + inner
+        rings.append([t.verts.new(at(q, y, z)) for y, z in [(0, low)] + half] + [t.verts.new(at(q, -y, z)) for y, z in half[::-1]])
+    n = len(rings[0])
+    for a, b in zip(rings, rings[1:]):
+        for i in range(n):
+            t.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]))
+    t.faces.new(rings[0]), t.faces.new(rings[-1])
+    p.take(t, mat, True, True, 45)
+    t = bmesh.new()
+    deck = [[t.verts.new(at(-1 + 2 * i / N, s * beam(-1 + 2 * i / N) * .94, top(-1 + 2 * i / N) - deep + .012)) for s in (1, -1)] for i in range(N + 1)]
+    for a, b in zip(deck, deck[1:]):
+        t.faces.new((a[0], a[1], b[1], b[0]))
+    p.take(t, deckmat, False, False)
+    for s in (-1, 1):
+        p.tube(rim, [at(-1 + 2 * i / N, s * beam(-1 + 2 * i / N), top(-1 + 2 * i / N)) for i in range(N + 1)], .06, 6)
+    return lambda q: top(q) - deep
+
+
+def m_fishing_boat(c):  # floats on z = 0
+    p = Part(c, "Boat")
+    deck = hull(p, "BoatBlue", 6.3, 1.85, -.9, 1.15, .95, .5, .9)
+    z = deck(-.45)
+    p.box("White", -4.2, -1.9, -.95, .95, z, z + 2.1, .05)
+    p.box("BoatBlue", -4.4, -1.65, -1.1, 1.1, z + 2.1, z + 2.25, .04)
+    for y in (-.5, .5):
+        p.box("Interior", -1.93, -1.86, y - .32, y + .32, z + 1.15, z + 1.8, .01)
+    for s in (-1, 1):
+        for x in (-3.5, -2.6):
+            p.box("Interior", x - .28, x + .28, s * .96 - .02, s * .96 + .02, z + 1.15, z + 1.8, .01)
+    p.cyl("Black", (-3.9, 0, z + 2.8), .17, 1.2, seg=14)
+    p.tube("Wood", [(1.4, 0, z), (1.3, 0, 6.4)], .09, 8)
+    p.tube("Wood", [(1.35, 0, 2.2), (-1.3, 0, 4.1)], .07, 8)
+    p.tube("Wood", [(-4.9, 0, deck(-.8)), (-5.0, 0, 3.9)], .07, 8)
+    for q in ((6.9, 0, 2.45), (-.2, 1.7, 1.15), (-.2, -1.7, 1.15), (-4.95, 0, 3.8)):
+        p.tube("Rope", [(1.3, 0, 6.2), q], .018, 4)
+    p.cyl("Iron", (.0, 0, z + .35), .22, 1.5, "y", seg=14)  # the winch
+    for y in (-.75, .75):
+        p.cyl("Iron", (.0, y, z + .35), .42, .08, "y", seg=16)
+    r = random.Random(2)
+    for i in range(16):  # a heap of net
+        p.ball("Net", (3.1 + r.gauss(0, .42), r.gauss(0, .38), deck(.5) + .12 + r.uniform(0, .25)), .26, (1, 1, .7), 1, .22, i)
+    for i in range(3):
+        p.ball("FloatOrange", (2.5 + i * .45, .55, deck(.5) + .45), .15, sub=2)
+        p.box("Wood", -.9 - i * .05, -.3 - i * .05, .55 + i * .02, 1.15, z + i * .24, z + .22 + i * .24, .015)
+    for x in (-3, -.8, 1.4, 3.3):  # old tyres for fenders
+        for s in (-1, 1):
+            p.tube("Rubber", [(x + .3 * math.cos(TAU * k / 12), s * 1.88, .55 + .3 * math.sin(TAU * k / 12)) for k in range(13)], .09, 6)
+    p.done()
+
+
+def m_puffer(c):  # a small steam coaster
+    p = Part(c, "Ship")
+    deck = hull(p, "Black", 11.0, 2.95, -2.0, 1.7, 1.1, .6, .8, 3.4)
+    z = deck(0)
+    p.box("Iron", -2.6, 5.6, -1.75, 1.75, z, z + .6, .04)  # the hold, open
+    p.box("Groove", -2.4, 5.4, -1.55, 1.55, z + .3, z + .615, 0)
+    for i in range(9):
+        x = -2.0 + (i % 5) * 1.3
+        y = -.75 if i < 5 else .7
+        p.box("Wood", x - .48, x + .48, y - .55, y + .55, z + .5, z + 1.1, .03)
+    z = deck(-.6)
+    p.box("BarnRed", -8.6, -4.4, -1.6, 1.6, z, z + 1.5, .05)
+    p.box("White", -7.0, -5.0, -1.3, 1.3, z + 1.5, z + 3.3, .05)
+    p.box("RoofGrey", -7.2, -4.75, -1.5, 1.5, z + 3.3, z + 3.42, .03)
+    for y in (-.8, 0, .8):
+        p.box("Interior", -5.02, -4.95, y - .3, y + .3, z + 2.3, z + 2.95, .01)
+    for s in (-1, 1):
+        for x in (-6.5, -5.6):
+            p.box("Interior", x - .28, x + .28, s * 1.31 - .02, s * 1.31 + .02, z + 2.3, z + 2.95, .01)
+        for x in (-8.0, -7.2, -5.4, -4.8):
+            p.cyl("Brass", (x, s * 1.61, z + .85), .17, .05, "y", seg=14)
+            p.cyl("Interior", (x, s * 1.62, z + .85), .12, .06, "y", seg=14)
+    p.lathe("BarnRed", (-7.7, 0, z + 1.5), [(.52, 0), (.5, 2.6), (.5, 2.6)], "z", 20)
+    p.lathe("Black", (-7.7, 0, z + 4.0), [(.505, 0), (.52, .7), (.42, .7), (.4, .2), (0, .2)], "z", 20)
+    p.tube("Wood", [(6.6, 0, deck(.6)), (6.6, 0, 9.0)], .14, 10)
+    p.tube("Wood", [(6.4, 0, 2.9), (-.6, 0, 6.3)], .1, 8)
+    for q in ((11.4, 0, 3.1), (5.2, 2.8, 1.9), (5.2, -2.8, 1.9), (-.5, 0, 6.3), (-6.0, 0, 5.4)):
+        p.tube("Rope", [(6.6, 0, 8.8), q], .022, 4)
+    p.cyl("Iron", (7.9, 0, deck(.7) + .45), .3, 1.7, "y", seg=14)
+    for x in (-10.2, -9.4):
+        p.tube("White", [(x, -1.7, 1.7), (x, -1.7, 2.6)], .03, 5), p.tube("White", [(x, 1.7, 1.7), (x, 1.7, 2.6)], .03, 5)
+    p.tube("White", [(-8.8, -1.9, 2.55), (-10.2, -1.65, 2.65), (-10.9, 0, 2.7), (-10.2, 1.65, 2.65), (-8.8, 1.9, 2.55)], .035, 6)
+    p.done()
+
+
+def m_rowing_boat(c):
+    p = Part(c, "Boat")
+    deck = hull(p, "Limewash", 2.1, .74, -.22, .42, .22, .42, .2, 2.2, rim="BoatBlue")
+    for x in (-1.2, -.1, .95):
+        p.box("Wood", x - .14, x + .14, -.6, .6, .2, .25, .01)
+    for s in (-1, 1):
+        p.tube("Wood", [(-1.5, s * .22, .3), (1.2, s * .3, .34)], .03, 6)
+    p.done()
+
+
+def m_buoy(c):
+    p = Part(c, "Buoy")
+    p.lathe("FloatOrange", (0, 0, -.5), [(0, 0), (.5, .1), (.62, .5), (.55, .85), (.2, 1.05), (.14, 1.1)], "z", 20)
+    for a in range(3):
+        q = TAU * a / 3
+        p.tube("Iron", [(.35 * math.cos(q), .35 * math.sin(q), .45), (.08 * math.cos(q), .08 * math.sin(q), 1.6)], .035, 6)
+    p.ball("Lamp", (0, 0, 1.68), .12)
+    p.done()
+
+
+def m_serpent(c):  # rises out of the water; its length hangs below the origin
+    p = Part(c, "Neck")
+    pts = [Vector(q) for q in ((.3, 0, -5.0), (.25, 0, -2.5), (.1, 0, 0), (-.25, 0, 1.5), (-.32, 0, 2.9), (-.05, 0, 4.0), (.5, 0, 4.62), (1.15, 0, 4.66), (1.75, 0, 4.42), (2.15, 0, 4.24))]
+    rad = (.85, .78, .62, .48, .38, .32, .33, .36, .24, .07)
+    t = bmesh.new()
+    rings, line = [], []
+    n = len(pts)
+    for i in range(n - 1):  # a smooth curve through the points, swelling and narrowing as it goes
+        q = [pts[max(i - 1, 0)], pts[i], pts[i + 1], pts[min(i + 2, n - 1)]]
+        for k in range(8 if i < n - 2 else 9):
+            f = k / 8
+            line.append((.5 * (2 * q[1] + (q[2] - q[0]) * f + (2 * q[0] - 5 * q[1] + 4 * q[2] - q[3]) * f * f + (3 * q[1] - q[0] - 3 * q[2] + q[3]) * f ** 3), rad[i] + (rad[i + 1] - rad[i]) * f * f * (3 - 2 * f)))
+    for i, (o, r) in enumerate(line):
+        d = (line[min(i + 1, len(line) - 1)][0] - line[max(i - 1, 0)][0]).normalized()
+        u = Vector((0, 1, 0))
+        w = d.cross(u)
+        flat = .78 if i > len(line) - 22 else 1
+        rings.append([t.verts.new(o + (u * math.cos(TAU * k / 20) + w * math.sin(TAU * k / 20) * flat) * r * (1 + .03 * math.sin(i * 1.9))) for k in range(20)])
+    for a, b in zip(rings, rings[1:]):
+        for k in range(20):
+            t.faces.new((a[k], a[(k + 1) % 20], b[(k + 1) % 20], b[k]))
+    t.faces.new(rings[0]), t.faces.new(rings[-1])
+    p.take(t, "SeaGreen", True, True, 80)
+    for s in (-1, 1):  # heavy brows and small dark eyes
+        p.ball("SeaGreen", (1.12, s * .2, 4.88), .13, (1.5, .8, .7), 2)
+        p.ball("Black", (1.22, s * .285, 4.82), .05, sub=2)
+        p.ball("Black", (2.0, s * .08, 4.36), .025, sub=1)
+    for i, (x, h) in enumerate(((-2.2, .55), (-4.1, .38), (-5.7, .2))):  # the back, showing here and there behind
+        p.ball("SeaGreen", (x, .15 * (-1) ** i, -.25), .8, (1.25, .5, h + .35), 3)
+    p.done()
+
+
+def m_harbour_crane(c):  # the part that stands still; the jib goes on top, 3.1 up
+    p = Part(c, "Base")
+    p.box("Stone", -1.8, 1.8, -1.8, 1.8, -1.5, .5, .05)
+    p.lathe("IronPaint", (0, 0, .5), [(1.35, 0), (1.35, .15), (.75, .4), (.6, 2.0), (.95, 2.45), (.95, 2.6), (0, 2.6)], "z", 24)
+    for i in range(8):
+        a = TAU * i / 8
+        p.cyl("Iron", (1.18 * math.cos(a), 1.18 * math.sin(a), .7), .08, .12, seg=6)
+    p.done()
+
+
+def m_crane_jib(c):  # turns about Z; the rope hangs from x = 8.2, z = 6.6
+    p = Part(c, "Jib")
+    p.box("Iron", -2.5, 1.4, -.95, .95, 0, .28, .03)
+    p.box("BarnRed", -2.3, .2, -.85, .85, .28, 2.3, .03)
+    p.prism("RoofGrey", [(-1.0, 2.28), (1.0, 2.28), (0, 2.75)], -2.45, .35)
+    for s in (-1, 1):
+        p.box("Interior", -1.5, -.6, s * .86 - .02, s * .86 + .02, 1.2, 1.9, .01)
+        p.tube("IronPaint", [(.9, s * .5, .3), (8.2, s * .14, 6.7)], .1, 8)
+        for k in range(7):
+            f, g = k / 7, (k + .9) / 7
+            p.tube("IronPaint", [(.9 + 7.3 * f, s * (.5 - .36 * f), .3 + 6.4 * f), (.9 + 7.3 * g, -s * (.5 - .36 * g), .3 + 6.4 * g)], .045, 6)
+        p.tube("Iron", [(-2.0, s * .5, 2.3), (-1.0, s * .3, 4.3), (8.1, s * .1, 6.7)], .035, 6)
+        p.tube("IronPaint", [(0, s * .5, 2.3), (-1.0, s * .3, 4.3)], .07, 6)
+    p.cyl("Iron", (8.2, 0, 6.62), .32, .2, "y", seg=18)
+    p.cyl("Iron", (-1.0, 0, 4.3), .1, .8, "y", seg=10)
+    p.cyl("Iron", (.75, 0, .75), .36, 1.0, "y", seg=16)
+    p.cyl("Black", (-1.9, 0, 3.0), .16, 1.1, seg=12)
+    p.done()
+
+
+def crate(p, x, y, z, s=.5, turn=0.0):
+    r = Matrix.Rotation(turn, 3, "Z")
+    p.box("Wood", x - s + .04, x + s - .04, y - s + .04, y + s - .04, z + .03, z + 2 * s - .03, .01, r)
+    for a in (-1, 1):
+        for b in (-1, 1):
+            q = r @ Vector((a * (s - .06), b * (s - .06), 0))
+            p.box("WoodGrey", x + q.x - .07, x + q.x + .07, y + q.y - .07, y + q.y + .07, z, z + 2 * s, .01, r)
+        for lo in (0, 2 * s - .13):
+            q = r @ Vector((0, a * (s - .03), 0))
+            p.box("WoodGrey", x + q.x - s, x + q.x + s, y + q.y - .04, y + q.y + .04, z + lo, z + lo + .13, .01, r)
+            q = r @ Vector((a * (s - .03), 0, 0))
+            p.box("WoodGrey", x + q.x - .04, x + q.x + .04, y + q.y - s, y + q.y + s, z + lo, z + lo + .13, .01, r)
+
+
+def m_crate(c):  # hangs from its top, at the origin
+    p = Part(c, "Crate")
+    crate(p, 0, 0, -1.5, .5)
+    for a in (-1, 1):
+        for b in (-1, 1):
+            p.tube("Rope", [(0, 0, 0), (a * .46, b * .46, -.5)], .02, 4)
+    p.done()
+
+
+def m_crates(c):
+    p = Part(c, "Crates")
+    for x, y, z, s, t in ((-.75, 0, 0, .5, .08), (.45, .1, 0, .55, -.15), (-.2, -.02, 1.05, .42, .3), (1.45, -.25, 0, .36, .5)):
+        crate(p, x, y, z, s, t)
+    p.done()
+
+
+def barrel(p, x, y, z, lying=False):
+    prof = [(0, -.5), (.27, -.5), (.34, -.2), (.35, 0), (.34, .2), (.27, .5), (0, .5)]
+    p.lathe("Wood", (x, y, z + (.34 if lying else .5)), prof, "x" if lying else "z", 18, 50)
+    for q, r in ((-.4, .305), (-.18, .345), (.18, .345), (.4, .305)):
+        p.lathe("Iron", (x, y, z + (.34 if lying else .5)) if not lying else (x + q, y, z + .34), [(r, q - .03), (r + .012, q - .03), (r + .012, q + .03), (r, q + .03)] if not lying else [(r, -.03), (r + .012, -.03), (r + .012, .03), (r, .03)], "x" if lying else "z", 18)
+
+
+def m_barrels(c):
+    p = Part(c, "Barrels")
+    barrel(p, -.5, .1, 0), barrel(p, .25, .25, 0), barrel(p, -.1, .2, 1.0), barrel(p, 1.25, -.1, 0, True)
+    p.done()
+
+
+def m_lobster_pots(c):
+    p = Part(c, "Pots")
+    for x, y, z in ((-.8, 0, 0), (0, .05, 0), (.8, -.04, 0), (-.4, .03, .48), (.42, 0, .48)):
+        p.box("Wood", x - .34, x + .34, y - .5, y + .5, z, z + .05, .01)
+        for q in (-.46, 0, .46):
+            p.tube("Wood", [(x + .32 * math.cos(a), y + q, z + .05 + .4 * math.sin(a)) for a in span(0, PI, PI / 8)], .025, 5)
+        for a in span(0, PI, PI / 6):
+            p.tube("Net", [(x + .31 * math.cos(a), y - .46, z + .05 + .39 * math.sin(a)), (x + .31 * math.cos(a), y + .46, z + .05 + .39 * math.sin(a))], .018, 4)
+    for i in range(4):
+        p.ball("FloatOrange", (1.45 + .1 * (i % 2), -.3 + i * .2, .13), .13)
+    p.tube("Rope", [(1.9 + .3 * math.cos(a), .2 + .3 * math.sin(a), .05 + a * .012) for a in span(0, TAU * 3, .5)], .045, 5)
+    p.done()
+
+
+def m_bicycle(c):  # on its stand, facing +X
+    p = Part(c, "Bicycle")
+    for x in (-.62, .62):
+        p.tube("Rubber", [(x + .38 * math.cos(TAU * k / 24), 0, .4 + .38 * math.sin(TAU * k / 24)) for k in range(25)], .024, 6)
+        for k in range(7):
+            a = PI * k / 7
+            p.tube("Steel", [(x + .37 * math.cos(a), 0, .4 + .37 * math.sin(a)), (x - .37 * math.cos(a), 0, .4 - .37 * math.sin(a))], .006, 3)
+    f = "BoatBlue"
+    for a, b in (((-.62, .4), (-.12, .38)), ((-.12, .38), (-.28, .98)), ((-.28, .98), (-.62, .4)), ((-.12, .38), (.44, .92)), ((-.24, .9), (.42, 1.0)), ((.62, .4), (.4, 1.12))):
+        p.tube(f, [(a[0], 0, a[1]), (b[0], 0, b[1])], .027, 7)
+    p.box("Leather", -.42, -.16, -.07, .07, 1.0, 1.06, .02)
+    p.tube("Steel", [(.28, -.26, 1.14), (.42, -.12, 1.17), (.42, .12, 1.17), (.28, .26, 1.14)], .02, 6)
+    p.cyl("Steel", (-.12, .05, .38), .1, .02, "y", seg=14)
+    p.box("Wicker", .46, .78, -.18, .18, .92, 1.2, .03)
+    for s in (-1, 1):
+        p.tube("Iron", [(-.62, s * .03, .4), (-.72, s * .16, .0)], .018, 5)
+    p.done()
+
+
+def m_bench(c):
+    p = Part(c, "Bench")
+    for i in range(3):
+        p.box("Wood", -1.05, 1.05, -.34 + i * .17, -.2 + i * .17, .5, .55, .012)
+        p.box("Wood", -1.05, 1.05, .2 + i * .035, .24 + i * .035, .66 + i * .17, .79 + i * .17, .012)
+    for x in (-.85, .85):
+        p.tube("IronPaint", [(x, -.32, 0), (x, -.28, .5), (x, .18, .5), (x, .32, 1.16)], .045, 7)
+        p.tube("IronPaint", [(x, .18, .5), (x, .3, 0)], .045, 7)
+    p.done()
+
+
+def m_hoarding(c):  # bills are stuck on by the game
+    p = Part(c, "Board")
+    for x in (-2.0, 2.0):
+        p.box("Wood", x - .09, x + .09, .02, .2, -.6, 3.2, .02)
+        p.tube("Wood", [(x, .15, 2.0), (x, 1.2, -.1)], .06, 6)
+    p.box("TarBoard", -2.5, 2.5, -.03, .05, .7, 3.1, .02)
+    p.box("Wood", -2.6, 2.6, -.09, .09, 3.08, 3.2, .02)
+    p.box("Wood", -2.6, 2.6, -.09, .09, .6, .72, .02)
+    for x0, x1, m in ((-2.35, -.95, "PaperCream"), (-.8, .8, "BoatBlue"), (.95, 2.35, "WashYellow")):
+        p.box(m, x0, x1, -.05, -.02, .85, 2.95, .004)
+    p.ball("WashYellow", (0, -.055, 2.25), .36, (1, .06, 1))  # a seaside bill: sun over waves
+    for k in range(3):
+        p.box("Limewash", -.7, .7, -.06, -.045, 1.25 + k * .2, 1.33 + k * .2, .003)
+    p.done()
+
+
+def m_phone_box(c):
+    p = Part(c, "Kiosk")
+    p.box("Flag", -.6, .6, -.6, .6, -.5, .1, .02)
+    p.box("Interior", -.44, .44, -.44, .44, .3, 2.3, 0)
+    for x in (-.47, .47):
+        for y in (-.47, .47):
+            p.box("PillarRed", x - .07, x + .07, y - .07, y + .07, .1, 2.6, .015)
+    p.box("PillarRed", -.52, .52, -.52, .52, .1, .42, .015)
+    p.box("PillarRed", -.56, .56, -.56, .56, 2.25, 2.62, .03)
+    p.ball("PillarRed", (0, 0, 2.55), .58, (1, 1, .42), 3)
+    for k in range(7):
+        z = .42 + k * .262
+        for s in (-1, 1):
+            p.box("PillarRed", -.45, .45, s * .5 - .02, s * .5 + .02, z, z + .03, .004)
+            p.box("PillarRed", s * .5 - .02, s * .5 + .02, -.45, .45, z, z + .03, .004)
+    for s in (-1, 1):
+        for q in (-.2, .2):
+            p.box("PillarRed", q - .015, q + .015, s * .5 - .02, s * .5 + .02, .4, 2.3, .003)
+            p.box("PillarRed", s * .5 - .02, s * .5 + .02, q - .015, q + .015, .4, 2.3, .003)
+    p.box("Porcelain", -.4, .4, -.575, -.55, 2.34, 2.5, .005)
+    p.done()
+
+
+def m_post_box(c):
+    p = Part(c, "Pillar")
+    p.lathe("Black", (0, 0, -.2), [(.3, 0), (.3, .38), (.26, .4)], "z", 20)
+    p.lathe("PillarRed", (0, 0, .18), [(.25, 0), (.25, 1.3), (.3, 1.34), (.31, 1.44), (.22, 1.53), (0, 1.58)], "z", 24)
+    p.box("Groove", -.13, .13, -.262, -.2, 1.2, 1.24, .002)
+    p.box("PaperCream", -.09, .09, -.258, -.2, .85, 1.05, .002)
+    p.done()
+
+
+def m_weeds(c):  # nettles, docks and dandelions, for the corners nobody sweeps
+    p = Part(c, "Weeds")
+    r = random.Random(3)
+    t = bmesh.new()
+    for i in range(130):
+        o = Vector((r.gauss(0, .62), r.gauss(0, .28), -.05))
+        tip = o + Vector((r.gauss(0, .2), r.gauss(0, .2), r.uniform(.25, .85)))
+        w = Vector((r.gauss(0, 1), r.gauss(0, 1), 0)).normalized() * r.uniform(.03, .085)
+        mid = o.lerp(tip, .6)
+        t.faces.new([t.verts.new(v) for v in (o, mid + w, tip, mid - w)])
+    p.take(t, "Leaves", True, False, 180)
+    for i in range(9):
+        p.ball("FlowerYellow" if i % 3 else "Limewash", (r.gauss(0, .6), r.gauss(0, .3), r.uniform(.3, .6)), .05, sub=1)
+    p.done()
+
+
+def m_churns(c):
+    p = Part(c, "Churns")
+    for x, y in ((-.5, 0), (.05, .15), (.55, -.05)):
+        p.lathe("TankPaint", (x, y, 0), [(.22, 0), (.22, .55), (.13, .75), (.13, .85), (.19, .87), (.19, .93), (0, .95)], "z", 18)
+    p.done()
+
+
+def m_hay_cart(c):
+    p = Part(c, "Cart")
+    p.box("BarnRed", -1.9, 1.9, -.95, .95, 1.0, 1.15, .02)
+    for s in (-1, 1):
+        for k in range(3):
+            p.box("Wood", -1.9, 1.9, s * (.97 + k * .07) - .03, s * (.97 + k * .07) + .03, 1.2 + k * .22, 1.32 + k * .22, .01)
+    for x, r in ((-1.1, .62), (1.2, .5)):
+        for s in (-1, 1):
+            p.tube("Wood", [(x + r * math.cos(TAU * k / 20), s * 1.02, r + r * math.sin(TAU * k / 20)) for k in range(21)], .05, 6)
+            for k in range(5):
+                a = PI * k / 5
+                p.tube("Wood", [(x + r * math.cos(a), s * 1.02, r + r * math.sin(a)), (x - r * math.cos(a), s * 1.02, r - r * math.sin(a))], .028, 4)
+        p.cyl("Iron", (x, 0, r), .05, 2.1, "y", seg=8)
+    r = random.Random(8)
+    for i in range(34):
+        x, y = r.uniform(-1.7, 1.7), r.uniform(-.8, .8)
+        p.ball("Straw", (x, y, 1.45 + r.uniform(0, 1.0) * (1 - (x / 2.3) ** 2)), .42, (1.2, 1.1, .8), 1, .28, i)
+    for s in (-1, 1):
+        p.tube("Wood", [(1.9, s * .4, 1.05), (4.0, s * .4, .15)], .05, 6)
+    p.done()
+
+
+def m_bus(c):  # a country bus, facing +X
+    p = Part(c, "Bus")
+    p.box("Paint", -3.6, 2.4, -1.08, 1.08, .55, 1.6, .08)
+    p.box("PaperCream", -3.6, 2.3, -1.06, 1.06, 1.6, 2.5, .05)
+    p.box("PaperCream", -3.65, 2.5, -1.1, 1.1, 2.45, 2.75, .12)
+    for s in (-1, 1):
+        for i in range(7):
+            x = -3.15 + i * .82
+            p.box("Interior", x - .33, x + .33, s * 1.07 - .015, s * 1.07 + .015, 1.68, 2.35, .01)
+    p.box("Interior", 2.28, 2.33, -.9, .9, 1.7, 2.35, .01)
+    p.box("Interior", -3.63, -3.58, -.6, .6, 1.7, 2.35, .01)
+    p.box("Paint", 2.3, 3.7, -.6, .6, .6, 1.55, .12)
+    p.box("Steel", 3.68, 3.74, -.42, .42, .7, 1.45, .03)
+    for s in (-1, 1):
+        p.cyl("Lamp", (3.6, s * .78, 1.15), .17, .14, "x", seg=14)
+        for x in (-2.3, 2.9):
+            road_wheel(p, x, s * .95, .48)
+            p.prism("Black", [(x + .68 * math.cos(a), .48 + .62 * math.sin(a)) for a in span(0, PI, PI / 8)], s * .72, s * 1.12, "y")
+    p.box("Porcelain", 2.5, 2.54, -.6, .6, 2.5, 2.7, .005)
+    p.done()
+
+
+# --- people with something to do -------------------------------------------
+
+def m_angler(c):  # his box and bucket; he and his rod are put with them
+    p = Part(c, "Tackle")
+    p.box("Wicker", -.32, .32, -.28, .28, 0, .56, .03)
+    p.lathe("Steel", (-.75, -.1, 0), [(.17, 0), (.22, .4), (.2, .4), (.16, .05), (0, .05)], "z", 16)
+    p.box("BarnRed", -.72, -.3, .35, .6, 0, .24, .02)
+    p.done()
+
+
+def m_rod(c):  # held at the origin, pointing along +X and up a little
+    p = Part(c, "Rod")
+    p.tube("Wood", [(-.3, 0, -.12), (1.2, 0, .45), (2.6, 0, .85), (3.9, 0, 1.05)], .022, 6)
+    p.cyl("Brass", (.1, .05, .03), .08, .05, "y", seg=12)
+    p.done()
+
+
+def m_fish(c):  # hangs by its mouth from the origin
+    p = Part(c, "Fish")
+    p.ball("FishSilver", (0, 0, -.42), .2, (.45, 1.0, 2.1), 3)
+    p.prism("FishSilver", [(0, -.72), (-.2, -1.05), (0, -.97), (.2, -1.05)], -.02, .02, "x")
+    p.prism("FishSilver", [(.1, -.3), (.3, -.45), (.14, -.6)], -.015, .015, "x")
+    p.ball("Black", (.08, 0, -.16), .03, sub=1)
+    p.done()
+
+
+def m_boot(c):
+    p = Part(c, "Boot")
+    p.cyl("Leather", (0, 0, -.35), .13, .5, r2=.15, seg=12)
+    p.ball("Leather", (0, -.15, -.6), .14, (.9, 1.9, .75), 2)
+    p.box("Black", -.12, .12, -.42, .14, -.74, -.69, .01)
+    p.done()
+
+
+def m_bride(c):
+    p = Part(c, "Figure")
+    p.lathe("Porcelain", (0, 0, .02), [(0, 0), (.48, 0), (.38, .3), (.22, .75), (.15, 1.0)], "z", 20, 80)
+    p.ball("Porcelain", (0, 0, 1.18), .19, (.75, 1.0, 1.45))
+    for y in (-.2, .2):
+        p.tube("Porcelain", [(0, y, 1.4), (.1, y * 1.2, 1.15), (.24, y * .4, 1.05)], .05, 8)
+    for i in range(7):
+        p.ball("FlowerPink" if i % 2 else "Limewash", (.3 + .05 * math.cos(i), .07 * math.sin(i * 2.1), 1.08 + .05 * math.cos(i * 1.7)), .06, sub=1)
+    p.cyl("Skin", (0, 0, 1.5), .05, .14, seg=8)
+    p.ball("Skin", (.01, 0, 1.63), .1, (1, .85, 1.15))
+    p.ball("Leather", (-.03, 0, 1.68), .105, (1, 1, 1))
+    p.prism("Porcelain", [(-.14, 1.75), (-.02, 1.8), (-.1, 1.4), (-.34, .5), (-.44, .5), (-.26, 1.3)], -.16, .16, "y")
+    p.done()
+
+
+def m_wedding(c):  # an arch of flowers and a carpet; the people are put with them
+    p = Part(c, "Arch")
+    p.box("CoatRed", -.75, .75, -3.4, .9, .01, .05, .005)
+    for y in (.95, 1.25):
+        p.tube("Wood", [(1.25 * math.cos(a), y, 1.5 + 1.15 * math.sin(a)) for a in span(0, PI, PI / 14)], .045, 6)
+        for s in (-1, 1):
+            p.tube("Wood", [(s * 1.25, y, -.3), (s * 1.25, y, 1.5)], .045, 6)
+    r = random.Random(6)
+    line = [(s * 1.25, .2 + k * .16) for s in (-1, 1) for k in range(8)] + [(1.25 * math.cos(a), 1.5 + 1.15 * math.sin(a)) for a in span(0, PI, PI / 18)]
+    for i, (x, z) in enumerate(line):
+        p.ball("Hedge", (x, 1.1, z), .19, sub=1, rough=.3, seed=i)
+        for k in range(3):
+            a = r.uniform(0, TAU)
+            p.ball(("Limewash", "FlowerPink", "FlowerYellow")[(i + k) % 3], (x + .15 * math.cos(a), 1.1 - r.uniform(.08, .2), z + .15 * math.sin(a)), .065, sub=1)
+    p.done()
+
+
+def m_groom(c):
+    figure(c, "Black", "CoatGrey", "Black", .04)
+
+
+def m_vicar(c):
+    p = Part(c, "Figure")
+    p.lathe("Black", (0, 0, .04), [(0, 0), (.3, 0), (.24, .5), (.17, 1.0)], "z", 16, 80)
+    p.lathe("Porcelain", (0, 0, .55), [(.265, 0), (.21, .5), (.19, .85)], "z", 16, 80)
+    p.ball("Porcelain", (0, 0, 1.2), .2, (.75, 1.05, 1.4))
+    for y in (-.22, .22):
+        p.tube("Porcelain", [(0, y * .9, 1.42), (.1, y * 1.1, 1.15), (.26, y * .4, 1.08)], .07, 8)
+    p.box("Leather", .22, .36, -.13, .13, 1.06, 1.1, .01)
+    p.cyl("Skin", (0, 0, 1.5), .055, .14, seg=8)
+    p.ball("Skin", (.01, 0, 1.64), .105, (1, .85, 1.15))
+    p.ball("LampBody", (-.03, 0, 1.68), .1, (.9, 1.05, .8))
+    p.done()
+
+
+def m_gull(c):  # flying along +X, wings out
+    p = Part(c, "Body")
+    p.ball("Limewash", (0, 0, 0), .11, (2.0, .9, .85), 2)
+    p.ball("Limewash", (.24, 0, .05), .07, sub=2)
+    p.cyl("FlowerYellow", (.34, 0, .04), .02, .1, "x", r2=.004, seg=6)
+    p.prism("Limewash", [(-.2, -.07), (-.36, -.1), (-.36, .1), (-.2, .07)], -.01, .01, "z")
+    p.done()
+    for s, name in ((-1, "WingR"), (1, "WingL")):
+        w = Part(c, name, (0, s * .07, .03), p.obj)
+        w.prism("GullGrey", [(.1, 0), (.14, s * .35), (-.02, s * .72), (-.08, s * .7), (-.06, s * .3), (-.1, 0)], -.012, .012, "z")
+        w.prism("Black", [(-.0, s * .66), (-.06, s * .84), (-.09, s * .7)], -.013, .013, "z")
+        w.done()
+
+
+def m_scarecrow(c):
+    p = Part(c, "Figure")
+    p.box("Wood", -.06, .06, -.06, .06, -.5, 1.9, .01)
+    p.box("Wood", -.05, .05, -.95, .95, 1.36, 1.46, .01)
+    p.ball("CoatTan", (0, 0, 1.1), .26, (.75, 1.1, 1.6), 2, .05, 3)
+    for s in (-1, 1):
+        p.tube("CoatTan", [(0, s * .1, 1.4), (0, s * .5, 1.38), (0, s * .82, 1.34)], .11, 8)
+        for k in range(5):
+            p.tube("Straw", [(0, s * .8, 1.36), (.08 * (k - 2), s * (1.02 + .02 * k), 1.28 + .05 * (k % 3))], .018, 4)
+        p.tube("CoatGrey", [(0, s * .1, .85), (.03, s * .13, .35)], .1, 8)
+    p.ball("Sack", (0, 0, 1.72), .18, (1, .95, 1.1), 2, .03, 1)
+    for s in (-1, 1):
+        p.ball("Black", (.165, s * .07, 1.77), .028, sub=1)
+    p.ball("FruitOrange", (.22, 0, 1.7), .035, (2.0, 1, 1), 1)
+    p.done()
+
+
+def m_hat(c):  # the scarecrow's: it sits on the origin
+    p = Part(c, "Hat")
+    p.lathe("Leather", (0, 0, 0), [(.3, -.03), (.31, 0), (.18, .03), (.15, .26), (.1, .3), (0, .29)], "z", 18, 60)
+    p.lathe("BarnRed", (0, 0, .03), [(.19, 0), (.18, .08)], "z", 18)
+    p.done()
+
+
+def m_tree3(c):  # birch: slight, with white bark
+    tree(c, 12, 10.5, .62, .15, "birch")
+
+
+def m_tree4(c):  # poplar: tall and narrow
+    tree(c, 15, 17.0, .2, .26, "poplar")
+
+
+def m_tree5(c):  # willow, trailing to the ground
+    tree(c, 21, 8.5, 1.25, .36, "willow")
 
 
 def build():

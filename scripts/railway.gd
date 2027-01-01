@@ -115,17 +115,17 @@ func _move(t, delta: float) -> void:
 			_meet(t, front, o, hit[1], closing)
 			return
 	var lead: float = 0.0 if front else t.length
-	var before: Vector2 = t.behind(lead)
+	var before: Vector3 = t.place(lead)
 	var was := [t.segs.duplicate(), t.offset]
 	var on_rails: bool = t.advance(way * travel)
 	if not on_rails:
 		_end_of_line(t, front)
 		return
-	var after: Vector2 = t.behind(lead)
+	var after: Vector3 = t.place(lead)
 	for o in trains:
 		if o == t or o in ends_on:
 			continue
-		var near: PackedVector2Array = o.samples()
+		var near: PackedVector3Array = o.spots()
 		for i in near.size():
 			var d := after.distance_to(near[i])
 			if d < FOUL and d < before.distance_to(near[i]):
@@ -164,8 +164,7 @@ func _gap(t, front: bool, o) -> Array:
 
 
 func _spot(t, d: float) -> Vector3:
-	var p: Vector2 = t.behind(d)
-	return Vector3(p.x, plan.rail_top + 1.3, p.y)
+	return t.place(d) + Vector3.UP * (plan.rail_top + 1.3)
 
 
 func _meet(t, front: bool, o, its_front: bool, closing: float) -> void:
@@ -455,9 +454,9 @@ func rerail() -> void:
 func find_room(cars: Array, near: Vector2):
 	var best = null
 	var best_cost := INF
-	var taken := PackedVector2Array()
+	var taken := PackedVector3Array()
 	for t in trains:
-		taken.append_array(t.samples())
+		taken.append_array(t.spots())
 	for edge in plan.alive():
 		if plan.edges[edge].has("bridge"):
 			continue
@@ -469,7 +468,7 @@ func find_room(cars: Array, near: Vector2):
 			probe.segs = [[edge, 1]]
 			probe.offset = at - need
 			var cost := INF
-			var pts: PackedVector2Array = probe.samples()
+			var pts: PackedVector3Array = probe.spots()
 			var clear := true
 			for p in pts:
 				for q in taken:
@@ -479,8 +478,9 @@ func find_room(cars: Array, near: Vector2):
 				if not clear:
 					break
 			if clear:
-				cost = pts[pts.size() / 2].distance_to(near)
-				if game.hidden(pts[0]) or game.hidden(pts[-1]) or game.hidden(pts[pts.size() / 2]):
+				var mid: Vector3 = pts[pts.size() / 2]
+				cost = Vector2(mid.x, mid.z).distance_to(near) + 300.0 * absf(probe.slope())
+				if [pts[0], pts[-1], mid].any(func(q): return game.hidden(Vector2(q.x, q.z))):
 					cost += 400.0      # not where nobody can see it
 			if cost < best_cost:
 				best_cost = cost

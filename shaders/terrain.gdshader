@@ -16,11 +16,21 @@ uniform float gravel_gain = 2.1;
 uniform vec2 origin = vec2(-122.0, -61.0);
 const float STEP = 0.75;
 uniform ivec2 size = ivec2(326, 170);
+uniform int pools = 0;              // tables cut low, and the level of the water on each
+uniform vec4 pool_at[6];
+uniform float pool_y[6];
 varying vec3 wpos;
 varying float slope;
 
 float h(ivec2 c) {
 	return texelFetch(land_h, clamp(c, ivec2(0), size - 1), 0).r;
+}
+
+float water_level(vec2 p) {
+	for (int i = 0; i < pools; i++) {
+		if (p.x > pool_at[i].x && p.y > pool_at[i].y && p.x < pool_at[i].z && p.y < pool_at[i].w) return pool_y[i];
+	}
+	return -0.75;
 }
 
 void vertex() {
@@ -53,15 +63,16 @@ void fragment() {
 	c = mix(c, gravel, smoothstep(0.25, 0.7, mask.b + (f.r - 0.5) * 0.35));
 	ALBEDO = mix(c, rock * vec3(0.95, 0.92, 0.86), k);
 	// mud darkens towards the water
-	ALBEDO *= mix(0.45, 1.0, smoothstep(-1.1, -0.2, wpos.y));
+	float over = wpos.y - water_level(wpos.xz) - 0.75;
+	ALBEDO *= mix(0.45, 1.0, smoothstep(-1.1, -0.2, over));
 	NORMAL_MAP = mix(texture(ground_n, guv).rgb, texture(rock_n, ruv).rgb, k);
-	ROUGHNESS = mix(0.95, 0.35, smoothstep(-0.45, -0.8, wpos.y) * 0.8);
+	ROUGHNESS = mix(0.95, 0.35, smoothstep(-0.45, -0.8, over) * 0.8);
 	// wet through, with puddles where it lies low
 	ALBEDO *= mix(1.0, 0.58, season_wet);
 	ROUGHNESS = mix(ROUGHNESS, mix(0.55, 0.08, smoothstep(0.56, 0.72, n.g + 0.3 * f.b) * (1.0 - smoothstep(0.1, 0.4, slope))), season_wet);
 	// snow, thin along the line where trains run and off the steep faces
 	float line = smoothstep(0.9, 3.2, mask.a * 8.0);
-	float lying = smoothstep(0.0, 0.30, season_snow * 1.15 * (1.0 - smoothstep(0.9, 1.9, slope + (n.g - 0.5) * 0.8)) * mix(0.52, 1.0, line) - 0.26 * f.r - 0.16 * n.g) * step(-0.95, wpos.y);
+	float lying = smoothstep(0.0, 0.30, season_snow * 1.15 * (1.0 - smoothstep(0.9, 1.9, slope + (n.g - 0.5) * 0.8)) * mix(0.52, 1.0, line) - 0.26 * f.r - 0.16 * n.g) * step(-0.95, over);
 	ALBEDO = mix(ALBEDO, vec3(0.80, 0.85, 0.93) * (0.90 + 0.16 * f.g), lying);
 	ROUGHNESS = mix(ROUGHNESS, 0.85, lying);
 	NORMAL_MAP_DEPTH = mix(1.2, 0.3, lying);

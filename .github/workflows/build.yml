@@ -47,8 +47,10 @@ jobs:
           export MODELTRAIN_TEST=1
           ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- first & one=$!
           ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- second & two=$!
-          ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- crews & three=$!
-          wait $one && wait $two && wait $three
+          ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- third & three=$!
+          ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- crews & four=$!
+          ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- harbour & five=$!
+          wait $one && wait $two && wait $three && wait $four && wait $five
 
       - name: Export
         run: |

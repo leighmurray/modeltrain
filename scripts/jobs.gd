@@ -87,7 +87,7 @@ func title(id: int) -> String:
 func at(v, i: Dictionary) -> bool:
 	var p: Vector3 = v.body.global_position
 	var q: Vector2 = game.scenery.local(i, Vector2(p.x, p.z))
-	return absf(q.x) < Scenery.KINDS[i.kind].reach + 0.5 and q.y > 0.0 and q.y < 4.0
+	return absf(q.x) < Scenery.KINDS[i.kind].reach + 0.5 and q.y > 0.0 and q.y < 4.0 and absf(p.y - game.plan.rail_top - i.y) < 2.0
 
 
 ## Can this wagon be loaded or emptied here? It need not be right at the door: if it is on the
@@ -97,7 +97,7 @@ func dock(v, i: Dictionary) -> bool:
 		return true
 	var p: Vector3 = v.body.global_position
 	var q: Vector2 = game.scenery.local(i, Vector2(p.x, p.z))
-	return v.train != null and absf(q.x) < Scenery.KINDS[i.kind].reach + ALONG and q.y > 0.0 and q.y < 4.0
+	return v.train != null and absf(q.x) < Scenery.KINDS[i.kind].reach + ALONG and q.y > 0.0 and q.y < 4.0 and absf(p.y - game.plan.rail_top - i.y) < 2.0
 
 
 ## The kind of wagon a cargo travels in.
@@ -243,7 +243,7 @@ func _board(v, delta: float) -> void:
 						v.riders.erase(d)
 					carried += 1
 					var back := Vector2(s.x, s.z) + Vector2(randf_range(-8, 8), -4.1).rotated(-s.turn)
-					game.people.alight(v, d, Vector3(back.x, 1.75, back.y))
+					game.people.alight(v, d, Vector3(back.x, 1.75 + s.y, back.y))
 					break
 		else:
 			var d: int = waiting[s.id].keys().filter(func(k): return waiting[s.id][k] > 0).pick_random()
@@ -309,7 +309,7 @@ func _slot(s: Dictionary, n: int) -> Vector3:
 	var w: float = Scenery.KINDS[s.kind].reach * 0.62
 	var p := Vector2(r.randf_range(-w, w), -r.randf_range(0.8, 2.6))
 	var q := Vector2(s.x, s.z) + p.rotated(-s.turn)
-	return Vector3(q.x, 1.75, q.y)
+	return Vector3(q.x, 1.75 + s.y, q.y)
 
 
 ## Which of the figures the nth person is.
@@ -380,10 +380,10 @@ func _show_porters() -> void:
 
 
 func _porter(i: Dictionary) -> Dictionary:
-	var y: float = 1.36 if i.kind in ["goods_shed", "creamery"] else maxf(game.land.at(i.x, i.z), 0.0)
+	var y: float = 1.36 if i.kind in ["goods_shed", "creamery", "mill"] else maxf(game.land.at(i.x, i.z) - i.y, 0.0)
 	var q: Vector2 = Vector2(i.x, i.z) + Vector2(Scenery.KINDS[i.kind].box[0] - 0.75, -0.6 if y > 1.0 else 0.15).rotated(-i.turn)
 	var n := Node3D.new()
-	n.position = Vector3(q.x, y, q.y)
+	n.position = Vector3(q.x, y + i.y, q.y)
 	n.rotation.y = i.turn - PI / 2.0       # facing the track
 	add_child(n)
 	game._put("railwayman", Vector3.ZERO, 0.0, n)

@@ -23,6 +23,8 @@ const Boards = preload("res://scripts/boards.gd")
 const Weather = preload("res://scripts/weather.gd")
 const Guards = preload("res://scripts/guards.gd")
 const Passengers = preload("res://scripts/passengers.gd")
+const Harbour = preload("res://scripts/harbour.gd")
+const Stories = preload("res://scripts/stories.gd")
 
 signal ready_to_play
 
@@ -57,6 +59,8 @@ var spots: Array = []        # where the lineside cameras stand
 var guards: Guards
 var people: Passengers
 var water: ShaderMaterial
+var stories: Stories
+var story_under := -1        # the little scene the pointer is on
 var table_under := -1        # the turntable the pointer is on
 var points_under := Vector2i(-1, -1)   # and the points
 var hill_parts: Array = []   # portals and tunnel lining, there only with the hill
@@ -70,6 +74,11 @@ var web := false
 
 var cam: Camera3D
 var attrs: CameraAttributesPractical
+var lens: ColorRect           # softens the picture above and below, as a tilt-shift lens does
+var tilt_shift := true
+const FRAMES := 15.0          # pictures a second for everything animated by hand
+var stop_motion := true       # the world itself, and the trains, always run smoothly
+var frame := 0.0              # time since the last of those pictures
 var env: Environment
 var sky: PanoramaSkyMaterial
 var sun: DirectionalLight3D
@@ -101,6 +110,8 @@ var rerail_button: Button
 var build_button: Button
 var crew_button: Button
 var jobs_button: Button
+var lens_button: Button
+var motion_button: Button
 var back: Control            # the way back when everything is hidden
 var back_for := 0.0
 var consoles: Array = []      # the track diagram and the cab
@@ -154,6 +165,9 @@ func _ready() -> void:
 	life = Life.new()
 	add_child(life)
 	life.setup(self)
+	stories = Stories.new()
+	add_child(stories)
+	stories.setup(self)
 	jobs = Jobs.new()
 	add_child(jobs)
 	jobs.setup(self)
@@ -165,9 +179,14 @@ func _ready() -> void:
 	add_child(shop)
 	shop.setup(self)
 	saving = not OS.has_environment("MODELTRAIN_TEST")
+	if OS.has_feature("web") and OS.is_debug_build():
+		var room: Node = load("res://scripts/darkroom.gd").new()
+		room.game = self
+		room.process_priority = 10
+		add_child(room)
 	var kept := _read_save()
 	if kept.is_empty():
-		_lay_out("elderwick")
+		_lay_out("harbour" if saving else "elderwick")
 	else:
 		from_dict(kept)
 	_build_ui()
@@ -251,7 +270,7 @@ func _press_in() -> void:
 		plan.rims.append(tables.centre(id))
 	for e in plan.alive():
 		if plan.edges[e].laid:
-			land.lay(plan.edges[e].pts)
+			land.lay(plan.edges[e])
 	land.push()
 	land.solidify()
 	_lock_hill()
@@ -281,6 +300,23 @@ func add_table(b: Vector2i, style: String) -> void:
 	scenery.sorted.clear()
 	scenery.settle()
 	scenery.replant()
+	changed()
+
+
+## Join the valley and the harbour on to a layout that is already there.
+func add_harbour() -> void:
+	var why := Harbour.why_not(self)
+	if why != "":
+		say(why)
+		sounds.touch("refuse")
+		return
+	Harbour.build(self, false)
+	works.rebuild()
+	Harbour.trains(self)
+	for e in railway.trains[-1].engines() + railway.trains[-2].engines():
+		e.brake = 0.0
+	say("The harbour has been joined on")
+	sounds.touch("hammer")
 	changed()
 
 
@@ -317,7 +353,7 @@ func take_table(b: Vector2i) -> void:
 ## Build one of the layouts that come with the game.
 func _lay_out(which: String) -> void:
 	_clear_trains()
-	var own := which == "elderwick"
+	var own := which != "bare"
 	_set_hill(own)
 	if own:
 		plan.from_dict(TrackPlan.new(layout).to_dict())
@@ -348,7 +384,7 @@ func _lay_out(which: String) -> void:
 		plan.refresh()
 		land.load_bare()
 		for e in plan.alive():
-			land.lay(plan.edges[e].pts)
+			land.lay(plan.edges[e])
 		land.push()
 		land.solidify()
 		scenery.road = PackedVector2Array()
@@ -367,6 +403,12 @@ func _lay_out(which: String) -> void:
 	people.reset()
 	if own:
 		_first_turntable()
+	if which == "harbour":
+		Harbour.build(self)
+		works.rebuild()
+		Harbour.trains(self)
+		guards.reset()
+		people.reset()
 	for e in engines:
 		if not e.crew:
 			e.regulator = 0.0
@@ -403,7 +445,7 @@ func start_again(which: String) -> void:
 func to_dict() -> Dictionary:
 	return {"version": 1, "hill": has_hill(), "land": land.to_dict(), "plan": plan.to_dict(), "scenery": scenery.to_dict(),
 		"railway": railway.to_dict(), "current": current, "evening": evening_on, "consoles": wanted.duplicate(),
-		"jobs": jobs.to_dict(), "weather": weather.to_dict(), "hour": life.hour, "ticking": life.ticking}
+		"jobs": jobs.to_dict(), "weather": weather.to_dict(), "hour": life.hour, "ticking": life.ticking, "tilt_shift": tilt_shift, "stop_motion": stop_motion}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -418,7 +460,7 @@ func from_dict(d: Dictionary) -> void:
 			plan.rims.append(Vector2(i.x, i.z))
 	for e in plan.alive():
 		if plan.edges[e].laid:
-			land.lay(plan.edges[e].pts)
+			land.lay(plan.edges[e])
 	land.push()
 	land.solidify()
 	_lock_hill()
@@ -460,6 +502,8 @@ func from_dict(d: Dictionary) -> void:
 	jobs.from_dict(d.get("jobs", {}))
 	life.reset()
 	life.hour = d.get("hour", 9.0)
+	tilt_shift = d.get("tilt_shift", true)
+	stop_motion = d.get("stop_motion", true)
 	life.ticking = d.get("ticking", false)
 	weather.from_dict(d.get("weather", {}))
 
@@ -977,7 +1021,10 @@ func _pose(t, j: int) -> void:
 	var r: Vector2 = p[1]
 	var mid := (f + r) / 2.0
 	var body := (f - r).angle()
-	var place := Transform3D(Basis(Vector3.UP, -body), Vector3(mid.x, plan.rail_top, mid.y))
+	var o: float = t.origins[j] - car.shift
+	var high: float = t.place(o - car.face * car.spec.pivots[0]).y
+	var low: float = t.place(o - car.face * car.spec.pivots[1]).y
+	var place := Transform3D(Basis(Vector3.UP, -body) * Basis(Vector3.BACK, atan2(high - low, f.distance_to(r))), Vector3(mid.x, plan.rail_top + (high + low) / 2.0, mid.y))
 	# Vehicles lean out of a curve and dip on their springs when they are jolted.
 	place.basis = place.basis * Basis(Vector3.RIGHT, _lean(t, j) * car.face) * Basis(Vector3.BACK, -car.shift * car.face * 0.03)
 	if car.lift < 1.0:
@@ -993,7 +1040,7 @@ func _pose(t, j: int) -> void:
 		car.bogies[b].rotation.y = -wrapf(dir - body, -PI, PI)
 		if car.spec.has("units") and car.lift >= 1.0:      # each finds its own place on the rails
 			var on: Vector2 = t.behind(at)
-			var there: Vector3 = place.affine_inverse() * Vector3(on.x, plan.rail_top, on.y)
+			var there: Vector3 = place.affine_inverse() * Vector3(on.x, place.origin.y, on.y)
 			car.bogies[b].position = Vector3(there.x, car.bogies[b].position.y, there.z)
 	for w in car.wheels:
 		w[0].rotation.z = -(car.turned if w[1] == car.spec.get("driver", 0.0) else car.rolled) / w[1]
@@ -1062,6 +1109,21 @@ func throw_points(end: Vector2i) -> void:
 
 # --- every frame ----------------------------------------------------------
 
+## People, animals, road traffic, boats and the little scenes, a picture at a time like stop-motion.
+func _props(delta: float) -> void:
+	if stop_motion:
+		frame += delta
+		if frame < 1.0 / FRAMES:
+			return
+		delta = frame - fmod(frame, 1.0 / FRAMES)
+		frame -= delta
+	life.run(delta)
+	stories.run(delta)
+	people.run(delta)
+	guards.run(delta)
+	jobs.run(delta)
+
+
 func _process(delta: float) -> void:
 	delta = minf(delta, 0.05)
 	if warming:
@@ -1073,11 +1135,10 @@ func _process(delta: float) -> void:
 	crew.run(delta)
 	railway.step(delta)
 	_pose_all()
-	life.run(delta)
+	life.pass_time(delta)
 	weather.run(delta)
-	people.run(delta)
-	guards.run(delta)
-	jobs.run(delta)
+	stories.smooth(delta)
+	_props(delta)
 	_show_way_back(delta)
 	for e in engines:
 		var dim := smoothstep(-0.5, 10.0, depth(e.body.global_position))
@@ -1095,7 +1156,7 @@ func _process(delta: float) -> void:
 	rerail_button.visible = railway.is_wrecked()
 	# A hand shows that a coupling can be parted; the couplings themselves say nothing.
 	var parting: bool = not hook.is_empty() and drag == "" and hook[0] in railway.trains and hook[1] < hook[0].cars.size() - 1
-	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if parting or (table_under >= 0 or points_under.x >= 0) and drag == "" else Input.CURSOR_ARROW)
+	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if parting or (table_under >= 0 or points_under.x >= 0 or story_under >= 0 and not builder.open) and drag == "" else Input.CURSOR_ARROW)
 	var goal: float = life.dusk() if life.ticking else (1.0 if evening_on else 0.0)
 	sun.rotation_degrees.x = lerpf(-41.0, -9.0 - 44.0 * sin(PI * clampf((life.hour - 5.0) / 16.0, 0.12, 0.88)), 1.0) if life.ticking else -41.0
 	sun.rotation_degrees.y = lerpf(80.0, -40.0, clampf((life.hour - 5.0) / 16.0, 0.0, 1.0)) if life.ticking else 38.0
@@ -1161,6 +1222,7 @@ func _place_camera(delta: float) -> void:
 	attrs.dof_blur_near_transition = d * 0.55
 	attrs.dof_blur_amount = clampf(7.0 / d, 0.035, 0.11)
 	attrs.dof_blur_near_enabled = VIEWS[view] != "Footplate"
+	lens.visible = tilt_shift and VIEWS[view] != "Footplate"
 
 
 func _spot_cost(i: int, p: Vector2) -> float:
@@ -1223,6 +1285,8 @@ func _unhandled_input(e: InputEvent) -> void:
 				throw_points(points_under)
 			elif e.position.distance_to(press_at) < 6.0 and table_under >= 0:
 				tables.turn(table_under)
+			elif e.position.distance_to(press_at) < 6.0 and story_under >= 0 and not builder.open:
+				stories.click(story_under)
 		match e.button_index:
 			MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT when e.button_index == MOUSE_BUTTON_RIGHT or not builder.open:
 				drag = "orbit" if e.pressed else ""
@@ -1291,8 +1355,7 @@ func _notch(by: float) -> void:
 # --- couplings ------------------------------------------------------------
 
 func _hook_place(t, i: int) -> Vector3:
-	var p: Vector2 = t.behind(t.origins[i] + t.cars[i].behind())
-	return Vector3(p.x, plan.rail_top + 1.3, p.y)
+	return t.place(t.origins[i] + t.cars[i].behind()) + Vector3.UP * (plan.rail_top + 1.3)
 
 
 ## Is the pointer over a coupling?
@@ -1301,6 +1364,7 @@ func _find_hook(at: Vector2) -> void:
 	var spot: Vector2 = builder.on_land(at) if not tables.ids().is_empty() else Vector2.INF
 	table_under = tables.under(spot) if spot != Vector2.INF else -1
 	points_under = works.points_at(cam, at)
+	story_under = stories.find(cam, at)
 	var best := 20.0
 	for t in railway.trains:
 		if t.held:
@@ -1395,6 +1459,8 @@ func _name_plates() -> void:
 	season_button.text = weather.season_text()
 	sky_button.text = weather.sky_text()
 	crew_button.text = "Crew drives" if engine().crew else "You drive"
+	lens_button.text = "Tilt-shift" if tilt_shift else "Plain"
+	motion_button.text = "Stop-motion" if stop_motion else "Smooth"
 
 
 func toggle_crew() -> void:
@@ -1471,6 +1537,15 @@ func say(text: String) -> void:
 # --- controls on screen ---------------------------------------------------
 
 func _build_ui() -> void:
+	var glass := CanvasLayer.new()
+	glass.layer = 0                          # under the buttons and panels, which stay sharp
+	add_child(glass)
+	lens = ColorRect.new()
+	lens.set_anchors_preset(Control.PRESET_FULL_RECT)
+	lens.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lens.material = ShaderMaterial.new()
+	lens.material.shader = preload("res://shaders/tiltshift.gdshader")
+	glass.add_child(lens)
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	ui = Control.new()
@@ -1581,6 +1656,14 @@ func _build_options() -> void:
 		_name_plates()
 		changed())
 	crash_button = _option(rows, "Crashes", "On", toggle_crashes)
+	lens_button = _option(rows, "Lens", "Tilt-shift", func():
+		tilt_shift = not tilt_shift
+		_name_plates()
+		changed())
+	motion_button = _option(rows, "Movement", "Stop-motion", func():
+		stop_motion = not stop_motion
+		_name_plates()
+		changed())
 	jobs_button = _option(rows, "Jobs board", "Shown", toggle_jobs)
 	for i in 2:
 		console_buttons.append(_option(rows, ["Track diagram", "Cab controls"][i], "Shown", func(): toggle_console(i)))

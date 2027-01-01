@@ -4,9 +4,13 @@ extends RefCounted
 ## so that every other edge keeps its number.
 
 const GRAIN := 0.25
+const STEEPEST := 0.042     # one in twenty-four
+const CLEARANCE := 6.4       # from one line up to another that crosses over it
 const CELL := 4.0
 
-var edges: Array = []      # each { "pts": PackedVector2Array, "len": float, "laid": laid in the game }
+# each { "pts": PackedVector2Array, "len": float, "laid": laid in the game, "up": how high each point is
+# above the usual level, or empty if all of it is flat, "span": 1 where a bridge carries it, or empty }
+var edges: Array = []
 var links := {}            # Vector2i(edge, end) -> Array of Vector2i(edge, end)
 var points := {}           # Vector2i(edge, end) -> 0 or 1, the way the points are set
 var rail_top := 0.8
@@ -60,6 +64,10 @@ func to_dict() -> Dictionary:
 
 func from_dict(d: Dictionary) -> void:
 	edges = d.edges.map(func(e): return e.duplicate(true) if e else null)
+	for e in edges:
+		if e and not e.has("up"):        # from before there were hills to climb
+			e.up = PackedFloat32Array()
+			e.span = PackedByteArray()
 	links = d.links.duplicate(true)
 	points = d.points.duplicate()
 	refresh()
@@ -76,6 +84,31 @@ func at(edge: int, dist: float) -> Vector2:
 	var f: float = clampf(dist / e.len, 0.0, 1.0) * (e.pts.size() - 1)
 	var i := mini(int(f), e.pts.size() - 2)
 	return e.pts[i].lerp(e.pts[i + 1], f - i)
+
+
+## How high the track is here, above the usual level.
+func up(edge: int, dist: float) -> float:
+	var e: Dictionary = edges[edge]
+	if e.up.is_empty():
+		return 0.0
+	var f: float = clampf(dist / e.len, 0.0, 1.0) * (e.up.size() - 1)
+	var i := mini(int(f), e.up.size() - 2)
+	return lerpf(e.up[i], e.up[i + 1], f - i)
+
+
+## How steeply it climbs along the edge.
+func grade(edge: int, dist: float) -> float:
+	return 0.0 if edges[edge].up.is_empty() else (up(edge, dist + 1.0) - up(edge, dist - 1.0)) / 2.0
+
+
+func end_up(end: Vector2i) -> float:
+	return up(end.x, 0.0 if end.y == 0 else edges[end.x].len)
+
+
+## Is it on a bridge here?
+func bridged(edge: int, dist: float) -> bool:
+	var e: Dictionary = edges[edge]
+	return not e.span.is_empty() and e.span[clampi(roundi(dist / e.len * (e.span.size() - 1)), 0, e.span.size() - 1)] > 0
 
 
 func heading(edge: int, dist: float) -> Vector2:
@@ -112,8 +145,8 @@ func open_ends() -> Array:
 
 # --- changing it ----------------------------------------------------------
 
-func add_edge(pts: PackedVector2Array, laid := true) -> int:
-	edges.append({"pts": pts, "len": measure(pts), "laid": laid})
+func add_edge(pts: PackedVector2Array, laid := true, ups := PackedFloat32Array(), span := PackedByteArray()) -> int:
+	edges.append({"pts": pts, "len": measure(pts), "laid": laid, "up": ups, "span": span})
 	var id := edges.size() - 1
 	links[Vector2i(id, 0)] = []
 	links[Vector2i(id, 1)] = []
@@ -131,8 +164,10 @@ func connect_ends(a: Vector2i, b: Vector2i) -> void:
 func split(edge: int, dist: float) -> int:
 	var e: Dictionary = edges[edge]
 	var k := clampi(roundi(dist / e.len * (e.pts.size() - 1)), 3, e.pts.size() - 4)
-	var id := add_edge(e.pts.slice(k), e.laid)
+	var id := add_edge(e.pts.slice(k), e.laid, e.up.slice(k), e.span.slice(k))
 	e.pts = e.pts.slice(0, k + 1)
+	e.up = e.up.slice(0, k + 1)
+	e.span = e.span.slice(0, k + 1)
 	e.len = measure(e.pts)
 	var far := Vector2i(edge, 1)
 	var new_far := Vector2i(id, 1)
@@ -183,8 +218,9 @@ func refresh() -> void:
 
 
 ## Nearest track to a place: [distance, edge, distance along it, position], or [] beyond `reach`.
-## `below` leaves out edges numbered that or higher; `but` leaves out one edge.
-func nearest(p: Vector2, reach := 4.0, below := 1 << 30, but := -1) -> Array:
+## `below` leaves out edges numbered that or higher; `but` leaves out one edge. Given a `level`, track
+## more than `slack` above or below it is left out too.
+func nearest(p: Vector2, reach := 4.0, below := 1 << 30, but := -1, level := INF, slack := 3.0) -> Array:
 	var best := reach * reach
 	var hit := []
 	var c := Vector2i((p / CELL).floor())
@@ -194,6 +230,10 @@ func nearest(p: Vector2, reach := 4.0, below := 1 << 30, but := -1) -> Array:
 			for row in grid.get(Vector2i(x, y), []):
 				if row[0] >= below or row[0] == but:
 					continue
+				if level != INF:
+					var ups: PackedFloat32Array = edges[row[0]].up
+					if absf((0.0 if ups.is_empty() else ups[row[1]]) - level) > slack:
+						continue
 				var d := p.distance_squared_to(edges[row[0]].pts[row[1]])
 				if d < best:
 					best = d
@@ -213,6 +253,39 @@ func nearest(p: Vector2, reach := 4.0, below := 1 << 30, but := -1) -> Array:
 			spot = q
 			along = (i + e.pts[i].distance_to(q) / maxf(e.pts[i].distance_to(e.pts[i + 1]), 0.0001)) * e.len / (e.pts.size() - 1)
 	return [least, hit[0], along, spot]
+
+
+# --- climbing -------------------------------------------------------------
+
+## Heights for a piece of track from one level to another: a steady climb, eased in and out.
+## `marks` are [distance, height] in order; before the first and after the last it is level.
+static func climb(pts: PackedVector2Array, marks: Array) -> PackedFloat32Array:
+	var l := measure(pts)
+	var out := PackedFloat32Array()
+	const EASE := 7.0
+	for i in pts.size():
+		var d := l * i / (pts.size() - 1)
+		var sum := 0.0
+		for k in range(-4, 5):
+			sum += _mark(marks, d + minf(EASE, minf(d, l - d)) * k / 4.0)
+		out.append(sum / 9.0)
+	return out
+
+
+static func _mark(marks: Array, d: float) -> float:
+	if d <= marks[0][0]:
+		return marks[0][1]
+	for i in marks.size() - 1:
+		if d <= marks[i + 1][0]:
+			return lerpf(marks[i][1], marks[i + 1][1], (d - marks[i][0]) / maxf(marks[i + 1][0] - marks[i][0], 0.001))
+	return marks[-1][1]
+
+
+static func steepest(ups: PackedFloat32Array, l: float) -> float:
+	var most := 0.0
+	for i in range(0, ups.size() - 4, 2):
+		most = maxf(most, absf(ups[i + 4] - ups[i]) / (4.0 * l / (ups.size() - 1)))
+	return most
 
 
 # --- drawing curves -------------------------------------------------------

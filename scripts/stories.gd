@@ -1,0 +1,467 @@
+extends Node3D
+## Little scenes that reward a closer look. Each belongs to something standing on the land, goes on
+## quietly by itself, and does something more when it is clicked.
+
+const Sounds = preload("res://scripts/sounds.gd")
+# what can be clicked: the middle of it, and how far round that the pointer may be
+const CAST := {
+	"angler": [Vector3(0, 1.0, 0.3), 1.6], "wedding": [Vector3(0, 1.4, 0.4), 3.0], "broken_lorry": [Vector3(0.6, 1.2, 0), 2.6],
+	"harbour_crane": [Vector3(0, 4.2, 0), 3.4], "fishing_boat": [Vector3(0, 1.8, 0), 3.4], "puffer": [Vector3(0, 2.2, 0), 5.5],
+	"buoy": [Vector3(0, 0.8, 0), 1.5], "scarecrow": [Vector3(0, 1.3, 0), 1.5],
+}
+const QUIET := ["rowing_boat", "lighthouse", "mill"]      # these only move
+const CATCHES := ["fish", "boot", "fish", "fish", "boot"]
+
+var game
+var acts := {}                # item -> { "node", "kind", "time", "t" (since it was clicked, or -1), ... }
+var later: Array = []         # [seconds, what to do, whose node]
+var under := -1               # the one the pointer is on
+var clock := 0.0
+
+
+func setup(g) -> void:
+	game = g
+
+
+func run(delta: float) -> void:
+	clock += delta
+	for id in acts.keys():
+		if not game.scenery.nodes.has(id) or not is_instance_valid(acts[id].node) or acts[id].node != game.scenery.nodes[id]:
+			acts.erase(id)
+	for kind in CAST.keys() + QUIET:
+		for i in game.scenery.of(kind):
+			if not acts.has(i.id) and game.scenery.nodes.has(i.id):
+				var a := {"node": game.scenery.nodes[i.id], "kind": kind, "item": i, "time": float(i.id % 17), "t": -1.0, "n": 0}
+				acts[i.id] = a
+				if has_method("_set_" + kind):
+					call("_set_" + kind, a)
+	for row in later.duplicate():
+		row[0] -= delta
+		if row[0] <= 0.0:
+			later.erase(row)
+			if is_instance_valid(row[2]):
+				row[1].call()
+	for a in acts.values():
+		a.time += delta
+		if a.t >= 0.0:
+			a.t += delta
+		if has_method("_run_" + a.kind):
+			call("_run_" + a.kind, a, delta)
+
+
+## Light is not an animated prop: the lighthouse goes round smoothly.
+func smooth(delta: float) -> void:
+	for a in acts.values():
+		if a.kind == "lighthouse" and is_instance_valid(a.node):
+			a.beams.rotation.y += delta * 0.75
+
+
+func find(cam: Camera3D, at: Vector2) -> int:
+	under = -1
+	var best := INF
+	for id in acts:
+		if not CAST.has(acts[id].kind) or not is_instance_valid(acts[id].node):
+			continue
+		var c: Array = CAST[acts[id].kind]
+		var p: Vector3 = acts[id].node.to_global(c[0])
+		if cam.is_position_behind(p):
+			continue
+		var far := cam.global_position.distance_to(p)
+		var wide: float = maxf(c[1] / far * get_viewport().get_visible_rect().size.y / (2.0 * tan(deg_to_rad(cam.fov) / 2.0)), 7.0)
+		var d := cam.unproject_position(p).distance_to(at)
+		if d < wide and d / wide + far * 0.002 < best:
+			best = d / wide + far * 0.002
+			under = id
+	return under
+
+
+func click(id: int) -> void:
+	if acts.has(id) and CAST.has(acts[id].kind) and (acts[id].t < 0.0):
+		acts[id].t = 0.0
+		acts[id].n += 1
+		call("_click_" + acts[id].kind, acts[id])
+
+
+func _after(a: Dictionary, secs: float, what: Callable) -> void:
+	later.append([secs, what, a.node])
+
+
+func _sound(a: Dictionary, id: String, db := 0.0, pitch := 1.0, at := Vector3.ZERO) -> void:
+	var p: Vector3 = a.node.to_global(at)
+	game.sounds._play(id, game.near(p) - 14.0 + db, pitch, p)
+
+
+## A horn or hooter: the whistle slowed down, for as long as it is wanted.
+func _blast(a: Dictionary, secs: float, pitch: float, db: float) -> void:
+	var p: AudioStreamPlayer3D = Sounds.source(game.sounds.bank.whistle_hold)
+	a.node.add_child(p)
+	p.pitch_scale = pitch
+	p.volume_db = -50.0
+	p.play(randf())
+	var loud: float = game.near(a.node.global_position) - 12.0 + db
+	var t := p.create_tween()
+	t.tween_property(p, "volume_db", loud, 0.09)
+	t.tween_interval(secs)
+	t.tween_property(p, "volume_db", -50.0, 0.3)
+	t.tween_callback(p.queue_free)
+
+
+func _water(a: Dictionary) -> float:
+	var p: Vector3 = a.node.global_position
+	return game.land.water(game.land.table_at(Vector2(p.x, p.z)))
+
+
+func _rope(into: Node3D, thick := 0.03) -> MeshInstance3D:
+	game._box(into, Vector3.ZERO, Vector3(thick, 1.0, thick), "Rope")
+	return into.get_child(-1)
+
+
+func _stretch(rope: MeshInstance3D, top: Vector3, long: float) -> void:
+	rope.position = top + Vector3.DOWN * long / 2.0
+	rope.scale.y = maxf(long, 0.01)
+
+
+# --- someone fishing ------------------------------------------------------
+
+func _set_angler(a: Dictionary) -> void:
+	a.who = game._put("sitting1", Vector3(0, 0.56, 0), -PI / 2.0, a.node)
+	a.rod = game._put("rod", Vector3(0.12, 1.0, 0.35), -PI / 2.0, a.node)
+	a.line = _rope(a.node, 0.014)
+	a.catch = Node3D.new()
+	a.node.add_child(a.catch)
+	a.things = {}
+	for k in ["fish", "boot"]:
+		a.things[k] = game._put(k, Vector3.ZERO, 0.0, a.catch)
+		a.things[k].visible = false
+
+
+func _run_angler(a: Dictionary, _delta: float) -> void:
+	var t: float = a.t
+	var pull := 0.0
+	if t >= 0.0:
+		pull = smoothstep(0.0, 0.5, t) * (1.0 - smoothstep(6.0, 7.0, t))
+		if t > 7.2:
+			a.t = -1.0
+			for k in a.things.values():
+				k.visible = false
+	a.rod.rotation.z = 0.05 * sin(a.time * 0.7) + pull * (0.62 + 0.05 * sin(t * 9.0) * (1.0 - smoothstep(1.0, 4.0, t)))
+	var tip: Vector3 = a.rod.transform * Vector3(3.9, 1.05, 0)
+	var wet: float = a.node.to_local(Vector3(0, maxf(_water(a), game.land.at(a.node.to_global(tip).x, a.node.to_global(tip).z)), 0)).y
+	var long := lerpf(maxf(tip.y - wet + 0.1, 0.4), 1.5, pull)
+	_stretch(a.line, tip, long)
+	a.catch.position = tip + Vector3.DOWN * long
+	a.catch.rotation = Vector3(0.18 * sin(t * 5.0), a.time * 0.8, 0.25 * sin(t * 7.0) * (1.0 - smoothstep(1.0, 5.0, t)))
+
+
+func _click_angler(a: Dictionary) -> void:
+	var what: String = CATCHES[(a.n - 1) % CATCHES.size()]
+	_sound(a, "splash", 4.0, 1.1 if what == "fish" else 0.8)
+	_after(a, 0.2, func(): a.things[what].visible = true)
+	_after(a, 6.6, func(): _sound(a, "splash", -2.0, 1.25); a.things[what].visible = false)
+
+
+# --- a wedding ------------------------------------------------------------
+
+func _set_wedding(a: Dictionary) -> void:
+	game._put("vicar", Vector3(0, 0, -0.9), -PI / 2.0, a.node)
+	a.pair = [game._put("bride", Vector3(-0.38, 0, 0.3), -PI / 2.0, a.node), game._put("groom", Vector3(0.38, 0, 0.3), -PI / 2.0, a.node)]
+	a.guests = []
+	for row in [["figure2", -1.7, 0.4], ["figure1", -2.1, 1.3], ["figure3", -1.6, 2.1], ["figure2", 1.75, 1.2], ["figure3", 2.0, 0.3], ["figure1", 1.6, 2.1]]:
+		a.guests.append(game._put(row[0], Vector3(row[1], 0, row[2]), 0.0 if row[1] < 0.0 else PI, a.node))
+	var c := CPUParticles3D.new()
+	c.mesh = QuadMesh.new()
+	c.mesh.size = Vector2(0.11, 0.08)
+	var m := StandardMaterial3D.new()
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.vertex_color_use_as_albedo = true
+	m.roughness = 0.9
+	c.mesh.material = m
+	c.amount = 90
+	c.lifetime = 4.5
+	c.explosiveness = 0.72
+	c.one_shot = true
+	c.emitting = false
+	c.position = Vector3(0, 2.2, 1.0)
+	c.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	c.emission_box_extents = Vector3(1.5, 0.2, 0.9)
+	c.direction = Vector3.UP
+	c.spread = 50.0
+	c.initial_velocity_min = 1.0
+	c.initial_velocity_max = 3.2
+	c.gravity = Vector3(0.15, -1.5, 0)
+	c.damping_min = 0.5
+	c.damping_max = 1.1
+	c.angular_velocity_min = -300.0
+	c.angular_velocity_max = 300.0
+	c.particle_flag_rotate_y = true
+	c.angle_max = 360.0
+	var g := Gradient.new()
+	g.colors = PackedColorArray([Color("fff6d8"), Color("f7d774"), Color("ffffff"), Color("9db8e8")])
+	g.offsets = PackedFloat32Array([0.0, 0.33, 0.66, 1.0])
+	c.color_initial_ramp = g
+	a.node.add_child(c)
+	a.confetti = c
+
+
+func _run_wedding(a: Dictionary, _delta: float) -> void:
+	var cheer := 0.0 if a.t < 0.0 else smoothstep(0.0, 0.6, a.t) * (1.0 - smoothstep(7.0, 8.5, a.t))
+	if a.t > 9.0:
+		a.t = -1.0
+	for k in a.guests.size():
+		a.guests[k].position.y = absf(sin(a.time * 5.5 + k * 1.9)) * 0.22 * cheer
+	# they turn to each other, and then to everyone else
+	var turn := smoothstep(0.3, 1.2, a.t) * (1.0 - smoothstep(4.0, 5.0, a.t)) if a.t >= 0.0 else 0.0
+	a.pair[0].rotation.y = lerpf(-PI / 2.0, 0.0, turn)
+	a.pair[1].rotation.y = lerpf(-PI / 2.0, -PI, turn)
+	a.pair[0].position.x = lerpf(-0.38, -0.27, turn)
+	a.pair[1].position.x = lerpf(0.38, 0.27, turn)
+
+
+func _click_wedding(a: Dictionary) -> void:
+	a.confetti.fixed_fps = int(game.FRAMES) if game.stop_motion else 0
+	a.confetti.restart()
+	_after(a, 2.6, func(): a.confetti.restart())
+	var bells := [1.0, 0.89, 0.79, 0.75, 0.67, 0.595]
+	for round in 4:
+		for k in bells.size():
+			_after(a, 0.1 + round * 1.9 + k * 0.27, func(): _sound(a, "chime", 3.0, bells[k] * 0.62, Vector3(0, 9, 0)))
+
+
+# --- a lorry that will not go ---------------------------------------------
+
+func _set_broken_lorry(a: Dictionary) -> void:
+	a.home = a.node.transform
+	a.driver = game._put("figure1", Vector3(3.9, 0, 0.5), PI * 0.9, a.node)
+	a.next = 0.0
+
+
+func _run_broken_lorry(a: Dictionary, delta: float) -> void:
+	var t: float = a.t
+	var going := t > 2.6 and t < 15.0
+	a.next -= delta
+	var hot: Vector3 = a.node.to_global(Vector3(2.5, 1.75, 0))
+	if going:
+		if a.next <= 0.0:
+			a.next = 0.16
+			game.plume.puff(a.node.to_global(Vector3(-3.1, 0.45, 0.5)), a.node.global_basis * Vector3(-1.2, 0.4, 0), 0.9, 0.22, 0.7, 0.25, 0.25, 0.3)
+	elif a.next <= 0.0 and game.cam.position.distance_to(hot) < 170.0:
+		a.next = randf_range(0.14, 0.3)
+		game.plume.puff(hot, Vector3(randf_range(-0.3, 0.3), randf_range(1.0, 1.9), randf_range(-0.3, 0.3)), 2.4, 0.3, 0.8, 0.0, 0.5, 0.4)
+	var shake := 0.012 if going else 0.05 * exp(-4.0 * fposmod(t, 0.8)) if t >= 0.0 and t < 2.6 else 0.0
+	var model: Node3D = a.node.get_child(0)
+	model.rotation.x = shake * sin(a.time * (70.0 if going else 45.0))
+	# he leans in to the engine, and stands back when it goes
+	a.driver.rotation.z = -0.35 * (1.0 - smoothstep(2.4, 3.0, t)) * smoothstep(0.0, 0.4, t) if t >= 0.0 and not going else -0.1 - 0.08 * sin(a.time * 0.8)
+	a.driver.position.y = absf(sin(t * 7.0)) * 0.25 if t > 2.8 and t < 4.6 else 0.0
+	if t > 16.5:
+		a.t = -1.0
+
+
+func _click_broken_lorry(a: Dictionary) -> void:
+	for k in 3:
+		_after(a, 0.1 + 0.8 * k, func(): _sound(a, "notch", 2.0, 0.55); _sound(a, "chuff_slow_%d" % k, 2.0, 1.7))
+	for k in 42:          # running, after a fashion
+		_after(a, 2.6 + k * 0.29 + randf_range(0.0, 0.05), func(): _sound(a, "chuff_mid_%d" % (k % 4), -5.0, 2.1))
+	_after(a, 15.0, func():
+		_sound(a, "impact_1", 2.0, 1.2)
+		for k in 14:
+			game.plume.puff(a.node.to_global(Vector3(2.5, 1.7, 0)), Vector3(randf_range(-1, 1), randf_range(1.5, 3.5), randf_range(-1, 1)), 2.6, 0.5, 1.4, 0.15, 0.8, 0.5))
+
+
+# --- the crane on the quay ------------------------------------------------
+
+const SHIP := PI / 2.0        # which way the jib points, over the water and over the quay
+const SHORE := -PI / 2.0
+const LOW := 8.15             # how much rope reaches the ground, and how much into the ship
+const HOLD := 7.5
+
+
+func _set_harbour_crane(a: Dictionary) -> void:
+	a.jib = game._put("crane_jib", Vector3(0, 3.1, 0), -SHIP, a.node)
+	a.rope = _rope(a.jib, 0.05)
+	a.crate = game._put("crate", Vector3.ZERO, 0.0, a.node)
+	a.aboard = true                     # where the crate is waiting
+	a.long = 3.0
+	a.wait = 14.0
+	a.crate.position = _hook(a, -SHIP, HOLD)
+
+
+func _hook(a: Dictionary, turn: float, long: float) -> Vector3:
+	return Vector3(0, 3.1 + 6.6 - long, 0) + Vector3(8.2, 0, 0).rotated(Vector3.UP, turn)
+
+
+func _run_harbour_crane(a: Dictionary, delta: float) -> void:
+	if a.t < 0.0:
+		a.wait -= delta
+		if a.wait < 0.0:
+			a.t = 0.0
+			a.n += 1
+		return
+	var from: float = -SHIP if a.aboard else -SHORE
+	var to: float = -SHORE if a.aboard else -SHIP
+	var down: float = HOLD if a.aboard else LOW
+	var land_at: float = LOW if a.aboard else HOLD
+	var t: float = a.t
+	# round to the load, down, up, round, down, and up again
+	var turn: float = a.jib.rotation.y
+	if t < 4.0:
+		turn = lerp_angle(a.get("was", turn), from, smoothstep(0.0, 4.0, t))
+	elif t < 11.0:
+		turn = from
+	elif t < 17.0:
+		turn = lerpf(from, to, smoothstep(11.0, 17.0, t))
+	a.jib.rotation.y = turn
+	a.long = lerpf(3.0, down, smoothstep(4.0, 7.0, t) - smoothstep(8.0, 11.0, t)) if t < 14.0 else lerpf(3.0, land_at, smoothstep(17.0, 20.0, t) - smoothstep(21.0, 24.0, t))
+	_stretch(a.rope, Vector3(8.2, 6.6, 0), a.long)
+	if t > 7.5 and t < 20.5:
+		a.crate.position = _hook(a, turn, a.long)
+		a.crate.rotation.y = turn
+	if t > 24.0:
+		a.was = turn
+		a.aboard = not a.aboard
+		a.t = -1.0
+		a.wait = randf_range(25.0, 60.0)
+
+
+func _click_harbour_crane(a: Dictionary) -> void:
+	_sound(a, "notch", 0.0, 0.8, Vector3(0, 4, 0))
+	_after(a, 7.5, func(): _sound(a, "crate", 0.0, 1.0))
+	_after(a, 20.4, func(): _sound(a, "crate", 2.0, 0.9))
+
+
+# --- boats ----------------------------------------------------------------
+
+func _bob(a: Dictionary, much: float) -> void:
+	var p: Transform3D = game.scenery.place(a.item)
+	p.origin.y += 0.07 * much * sin(a.time * 0.9)
+	a.node.transform = p * Transform3D(Basis.from_euler(Vector3(0.035 * much * sin(a.time * 0.73), 0, 0.02 * much * sin(a.time * 0.57 + 1.0))), Vector3.ZERO)
+
+
+func _run_rowing_boat(a: Dictionary, _delta: float) -> void:
+	_bob(a, 1.3)
+
+
+func _set_fishing_boat(a: Dictionary) -> void:
+	a.gulls = []
+	for k in 4:
+		var g: Node3D = game._put("gull", Vector3.ZERO, 0.0, self)
+		a.gulls.append([g, g.find_child("WingL*", true, false), g.find_child("WingR*", true, false), k * 1.6 + randf()])
+		a.node.tree_exiting.connect(g.queue_free)
+
+
+func _run_fishing_boat(a: Dictionary, _delta: float) -> void:
+	_bob(a, 1.0)
+	var fuss := 0.0 if a.t < 0.0 else smoothstep(0.0, 0.8, a.t) * (1.0 - smoothstep(5.0, 9.0, a.t))
+	if a.t > 9.0:
+		a.t = -1.0
+	a.spin = a.get("spin", 0.0) + _delta * (0.45 + 1.1 * fuss)
+	for g in a.gulls:
+		var q: float = a.spin + g[3]
+		var r := 4.5 + 2.0 * sin(g[3] * 5.0) + 4.0 * fuss
+		var up := 7.5 + 1.5 * sin(q * 1.3 + g[3]) + 3.5 * fuss
+		g[0].global_position = a.node.global_position + Vector3(cos(q) * r, up, sin(q) * r)
+		g[0].rotation = Vector3(-0.3, -q - PI / 2.0, 0)
+		var beat := sin(a.time * (9.0 + 5.0 * fuss) + g[3] * 9.0) * (0.55 if fuss > 0.1 or fmod(a.time + g[3] * 3.0, 7.0) < 3.0 else 0.08)
+		g[1].rotation.x = -beat - 0.1
+		g[2].rotation.x = beat + 0.1
+
+
+func _click_fishing_boat(a: Dictionary) -> void:
+	_blast(a, 0.5, 0.72, 0.0)
+	_after(a, 0.95, func(): _blast(a, 0.9, 0.72, 0.0))
+
+
+func _run_puffer(a: Dictionary, delta: float) -> void:
+	_bob(a, 0.35)
+	a.next = a.get("next", 0.0) - delta
+	if a.next < 0.0 and game.cam.position.distance_to(a.node.global_position) < 260.0:
+		a.next = 0.45 if a.t < 0.0 else 0.1
+		game.plume.puff(a.node.to_global(Vector3(-7.7, 6.2, 0)), Vector3(0.3, 1.5 if a.t < 0.0 else 3.2, 0.1), 3.4, 0.45, 0.9, 0.55, 0.35 if a.t < 0.0 else 0.6, 0.6)
+	if a.t > 4.0:
+		a.t = -1.0
+
+
+func _click_puffer(a: Dictionary) -> void:
+	_blast(a, 1.9, 0.42, 3.0)
+
+
+# --- what is under the buoy -----------------------------------------------
+
+func _set_buoy(a: Dictionary) -> void:
+	a.beast = game._put("serpent", Vector3.ZERO, 0.0, self)
+	a.beast.visible = false
+	a.node.tree_exiting.connect(a.beast.queue_free)
+
+
+func _run_buoy(a: Dictionary, _delta: float) -> void:
+	_bob(a, 2.2)
+	var t: float = a.t
+	a.beast.visible = t >= 0.0
+	if t < 0.0:
+		return
+	var up := smoothstep(0.4, 2.4, t) * (1.0 - smoothstep(8.5, 10.5, t))
+	var home: Vector3 = game.scenery.place(a.item).origin
+	a.beast.position = home + Vector3(-3.0, lerpf(-5.6, 0.1 * sin(t * 2.0), up), 0.6)
+	# a look one way, a look the other, and then straight at whoever is watching
+	var eye: Vector3 = game.cam.global_position - a.beast.position
+	var stare := atan2(-eye.z, eye.x)
+	a.beast.rotation.y = lerp_angle(stare + 1.5 * sin((t - 2.0) * 1.3), stare, smoothstep(5.6, 6.6, t))
+	a.beast.rotation.z = 0.06 * sin(t * 1.7)
+	if t > 11.0:
+		a.t = -1.0
+
+
+func _click_buoy(a: Dictionary) -> void:
+	_sound(a, "chime", -8.0, 1.5)
+	_after(a, 0.8, func(): _sound(a, "splash", 4.0, 0.6))
+	_after(a, 9.4, func(): _sound(a, "splash", 4.0, 0.7))
+
+
+# --- and in the field -----------------------------------------------------
+
+func _set_scarecrow(a: Dictionary) -> void:
+	a.hat = game._put("hat", Vector3(0, 1.86, 0), 0.0, a.node.get_child(0))
+
+
+## Nobody is there to be polite to, of course. It is only the wind.
+func _run_scarecrow(a: Dictionary, _delta: float) -> void:
+	var lift := 0.0 if a.t < 0.0 else smoothstep(0.1, 0.6, a.t) * (1.0 - smoothstep(1.6, 2.2, a.t))
+	a.hat.position = Vector3(0.10 * lift, 1.86 + 0.42 * lift, 0)
+	a.hat.rotation.z = -0.5 * lift
+	a.node.get_child(0).rotation.z = -0.16 * lift + 0.02 * sin(a.time * 1.1)
+	if a.t > 2.6:
+		a.t = -1.0
+
+
+func _click_scarecrow(a: Dictionary) -> void:
+	_sound(a, "card_0", 0.0, 0.8)
+
+
+# --- light and water ------------------------------------------------------
+
+func _set_lighthouse(a: Dictionary) -> void:
+	a.beams = Node3D.new()
+	a.beams.position = Vector3(0, 13.7, 0)
+	a.node.add_child(a.beams)
+	var s := SpotLight3D.new()
+	s.rotation = Vector3(-0.13, 0, 0)
+	s.spot_range = 190.0
+	s.spot_angle = 9.0
+	s.spot_attenuation = 0.5
+	s.light_color = Color("ffe9bd")
+	s.visible = false
+	a.beams.add_child(s)
+	a.beam = s
+
+
+func _run_lighthouse(a: Dictionary, _delta: float) -> void:
+	a.beam.visible = game.evening > 0.3
+	a.beam.light_energy = 60.0 * game.evening
+
+
+func _set_mill(a: Dictionary) -> void:
+	a.wheel = game._put("mill_wheel", Vector3(0.6, 1.45, -7.15), 0.0, a.node)
+
+
+func _run_mill(a: Dictionary, _delta: float) -> void:
+	a.wheel.rotation.z = a.time * 0.5

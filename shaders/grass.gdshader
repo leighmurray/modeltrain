@@ -13,12 +13,22 @@ uniform float lift = 0.0;
 uniform vec2 origin = vec2(-122.0, -61.0);
 const float STEP = 0.75;
 uniform ivec2 size = ivec2(326, 170);
+uniform int pools = 0;              // tables cut low, and the level of the water on each
+uniform vec4 pool_at[6];
+uniform float pool_y[6];
 varying float up;
 varying vec3 world;
 varying flat float who;
 
 float h(ivec2 c) {
 	return texelFetch(land_h, clamp(c, ivec2(0), size - 1), 0).r;
+}
+
+float water_level(vec2 p) {
+	for (int i = 0; i < pools; i++) {
+		if (p.x > pool_at[i].x && p.y > pool_at[i].y && p.x < pool_at[i].z && p.y < pool_at[i].w) return pool_y[i];
+	}
+	return -0.75;
 }
 
 void vertex() {
@@ -29,7 +39,7 @@ void vertex() {
 	float y = mix(mix(a, b, f.x), mix(d, e, f.x), f.y);
 	float slope = length(vec2(b - a + e - d, d - a + e - b)) / (2.0 * STEP);
 	vec4 mask = textureLod(land_m, (g + 0.5) / vec2(size), 0.0);
-	float grows = mask.r * smoothstep(1.9, 3.4, mask.a * 8.0) * smoothstep(1.25, 0.75, slope) * step(-0.7, y);
+	float grows = mask.r * smoothstep(1.9, 3.4, mask.a * 8.0) * smoothstep(1.25, 0.75, slope) * step(0.05, y - water_level(MODEL_MATRIX[3].xz));
 	float luck = fract(sin(dot(floor(MODEL_MATRIX[3].xz * 64.0), vec2(12.9898, 78.233))) * 43758.5453);
 	up = clamp(VERTEX.y, 0.0, 1.0);
 	who = fract(luck * 91.7);

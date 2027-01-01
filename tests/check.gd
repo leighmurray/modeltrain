@@ -5,6 +5,8 @@ extends SceneTree
 var fails := 0
 
 
+const FIRST := [558, 22, 2, 1, 1485.5, -1361.3, 15291.0]      # Elderwick added up: things, kinds, trains, tables, track, where things stand, land
+
 func ok(good: bool, what: String) -> void:
 	print(("ok    " if good else "FAIL  ") + what)
 	if not good:
@@ -466,7 +468,7 @@ func _building(m) -> void:
 	b.kind = "halt"
 	b.under = plan.at(5, 60.0) + Vector2(0, -3)
 	var s: Array = b._spot()
-	ok(s.size() == 2 and absf(plan.nearest(s[0], 5.0)[0] - 1.9) < 0.05, "a halt lines up beside the track")
+	ok(s.size() == 4 and s[2] == 0.0 and absf(plan.nearest(s[0], 5.0)[0] - 1.9) < 0.05, "a halt lines up beside the track")
 	b.pick("track")
 
 	goods[1].load = {"cargo": "coal"}
@@ -1105,11 +1107,13 @@ func _initialize() -> void:
 				ok(false, "edges %s and %s meet" % [from, to])
 	ok(r.trains.size() == 2 and passenger.size() == 3, "two trains on the layout")
 
-	var half := OS.get_cmdline_user_args()      # "-- first", "-- second" or "-- crews" to run them side by side
+	var half := OS.get_cmdline_user_args()      # "-- first", "-- second" and so on, to run them side by side
 	if half.is_empty() or half.has("first"):
 		await _first(m)
 	if half.is_empty() or half.has("second"):
 		await _second(m)
+	if half.is_empty() or half.has("third"):
+		await _third(m)
 	if half.is_empty() or half.has("crews"):
 		var ids := {}
 		for i in m.scenery.items.values():
@@ -1118,6 +1122,8 @@ func _initialize() -> void:
 		_carrying(m, ids)
 		_pushing(m, ids)
 		_sharing(m)
+	if half.is_empty() or half.has("harbour"):
+		await _harbour(m)
 	print("%d failed" % fails)
 	quit(1 if fails else 0)
 
@@ -1203,9 +1209,240 @@ func _second(m) -> void:
 	_building(m)
 	await process_frame
 	await _more_tables(m)
-	await process_frame
+
+
+func _third(m) -> void:
 	_turning(m)
 	await process_frame
 	await _working(m)
 	_sounds(m)
 	await _controls(m)
+
+
+## The harbour line: height, bridges, and a train all the way there and back.
+func _harbour(m) -> void:
+	m.start_again("harbour")
+	var plan = m.plan
+	var land = m.land
+	passenger = m.railway.trains[0].cars.duplicate()
+	goods = m.railway.trains[1].cars.duplicate()
+	var steep := 0.0
+	var tight := INF
+	var sharp := -1
+	var bumps := 0.0
+	for e in plan.alive():
+		steep = maxf(steep, TrackPlan.steepest(plan.edges[e].up, plan.edges[e].len))
+		if TrackPlan.tightest(plan.edges[e].pts) < tight:
+			tight = TrackPlan.tightest(plan.edges[e].pts)
+			sharp = e
+		for end in [Vector2i(e, 0), Vector2i(e, 1)]:
+			for o in plan.links[end]:
+				bumps = maxf(bumps, absf(plan.end_up(end) - plan.end_up(o)))
+	ok(steep < 0.045 and steep > 0.02 and bumps < 0.05, "the line climbs, no steeper than 1 in %d, without a step (%.3f cm)" % [roundi(1.0 / steep), bumps])
+	ok(tight > 29.5, "no curve is too sharp (%.1f cm, on track %d)" % [tight, sharp])
+	ok(plan.open_ends().size() == 3, "all of it is joined up (%d loose ends)" % plan.open_ends().size())
+	var tall := 0.0
+	var least := INF
+	for e in plan.alive():
+		for d in range(0, int(plan.edges[e].len), 2):
+			var p: Vector2 = plan.at(e, d)
+			tall = maxf(tall, plan.up(e, d) - land.at(p.x, p.y))
+			for o in plan.alive():
+				if o != e and not plan.edges[o].up.is_empty():
+					var hit: Array = plan.nearest(p, 2.0, 1 << 30, e, plan.up(e, d) + 12.0, 10.0)
+					if not hit.is_empty():
+						least = minf(least, plan.up(hit[1], hit[2]) - plan.up(e, d))
+	ok(tall > 9.0, "the viaduct stands %.1f cm above the river bed" % tall)
+	ok(least > TrackPlan.CLEARANCE and least < 20.0, "and the river line passes beneath it with room to spare (%.1f cm)" % least)
+	var sunk := 0
+	for e in plan.alive():
+		for d in range(0, int(plan.edges[e].len), 3):
+			var p: Vector2 = plan.at(e, d)
+			if not plan.bridged(e, d) and plan.edges[e].laid and not plan.edges[e].has("bridge") and absf(land.at(p.x, p.y) - plan.up(e, d)) > 0.3:
+				sunk += 1
+	ok(sunk == 0, "the land meets the track everywhere else (%d places it does not)" % sunk)
+	await _level_clear(m)
+	_slopes(m)
+	_stories(m)
+	# all of it comes back from a saved game
+	m.start_again("harbour")
+	var kept: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
+	var deck: float = plan.up(11, 200.0)
+	m.start_again("bare")
+	ok(land.deep.is_empty() and m.land.boards.size() == 1, "a bare board has no harbour about it")
+	m.from_dict(kept)
+	ok(land.deep.size() == 2 and absf(m.plan.up(11, 200.0) - deck) < 0.001 and m.plan.bridged(11, 120.0) and m.railway.trains.size() == 4, "the harbour, its bridges and four trains are all saved")
+	_busy(m)
+	_by_hand(m)
+	_first_built(m)
+	# and the harbour can be joined on to a layout that is already in use
+	var mine := {}
+	for i in m.scenery.items.values():
+		mine[i.id] = i.kind
+	m.add_harbour()
+	var lost: Array = mine.keys().filter(func(id): return not m.scenery.items.has(id) or m.scenery.items[id].kind != mine[id])
+	ok(m.land.boards.size() == 3 and m.railway.trains.size() == 4 and lost.size() < 25 and lost.all(func(id): return mine[id] in ["tree0", "tree1", "tree2", "bush", "fence"]), "the harbour joins on to an old layout, clearing only %d bushes and trees from its path" % lost.size())
+	m.add_harbour()
+	ok(m.land.boards.size() == 3, "but only once")
+
+
+## Nothing stands in the way of a train, at whatever height the track is.
+func _level_clear(m) -> void:
+	await physics_frame
+	await physics_frame
+	var space: PhysicsDirectSpaceState3D = m.get_world_3d().direct_space_state
+	var skip: Array = m.railway.vehicles.map(func(v): return v.body.get_rid())
+	for s in m.works.stops.values():
+		skip.append(s[0].get_rid())
+	var found := {}
+	for e in m.plan.alive():
+		for x in int(m.plan.edges[e].len) - 1:
+			var a: Vector2 = m.plan.at(e, x)
+			var b: Vector2 = m.plan.at(e, x + 1.0)
+			var n := (b - a).orthogonal().normalized()
+			for w in [-1.6, 0.0, 1.6]:
+				for y in [1.2, 3.0, 4.9]:
+					var q := PhysicsRayQueryParameters3D.create(Vector3(a.x + n.x * w, y + m.plan.up(e, x), a.y + n.y * w), Vector3(b.x + n.x * w, y + m.plan.up(e, x + 1.0), b.y + n.y * w))
+					q.exclude = skip
+					if space.intersect_ray(q):
+						found["track %d at %d cm, %s" % [e, x, a.round()]] = true
+	ok(found.is_empty(), "every track is clear at its own level %s" % [found.keys().slice(0, 6)])
+
+
+## Climbing: an engine pulls up the bank, stands on it, and runs back if it is let go.
+func _slopes(m) -> void:
+	var b = m.builder
+	var l: float = m.plan.edges[11].len
+	lay(m, [[passenger, 11, -1, l - 150.0]])
+	var t = m.railway.trains[0]
+	passenger[0].reverser = 1.0
+	passenger[0].brake = 0.0
+	passenger[0].regulator = 0.0
+	run(m, 2.0)
+	ok(t.speed == 0.0 and t.slope() > 0.02, "a train stands still on the bank (1 in %d)" % roundi(1.0 / maxf(t.slope(), 0.001)))
+	var low: float = t.place(0.0).y
+	passenger[0].regulator = 0.7
+	run(m, 12.0)
+	ok(t.place(0.0).y > low + 1.0 and not m.railway.is_wrecked(), "and climbs it (%.1f cm higher, at %.1f cm/s)" % [t.place(0.0).y - low, t.speed])
+	var tilt: float = absf(passenger[0].body.global_basis.x.y)
+	ok(tilt > 0.02, "its body tilts with the track")
+	# the building tools know about height
+	var pts := TrackPlan.even(PackedVector2Array([Vector2(-60, 0), Vector2(0, 0)]))
+	ok("steep" in b._fault(pts, {}, {}, TrackPlan.climb(pts, [[5.0, 0.0], [55.0, 6.0]])), "too steep a climb is refused")
+	pts = TrackPlan.even(PackedVector2Array([Vector2(118, 20), Vector2(204, 20)]))
+	var flat := PackedFloat32Array()
+	flat.resize(pts.size())
+	flat.fill(m.plan.up(14, 120.0) + 3.0)
+	ok("above or below" in b._fault(pts, {}, {}, flat), "and crossing without headroom (%s)" % b._fault(pts, {}, {}, flat))
+	flat.fill(m.plan.up(14, 120.0) + 8.0)
+	ok(not "track" in b._fault(pts, {}, {}, flat).replace("Too sharp", ""), "but crossing well above is allowed")
+
+
+## Stop-motion: props move fifteen times a second while the world runs on, and climbing track can be laid.
+func _by_hand(m) -> void:
+	var boat: Node3D = m.scenery.nodes[m.scenery.of("puffer")[0].id]
+	var moves := []
+	for on in [true, false]:
+		m.stop_motion = on
+		m.frame = 0.0
+		var n := 0
+		for i in 60:
+			var was := boat.transform
+			m._props(DT)
+			n += 0 if boat.transform == was else 1
+		moves.append(n)
+	m.stop_motion = true
+	ok(absi(moves[0] - 15) <= 1 and moves[1] >= 58, "props move %d times a second in stop-motion, and %d without it" % moves)
+	m.start_again("bare")
+	var b = m.builder
+	b._stop_track()
+	b.climb = 3.0
+	b.start = b._snap(Vector2(-50, -10))
+	b.under = Vector2(45, -10)
+	var p: Dictionary = b._propose()
+	ok(p.why == "" and absf(p.ups[-1] - 3.0) < 0.01, "track can be laid uphill (%s)" % p.why)
+	var end: Vector2i = b.lay(p.pts, b.start, p.b, p.ups, p.span)
+	ok(absf(m.plan.end_up(end) - 3.0) < 0.01 and absf(b._snap(m.plan.end_pos(end)).up - 3.0) < 0.01, "and the next piece starts from that height")
+	b.undo()
+	b.climb = 0.0
+	b._stop_track()
+
+
+## Every little scene does its turn when clicked, and settles again.
+func _stories(m) -> void:
+	var s = m.stories
+	s.run(DT)
+	var by := {}
+	for id in s.acts:
+		if not by.has(s.acts[id].kind):
+			by[s.acts[id].kind] = id
+	ok(s.CAST.keys().all(func(k): return by.has(k)), "all %d little scenes are out on the layout" % s.CAST.size())
+	var caught := []
+	for k in 2:
+		s.click(by.angler)
+		for i in 60 * 3:
+			s.run(DT)
+		for what in s.acts[by.angler].things:
+			if s.acts[by.angler].things[what].visible:
+				caught.append(what)
+		for i in 60 * 6:
+			s.run(DT)
+	ok(caught == ["fish", "boot"], "the angler lands a fish, and then a boot")
+	var crane: Dictionary = s.acts[by.harbour_crane]
+	var was: Vector3 = crane.crate.position
+	for k in by:
+		s.click(by[k])
+	var seen := false
+	for i in 60 * 30:
+		s.run(DT)
+		seen = seen or s.acts[by.buoy].beast.visible and s.acts[by.buoy].beast.position.y > m.land.water(Vector2i(1, 1)) - 0.5
+	ok(crane.crate.position.distance_to(was) > 10.0, "the crane moves a crate from ship to shore")
+	ok(seen and not s.acts[by.buoy].beast.visible, "something comes up by the buoy, and goes away again")
+	ok(s.acts.values().all(func(a): return a.t < 0.0 or a.kind == "harbour_crane"), "and everything settles down afterwards")
+	m.cam.look_at_from_position(Vector3(287, 20, 110), Vector3(287, -3, 78))
+	ok(s.find(m.cam, m.cam.unproject_position(s.acts[by.wedding].node.to_global(Vector3(0, 1.4, 0.4)))) == by.wedding, "the pointer finds the wedding")
+
+
+## Four crews at once, all over the line.
+func _busy(m) -> void:
+	for e in m.engines:
+		e.crew = true
+	var gone := {}
+	var still := {}
+	var worst := 0.0
+	var high := -INF
+	var low := INF
+	for i in 60 * 150:
+		m.crew.run(DT)
+		m.railway.step(DT)
+		m._pose_all()
+		m._props(DT)
+		for e in m.engines:
+			gone[e] = gone.get(e, 0.0) + absf(e.speed) * DT
+			still[e] = still.get(e, 0.0) + DT if absf(e.speed) < 0.05 else 0.0
+			worst = maxf(worst, still[e])
+			high = maxf(high, e.body.global_position.y)
+			low = minf(low, e.body.global_position.y)
+	ok(not m.railway.is_wrecked() and m.railway.trains.size() == 4 and gone.values().min() > 250.0 and worst < 75.0, "four crews keep out of each other's way (%s cm, longest wait %d s)" % [gone.values().map(func(x): return int(x)), worst])
+	ok(high - low > 5.0, "and go up and down the line (%.1f cm between them)" % (high - low))
+
+
+## Elderwick is kept just as it was when all this began. If this fails, the change has reached
+## somewhere that it should not: put the original back, rather than altering the figures here.
+func _first_built(m) -> void:
+	m.start_again("elderwick")
+	var track := 0.0
+	for e in m.plan.alive():
+		track += m.plan.edges[e].len
+		for p in m.plan.edges[e].pts:
+			track += p.x * 0.01 + p.y * 0.02
+	var things := 0.0
+	var kinds := {}
+	for i in m.scenery.items.values():
+		things += i.x + i.z * 2.0 + i.turn + i.scale
+		kinds[i.kind] = kinds.get(i.kind, 0) + 1
+	var ground := 0.0
+	for k in range(0, m.land.height.size(), 7):
+		ground += m.land.height[k]
+	var found := [m.scenery.items.size(), kinds.size(), m.railway.trains.size(), m.land.boards.size(), snappedf(track, 0.1), snappedf(things, 0.1), snappedf(ground, 0.1)]
+	ok(found.size() == FIRST.size() and range(FIRST.size()).all(func(k): return absf(found[k] - FIRST[k]) < 0.15 + absf(FIRST[k]) * 0.00001), "Elderwick is still as first built %s" % [found])

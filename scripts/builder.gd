@@ -2,13 +2,14 @@ extends Node3D
 ## Building mode: the tools for laying track, placing things and shaping the land.
 
 const TrackPlan = preload("res://scripts/track.gd")
+const Bridges = preload("res://scripts/bridges.gd")
 const Trackwork = preload("res://scripts/trackwork.gd")
 const Scenery = preload("res://scripts/scenery.gd")
 const MIN_RADIUS := 30.0
 const BESIDE := 5.2             # spacing of parallel tracks
 const TABLE_HELP := "Turntable: Q and E turn it, click to put it down. Then lay track up to its edge."
 const HELP := {
-	"track": "Click to start, then click to lay. It joins on to track it touches. Right-click to finish.",
+	"track": "Click to start, then click to lay. It joins on to track it touches. Higher and Lower make it climb. Right-click to finish.",
 	"place": "Click to put it down. Q and E turn it.",
 	"land": "Drag to shape the land. Dig low enough and it fills with water.",
 	"remove": "Click anything to take it away. Track must be empty.",
@@ -39,12 +40,14 @@ var held := false
 var level_at := 0.0
 var last := Vector2.INF
 var under := Vector2.INF        # the pointer, on the land
+var climb := 0.0                # how high the next piece is to finish, above the usual level
 var plan_now := {}              # the piece of track being shown
 
 var tray: PanelContainer
 var tabs: HBoxContainer
 var shelf: HBoxContainer
 var hint: Label
+var level_sign: Label
 
 
 func setup(g) -> void:
@@ -100,7 +103,7 @@ func build_ui(ui: Control) -> void:
 	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
 	tabs.add_theme_constant_override("separation", 8)
 	col.add_child(tabs)
-	for row in [["Track", "track", ""], ["Railway", "place", "Railway"], ["Industry", "place", "Industry"], ["Village", "place", "Village"], ["Country", "place", "Country"], ["Land", "land", ""], ["Tables", "table", ""], ["Remove", "remove", ""]]:
+	for row in [["Track", "track", ""], ["Railway", "place", "Railway"], ["Industry", "place", "Industry"], ["Village", "place", "Village"], ["Harbour", "place", "Harbour"], ["Country", "place", "Country"], ["Land", "land", ""], ["Tables", "table", ""], ["Remove", "remove", ""]]:
 		game._plate(tabs, row[0], func(): pick(row[1], row[2]), 124)
 	game._plate(tabs, "Undo", undo, 110)
 	game._plate(tabs, "New", _ask_new, 110)
@@ -120,6 +123,16 @@ func pick(what: String, group := "") -> void:
 					first = k
 				_card(k, spec)
 		choose(first)
+	elif what == "track":
+		climb = 0.0
+		game._plate(shelf, "Lower", func(): _climb(-1.0), 120)
+		level_sign = Label.new()
+		level_sign.custom_minimum_size = Vector2(250, 40)
+		level_sign.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		level_sign.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		shelf.add_child(level_sign)
+		game._plate(shelf, "Higher", func(): _climb(1.0), 120)
+		_climb(0.0)
 	elif what == "land":
 		for row in LAND:
 			game._plate(shelf, row[1], func(): brush = row[0], 112)
@@ -132,7 +145,7 @@ func pick(what: String, group := "") -> void:
 		s.value_changed.connect(func(v): brush_size = v)
 		shelf.add_child(s)
 	elif what == "table":
-		for row in [["fields", "Fields"], ["hills", "Hills"], ["lake", "Lake"], ["away", "Take one away"]]:
+		for row in [["fields", "Fields"], ["hills", "Hills"], ["lake", "Lake"], ["harbour", "Harbour"], ["away", "Take one away"]]:
 			game._plate(shelf, row[1], func(): _choose_land(row[0]), 190 if row[0] == "away" else 130)
 		style = "fields"
 		game.set_view(0)
@@ -144,6 +157,10 @@ func pick(what: String, group := "") -> void:
 
 
 func _choose_land(what: String) -> void:
+	if what == "harbour":            # two tables, which have a place of their own
+		game.add_harbour()
+		_show_places()
+		return
 	style = what
 	hint.text = "Click a table to take it away. It must have no track on it." if what == "away" else HELP.table
 	_show_places()
@@ -215,7 +232,7 @@ func _card(k: String, spec: Dictionary) -> void:
 	game.paper(b)
 	b.pressed.connect(func(): choose(k))
 	shelf.add_child(b)
-	game.studio.shoot(k, {}, func(t): if is_instance_valid(b): b.icon = t)
+	game.studio.shoot(Scenery.KINDS[k].get("model", k), {}, func(t): if is_instance_valid(b): b.icon = t)
 
 
 func choose(k: String) -> void:
@@ -242,6 +259,7 @@ func _ask_new() -> void:
 	for c in shelf.get_children():
 		c.queue_free()
 	hint.text = "Start again? This clears the layout you have now."
+	game._plate(shelf, "Elderwick and the harbour", func(): game.start_again("harbour"), 310)
 	game._plate(shelf, "Elderwick, as first built", func(): game.start_again("elderwick"), 300)
 	game._plate(shelf, "A bare board", func(): game.start_again("bare"), 200)
 	game._plate(shelf, "Keep this one", func(): pick("track"), 200)
@@ -381,15 +399,17 @@ func _spot() -> Array:
 func _show_ghost() -> void:
 	if ghost_kind != kind:
 		_drop_ghost()
-		ghost = game._put(kind, Vector3.ZERO, 0.0, self)
+		ghost = game._put(Scenery.KINDS[kind].get("model", kind), Vector3.ZERO, 0.0, self)
 		ghost_kind = kind
 	var s := _spot()
 	ghost.visible = not s.is_empty()
 	if s.is_empty():
 		return
-	var y: float = 0.0 if Scenery.KINDS[kind].has("snap") or Scenery.KINDS[kind].has("level") else game.land.at(s[0].x, s[0].y)
+	var y: float = s[2] if Scenery.KINDS[kind].has("snap") else game.land.water(game.land.table_at(s[0])) + Scenery.KINDS[kind].above if Scenery.KINDS[kind].has("above") else 0.0 if Scenery.KINDS[kind].has("level") else game.land.at(s[0].x, s[0].y)
 	ghost.transform = Transform3D(Basis(Vector3.UP, s[1]), Vector3(s[0].x, y, s[0].y))
 	var why: String = game.scenery.fits(kind, s[0], s[1])
+	if why == "" and s.size() > 2:
+		why = game.scenery.track_unfit(kind, s[3])
 	for m in ghost.find_children("*", "MeshInstance3D", true, false):
 		m.material_overlay = good if why == "" else bad
 
@@ -400,6 +420,8 @@ func _place() -> void:
 		game.say("%s goes beside a track" % Scenery.label(kind))
 		return
 	var why: String = game.scenery.fits(kind, s[0], s[1])
+	if why == "" and s.size() > 2:
+		why = game.scenery.track_unfit(kind, s[3])
 	if why != "":
 		if last == Vector2.INF:
 			game.say(why)
@@ -410,7 +432,7 @@ func _place() -> void:
 	var op := {"what": "add", "gone": []}
 	if spec.get("flat", false) or spec.has("snap") or spec.has("level"):
 		op.base = game.land.base.duplicate()
-		var y: float = 0.0 if spec.has("snap") else game.land.at(s[0].x, s[0].y)
+		var y: float = s[2] if spec.has("snap") else game.land.at(s[0].x, s[0].y)
 		if spec.has("level"):
 			game.land.sink(s[0], true)
 		else:
@@ -424,7 +446,7 @@ func _place() -> void:
 					op.gone.append(i)
 		for i in op.gone:
 			game.scenery.remove(i.id)
-	var extra := {}
+	var extra := {"y": s[2]} if spec.has("snap") else {}
 	if spec.get("many", false):
 		extra = {"scale": randf_range(0.72, 1.15), "tint": Color(randf_range(0.8, 1.2), randf_range(0.85, 1.1), randf_range(0.75, 1.05))}
 	op.id = game.scenery.add(kind, s[0].x, s[0].y, randf() * TAU if spec.get("many", false) else s[1], extra).id
@@ -508,7 +530,7 @@ func _lift(e: int) -> void:
 
 
 func _press_land() -> void:
-	game.land.relay(game.plan.alive().filter(func(i): return game.plan.edges[i].laid).map(func(i): return game.plan.edges[i].pts))
+	game.land.relay(game.plan.alive().filter(func(i): return game.plan.edges[i].laid).map(func(i): return game.plan.edges[i]))
 	game.land.push()
 	game.land.solidify()
 	game.scenery.settle()
@@ -597,12 +619,19 @@ func heal(e: int) -> void:
 	for k in 2:
 		var mine := Vector2i(e, k)
 		for o in plan.links.keys():
-			if o.x != e and plan.edges[o.x] and plan.end_pos(o).distance_to(plan.end_pos(mine)) < 0.06 and plan.end_heading(o).dot(plan.end_heading(mine)) < -0.97:
+			if o.x != e and plan.edges[o.x] and plan.end_pos(o).distance_to(plan.end_pos(mine)) < 0.06 and absf(plan.end_up(o) - plan.end_up(mine)) < 0.3 and plan.end_heading(o).dot(plan.end_heading(mine)) < -0.97:
 				plan.connect_ends(mine, o)
 	plan.refresh()
 
 
 # --- track ----------------------------------------------------------------
+
+## Choose how high the next piece of track is to end.
+func _climb(by: float) -> void:
+	climb = clampf(climb + by, -9.0, 18.0)
+	if is_instance_valid(level_sign):
+		level_sign.text = "On the level" if climb == 0.0 else "%d cm %s" % [absf(climb), "up" if climb > 0.0 else "down"]
+
 
 func _stop_track() -> void:
 	start = {}
@@ -621,17 +650,17 @@ func _snap(p: Vector2) -> Dictionary:
 			for half in 2:
 				if absf(angle_difference(way.angle(), a + PI * half)) < 0.16:
 					way = Vector2.from_angle(a + PI * half)
-			return {"at": c + way * game.tables.R, "way": way, "table": id}
+			return {"at": c + way * game.tables.R, "way": way, "table": id, "up": 0.0}
 	for end in plan.open_ends():
 		if plan.end_pos(end).distance_to(p) < 3.2:
-			return {"at": plan.end_pos(end), "end": end, "way": plan.end_heading(end)}
+			return {"at": plan.end_pos(end), "end": end, "way": plan.end_heading(end), "up": plan.end_up(end)}
 	var hit: Array = plan.nearest(p, 7.0)
 	if not hit.is_empty() and not game.hidden(hit[3]):
 		if hit[0] < 2.0:
-			return {"at": hit[3], "edge": hit[1], "along": hit[2], "line": plan.heading(hit[1], hit[2])}
+			return {"at": hit[3], "edge": hit[1], "along": hit[2], "line": plan.heading(hit[1], hit[2]), "up": plan.up(hit[1], hit[2])}
 		if absf(hit[0] - BESIDE) < 1.3:
 			var side: Vector2 = (p - hit[3]).normalized()
-			return {"at": hit[3] + side * BESIDE, "line": plan.heading(hit[1], hit[2]), "beside": true}
+			return {"at": hit[3] + side * BESIDE, "line": plan.heading(hit[1], hit[2]), "beside": true, "up": plan.up(hit[1], hit[2])}
 	return {"at": p}
 
 
@@ -668,7 +697,16 @@ func _propose() -> Dictionary:
 			best = {"pts": pts, "score": score, "b": b, "hb": hb}
 	if best.is_empty():
 		return {"pts": PackedVector2Array(), "why": "It cannot bend that way"}
-	best.why = _fault(best.pts, a, b)
+	var from: float = a.get("up", 0.0)
+	var to: float = b.up if _joined(b) or b.has("beside") else climb
+	best.ups = PackedFloat32Array()
+	best.span = PackedByteArray()
+	if from != 0.0 or to != 0.0:
+		var l := TrackPlan.measure(best.pts)
+		var clear := minf(14.0, l / 5.0)       # level through the points, where it leaves another track
+		best.ups = TrackPlan.climb(best.pts, [[clear if a.has("edge") else 3.0, from], [l - (clear if b.has("edge") else 3.0), to]])
+		best.span = Bridges.needed(best.pts, best.ups, game.land)
+	best.why = _fault(best.pts, a, b, best.ups)
 	return best
 
 
@@ -676,12 +714,15 @@ func _joined(s: Dictionary) -> bool:
 	return s.has("end") or s.has("edge") or s.has("table")
 
 
-func _fault(pts: PackedVector2Array, a: Dictionary, b: Dictionary) -> String:
+func _fault(pts: PackedVector2Array, a: Dictionary, b: Dictionary, ups := PackedFloat32Array()) -> String:
 	if TrackPlan.tightest(pts) < MIN_RADIUS:
 		return "Too sharp a curve"
 	var l := TrackPlan.measure(pts)
+	if TrackPlan.steepest(ups, l) > TrackPlan.STEEPEST + 0.002:
+		return "Too steep. Make it longer, or climb less"
 	for i in range(0, pts.size(), 3):
 		var p := pts[i]
+		var high: float = 0.0 if ups.is_empty() else ups[i]
 		if not game.land.on_board(p, 4.0):
 			return "Too near the edge of the table. You can join another on, under Tables"
 		if game.has_hill() and game.near_tunnel(p):
@@ -693,9 +734,9 @@ func _fault(pts: PackedVector2Array, a: Dictionary, b: Dictionary) -> String:
 			if out < game.tables.R - 0.1 or out < 13.0 and not mine:
 				return "The turntable is in the way"
 		var away := minf(from_a if _joined(a) else INF, l - from_a if _joined(b) else INF)
-		var hit: Array = game.plan.nearest(p, 4.3)
+		var hit: Array = game.plan.nearest(p, 4.3, 1 << 30, -1, high, TrackPlan.CLEARANCE)
 		if not hit.is_empty() and away > 27.0:
-			return "Too close to another track"
+			return "Too close to another track" if absf(game.plan.up(hit[1], hit[2]) - high) < 2.0 else "It needs to be %d cm above or below the other track" % ceili(TrackPlan.CLEARANCE)
 		var id: int = game.scenery.under(p, 1.7)
 		if id >= 0 and game.scenery.items[id].kind != "turntable" and Scenery.KINDS[game.scenery.items[id].kind].box[0] > 1.5 and game.scenery.items[id].kind != "fence":
 			return "%s is in the way" % Scenery.label(game.scenery.items[id].kind)
@@ -725,12 +766,12 @@ func _show_track() -> void:
 	if start.is_empty():
 		var s := _snap(under)
 		var h: Vector2 = s.get("way", s.get("line", Vector2.RIGHT))
-		Trackwork.surface(m, [Trackwork.sweep(PackedVector2Array([s.at - h * 0.8, s.at + h * 0.8]), 0.0, [Vector2(-1.6, 1.0), Vector2(1.6, 1.0)])], good)
+		Trackwork.surface(m, [Trackwork.sweep(PackedVector2Array([s.at - h * 0.8, s.at + h * 0.8]), 0.0, [Vector2(-1.6, 1.0 + s.get("up", 0.0)), Vector2(1.6, 1.0 + s.get("up", 0.0))])], good)
 		plan_now = {}
 	else:
 		plan_now = _propose()
 		if plan_now.pts.size() > 2:
-			Trackwork.surface(m, [Trackwork.sweep(plan_now.pts, 0.0, [Vector2(-1.5, 1.0), Vector2(1.5, 1.0)])], good if plan_now.why == "" else bad)
+			Trackwork.surface(m, [Trackwork.sweep(plan_now.pts, 0.0, [Vector2(-1.5, 1.0), Vector2(1.5, 1.0)], plan_now.get("ups", PackedFloat32Array()))], good if plan_now.why == "" else bad)
 	ribbon.mesh = m
 
 
@@ -746,23 +787,23 @@ func _click_track() -> void:
 		game.say(plan_now.why)
 		game.sounds.touch("refuse")
 		return
-	var end := lay(plan_now.pts, start, plan_now.b)
+	var end := lay(plan_now.pts, start, plan_now.b, plan_now.ups, plan_now.span)
 	game.sounds.touch("hammer")
 	# carry on from where this piece stopped, unless it has joined something
 	if _joined(plan_now.b):
 		_stop_track()
 	else:
-		start = {"at": game.plan.end_pos(end), "end": end, "way": game.plan.end_heading(end)}
+		start = {"at": game.plan.end_pos(end), "end": end, "way": game.plan.end_heading(end), "up": game.plan.end_up(end)}
 
 
 ## Lay a piece of track, cutting into existing track where it joins. Returns its far end.
-func lay(pts: PackedVector2Array, a := {}, b := {}) -> Vector2i:
+func lay(pts: PackedVector2Array, a := {}, b := {}, ups := PackedFloat32Array(), span := PackedByteArray()) -> Vector2i:
 	var plan: TrackPlan = game.plan
 	var touched: Array = []
 	for s in [a, b]:
 		if s.has("edge"):
 			# an earlier cut may have moved this spot on to another edge
-			var hit: Array = plan.nearest(s.at, 1.0)
+			var hit: Array = plan.nearest(s.at, 1.0, 1 << 30, -1, s.get("up", 0.0))
 			touched.append(hit[1])
 			touched.append(game.railway.split_edge(hit[1], hit[2]))
 			var spot: Vector2 = plan.end_pos(Vector2i(hit[1], 1))
@@ -770,7 +811,7 @@ func lay(pts: PackedVector2Array, a := {}, b := {}) -> Vector2i:
 				pts[0] = spot
 			else:
 				pts[-1] = spot
-	var e := plan.add_edge(pts)
+	var e := plan.add_edge(pts, true, ups, span)
 	plan.refresh()
 	heal(e)
 	# trees and hedges in the way are cleared
@@ -779,7 +820,7 @@ func lay(pts: PackedVector2Array, a := {}, b := {}) -> Vector2i:
 			var hit: Array = plan.nearest(Vector2(i.x, i.z), 3.0)
 			if not hit.is_empty() and hit[1] == e:
 				game.scenery.remove(i.id)
-	game.land.lay(pts)
+	game.land.lay(plan.edges[e])
 	game.land.push()
 	game.land.solidify()
 	game.works.touch([e] + touched)

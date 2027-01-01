@@ -37,9 +37,12 @@ func dusk() -> float:
 	return 1.0 - smoothstep(5.2, 7.4, hour) * (1.0 - smoothstep(18.2, 20.6, hour))
 
 
-func run(delta: float) -> void:
+func pass_time(delta: float) -> void:
 	if ticking:
 		hour = fmod(hour + delta / HOUR * (2.0 if hour > 21.0 or hour < 5.0 else 1.0), 24.0)
+
+
+func run(delta: float) -> void:
 	_gates(delta)
 	_drive(delta)
 	_signals(delta)
@@ -53,9 +56,8 @@ func _gates(delta: float) -> void:
 		var coming := false
 		for t in game.railway.trains:
 			var reach := 34.0 if t.speed != 0.0 else 5.0
-			var pts: PackedVector2Array = [t.behind(0.0), t.behind(t.length * 0.5), t.behind(t.length)]
-			for p in pts:
-				if p.distance_to(c.at) < reach:
+			for q in [t.place(0.0), t.place(t.length * 0.5), t.place(t.length)]:
+				if Vector2(q.x, q.z).distance_to(c.at) < reach and absf(q.y - game.plan.up(c.edge, c.along)) < 3.0:
 					coming = true
 		var on_it := traffic.any(func(t): return absf(t.k - c.k) < 4.0)
 		c.shut = move_toward(c.shut, 1.0 if coming and not on_it else 0.0, delta * 0.7)

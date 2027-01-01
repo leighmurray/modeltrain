@@ -27,7 +27,8 @@ signal-box diagram do the same.
 | Tab | Drive another engine |
 | C / L | Camera / daylight and evening |
 | Drag, wheel, WASD | Look around, zoom, move |
-| O | Options: camera, light, crashes, and what is shown on the screen |
+| Click a little scene | See what happens |
+| O | Options: camera, lens, movement, light, crashes, and what is shown on the screen |
 | J | Hide or show the jobs |
 | U | Hide or show everything on the screen (or point at the top right corner) |
 
@@ -50,6 +51,20 @@ An engine can be left to its crew (P, or the **You drive** plate). They keep a s
 their own points, go round a train that is in the way, and take turns with one coming the other way. With
 wagons on, they work through the jobs on the board by themselves. Touch any control to take over. The light plate also has a running clock, with dawn, dusk and night.
 
+## The harbour
+
+A new game starts with Elderwick and the harbour: three tables, with four trains. The line climbs out of Elderwick, crosses the
+river on a twelve-arched viaduct, comes down round the bay to the quay at Gull Haven, and runs up the river bank to the mill,
+passing under its own viaduct. Under **Build > New** there is also **Elderwick, as first built**, kept just as it was when the
+project began. The harbour can be joined on to a layout you already have, with **Tables > Harbour**.
+
+Some things do something when they are clicked: the angler, the wedding, the lorry in trouble, the harbour crane, the boats, and
+one or two that are not so obvious. All of them are in the building tray too.
+
+Under **Options**, **Lens** softens the picture above and below like a tilt-shift photograph, and **Movement** animates people,
+animals, road traffic, boats and the little scenes fifteen pictures a second, like stop-motion. Trains, light, water and weather
+always run smoothly.
+
 ## Seasons and weather
 
 Under **Options** the season can be spring, summer, autumn or winter, or left to turn (about six minutes each), and the weather
@@ -58,7 +73,9 @@ fine, misty, wet or stormy, or left to change. Wet or snowy rails are slippery, 
 ## Building
 
 Press **Build** (or B). Click to lay track from a loose end, from the middle of existing track, or on open ground; it bends
-itself, joins up and makes points where it meets other track. Place buildings, trees and animals, shape and paint the land,
+itself, joins up and makes points where it meets other track. **Higher** and **Lower** set how high the next piece is to finish, no
+steeper than 1 in 24. The land is banked up to meet it, and where it would be far above the ground it is carried on a bridge. It
+can cross over other track with 7 cm to spare. Place buildings, trees and animals, shape and paint the land,
 and take anything away again. Ctrl+Z undoes. Everything is saved in your browser as you go, and **New** starts again.
 
 **Tables** joins another table on to the one you have, with fields, hills or a lake on it, up to six. Track can run straight
@@ -76,6 +93,7 @@ hard into the buffer stops. The limits are the constants at the top of `scripts/
     python tools/textures.py        # material maps
     python tools/build_models.py    # vehicles, buildings, trees; also writes tools/models.blend
     python tools/instruments.py     # gauge faces and brass plate
+    python tools/water.py           # the splash
     python tools/audio.py           # sounds, from the recordings in tools/recordings (needs ffmpeg)
     python tools/build_layout.py    # track, terrain, ballast, grass
 
