@@ -4,6 +4,7 @@ extends Node3D
 ## what is underneath, so lifting the track brings the land back.
 
 const Harbour = preload("res://scripts/harbour.gd")
+const Tunnels = preload("res://scripts/tunnels.gd")
 const STEP := 0.75
 const ACROSS := 325                   # squares along and across one table
 const DEEP := 169
@@ -21,6 +22,10 @@ var W := ACROSS + 1
 var D := DEEP + 1
 var X0 := HOME.x
 var Z0 := HOME.y
+var roof := PackedFloat32Array()      # over a tunnel, how high the land must at least be; -99 elsewhere
+var crown := PackedFloat32Array()     # and how high it may be, so as not to stand above the portal at once; 999 elsewhere
+var cut := PackedByteArray()          # squares cut away for the mouths of tunnels laid in the game
+var recut := false
 var rim := PackedByteArray()          # squares in from the edge of the tables, up to 4
 var holes := PackedInt32Array()       # corners of the squares cut away
 var tops := {}                        # table -> its mesh
@@ -70,6 +75,22 @@ func fit(m: ShaderMaterial) -> void:
 	level.resize(6)
 	m.set_shader_parameter("pool_at", where)
 	m.set_shader_parameter("pool_y", level)
+
+
+## The land as it was shaped, before any track was pressed into it.
+func shaped(p: Vector2) -> float:
+	return base[clampi(roundi((p.y - Z0) / STEP), 0, D - 1) * W + clampi(roundi((p.x - X0) / STEP), 0, W - 1)]
+
+
+## How far down the land may be dug at a place. Beside a table whose water stands at another level it
+## has to stay dry, or the one would pour into the other.
+func lowest(p: Vector2) -> float:
+	var b := table_at(p)
+	for d in [Vector2(6, 0), Vector2(-6, 0), Vector2(0, 6), Vector2(0, -6)]:
+		var o := table_at(p + d)
+		if o != b and o in boards and water(o) != water(b):
+			return maxf(water(b), water(o)) + 0.25
+	return floor_of(b)
 
 
 func floor_of(b: Vector2i) -> float:
@@ -188,6 +209,9 @@ func change(all: Array, fresh := Vector2i(99, 99), style := "") -> void:
 				for y in range(j, j + DEEP):
 					for x in range(i, i + ACROSS):
 						gone[y * (W - 1) + x] = 0 if b == fresh else 1
+	for b in deep.keys():
+		if not b in boards:
+			deep.erase(b)
 	if fresh in boards:
 		_shape_table(fresh, style)
 	_begin()
@@ -225,6 +249,11 @@ func _shape_table(b: Vector2i, style: String) -> void:
 			elif style == "lake":
 				var q := Vector2((i - ACROSS * 0.5) / (ACROSS * 0.33), (j - DEEP * 0.5) / (DEEP * 0.33)).length()
 				h -= 3.6 * smoothstep(1.12, 0.62, q + n.get_noise_2d(i * 1.3, j * 1.3) * 0.55)
+			elif style == "valley":               # a river wandering from back to front, far below
+				var q := absf(i - ACROSS * 0.5 - 30.0 * sin(j * 0.034 + b.x * 2.0) - 12.0 * sin(j * 0.09))
+				var side := q + 26.0 * n.get_noise_2d(i * 1.2, j * 1.2)
+				h = lerpf(h + 1.2, -6.1 + 0.5 * h, smoothstep(84.0, 20.0, side))
+				h = lerpf(h, -9.6, smoothstep(13.0, 8.0, q))
 			if left:
 				h = lerpf(base[(o.y + j) * W + o.x], h, smoothstep(0.0, EASE, i))
 			if right:
@@ -233,7 +262,7 @@ func _shape_table(b: Vector2i, style: String) -> void:
 				h = lerpf(base[o.y * W + o.x + i], h, smoothstep(0.0, EASE, j))
 			if down:
 				h = lerpf(base[(o.y + DEEP) * W + o.x + i], h, smoothstep(0.0, EASE, DEEP - j))
-			base[k] = maxf(h, -3.0)                 # no deeper than the thickness of the scenery
+			base[k] = maxf(h, floor_of(b) + 0.2)                 # no deeper than the thickness of the scenery
 			mask[k * 4] = 255
 			mask[k * 4 + 1] = 0
 			mask[k * 4 + 2] = 0
@@ -293,6 +322,13 @@ func _begin() -> void:
 	locked.fill(0)
 	sunk.resize(W * D)
 	sunk.fill(0)
+	roof.resize(W * D)
+	roof.fill(-99.0)
+	crown.resize(W * D)
+	crown.fill(999.0)
+	cut.resize((W - 1) * (D - 1))
+	cut.fill(0)
+	recut = false
 	for k in W * D:
 		mask[k * 4 + 3] = 255
 	body.position = Vector3(X0 + (W - 1) * STEP / 2.0, 0, Z0 + (D - 1) * STEP / 2.0)
@@ -331,10 +367,14 @@ func _find_rim() -> void:
 				for x in 4:
 					var p: Vector2i = o + Vector2i(x if d.x < 0 else ACROSS - x, y if d.y < 0 else DEEP - y)
 					rim[p.y * W + p.x] = mini(rim[p.y * W + p.x], maxi(x, y))
+	_find_holes()
+
+
+func _find_holes() -> void:
 	holes = PackedInt32Array()
 	for j in D - 1:
 		for i in W - 1:
-			if gone[j * (W - 1) + i]:
+			if gone[j * (W - 1) + i] or cut[j * (W - 1) + i]:
 				var a := j * W + i
 				holes.append_array([a, a + 1, a + W, a + W + 1])
 
@@ -367,7 +407,7 @@ func _top(b: Vector2i) -> ArrayMesh:
 	var n := 0
 	for j in DEEP:
 		for i in ACROSS:
-			if gone[(o.y + j) * (W - 1) + o.x + i]:
+			if gone[(o.y + j) * (W - 1) + o.x + i] or cut[(o.y + j) * (W - 1) + o.x + i]:
 				continue
 			var a := j * N + i
 			idx[n] = a
@@ -389,6 +429,11 @@ func _top(b: Vector2i) -> ArrayMesh:
 
 ## Send the heights and mask to the graphics card.
 func push() -> void:
+	if recut:
+		recut = false
+		_find_holes()
+		for b in tops:
+			tops[b].mesh = _top(b)
 	var h := Image.create_from_data(W, D, false, Image.FORMAT_RF, height.to_byte_array())
 	var m := Image.create_from_data(W, D, false, Image.FORMAT_RGBA8, mask)
 	if height_tex and height_tex.get_size() != Vector2(W, D):
@@ -447,12 +492,18 @@ func _cells(centre: Vector2, r: float) -> Rect2i:
 func _settle(k: int) -> void:
 	# beside a line that climbs, the bank or the cutting is as wide as it is high
 	var wide := 5.0 + maxf(0.0, absf(base[k] - bed[k]) - 3.0) * 0.8 if bed[k] != 0.0 else 5.0
+	if roof[k] > -90.0 and bed[k] < roof[k] - 0.5:       # the hill stands over the tunnel
+		height[k] = maxf(minf(base[k], crown[k]), roof[k])
+		mask[k * 4 + 3] = 255
+		return
 	height[k] = base[k] if sunk[k] else lerpf(bed[k], base[k], smoothstep(1.9, wide, near[k]))
 	mask[k * 4 + 3] = int(clampf(near[k] / 8.0, 0.0, 1.0) * 255.0)
 
 
 ## Press the land to the level of some new track, leaving out the parts that are on bridges.
 func lay(e: Dictionary) -> void:
+	if 2 in e.span:
+		_bore(e)
 	var pts: PackedVector2Array = e.pts
 	for n in range(0, pts.size(), 3):
 		if not e.span.is_empty() and e.span[n]:
@@ -470,13 +521,62 @@ func lay(e: Dictionary) -> void:
 					_settle(k)
 
 
+## Keep the hill over the tunnels of this edge, and open it at their mouths.
+func _bore(e: Dictionary) -> void:
+	var g: float = e.len / (e.pts.size() - 1)
+	for run in Tunnels._blocks(e.span):
+		var long: float = (run.y - run.x) * g
+		var found := {}                           # point of the grid -> [how far aside, how far in, level]
+		for n in range(run.x, run.y + 1, 2):
+			var p: Vector2 = e.pts[n]
+			var way: Vector2 = (e.pts[mini(n + 1, e.pts.size() - 1)] - e.pts[maxi(n - 1, 0)]).normalized()
+			var c := _cells(p, 13.4)
+			for j in range(c.position.y, c.end.y):
+				for i in range(c.position.x, c.end.x):
+					var k := j * W + i
+					var v := Vector2(X0 + i * STEP, Z0 + j * STEP) - p
+					var far := v.length()
+					if far < 13.4 and (not found.has(k) or far < found[k][3]):
+						found[k] = [absf(v.cross(way)), (n - run.x) * g + v.dot(way), 0.0 if e.up.is_empty() else e.up[n], far]
+		for k in found:
+			var f: Array = found[k]
+			var deep_in := minf(f[1], long - f[1])
+			if deep_in < 1.5:
+				continue
+			# well covered and wide behind the portals, and just enough for the lining further in
+			var t := smoothstep(4.0, 11.0, deep_in)
+			var wide := lerpf(8.2, 3.6, t)
+			var top: float = f[2] + lerpf(9.45, 7.5, t) - maxf(0.0, f[0] - wide) * 1.3
+			if f[0] < wide + 5.0 and top > roof[k]:
+				roof[k] = top
+				if deep_in < 14.0:
+					crown[k] = minf(crown[k], f[2] + 9.45 + maxf(0.0, deep_in - 3.0) * 1.25 + maxf(0.0, f[0] - 7.0) * 1.25)
+		for k in found:
+			_settle(k)
+			var f: Array = found[k]
+			if f[0] > 3.4 or k % W == W - 1 or k / W == D - 1 or absf(minf(f[1], long - f[1]) - 1.5) > 2.0:
+				continue
+			var inside := 0                          # the squares that would hang like a curtain across the mouth
+			for o in [k, k + 1, k + W, k + W + 1]:
+				inside += 1 if roof[o] > -90.0 else 0
+			if inside > 0 and inside < 4:
+				cut[k / W * (W - 1) + k % W] = 1
+				recut = true
+
+
 ## Start again from no track at all; every piece laid in the game is then pressed in once more.
 func relay(all: Array) -> void:
 	var was := near.duplicate()
 	near.fill(99.0)
 	bed.fill(0.0)
+	var held := roof.duplicate()
+	roof.fill(-99.0)
+	crown.fill(999.0)
+	if 1 in cut:
+		cut.fill(0)
+		recut = true
 	for k in W * D:
-		if was[k] < 99.0 or mask[k * 4 + 3] != 255:
+		if held[k] > -90.0 or was[k] < 99.0 or mask[k * 4 + 3] != 255:
 			_settle(k)
 	for e in all:
 		lay(e)
@@ -536,6 +636,7 @@ func sculpt(centre: Vector2, r: float, what: String, amount: float, level: float
 			if locked[k] or sunk[k] or rim[k] == 0:
 				continue
 			var edge := rim[k] / 4.0
+			var was_at := base[k]
 			var w := (1.0 - d * d) * (1.0 - d * d) * edge
 			match what:
 				"raise": base[k] += amount * w
@@ -544,7 +645,7 @@ func sculpt(centre: Vector2, r: float, what: String, amount: float, level: float
 				"smooth":
 					var mean := (base[k - 1] + base[k + 1] + base[k - W] + base[k + W]) / 4.0
 					base[k] = lerpf(base[k], mean, minf(1.0, w * amount * 2.0))
-			base[k] = clampf(base[k], floor_of(table_at(Vector2(X0 + i * STEP, Z0 + j * STEP))), 34.0)
+			base[k] = clampf(base[k], minf(was_at, lowest(Vector2(X0 + i * STEP, Z0 + j * STEP))), 34.0)
 			_settle(k)
 
 

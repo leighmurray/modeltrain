@@ -16,6 +16,9 @@ var sleeper: Mesh
 var chair: Mesh
 var stone: Mesh
 var tiles: Array = []
+var far_tiles: Array = []     # the same with fewer, bigger stones
+const NEAR := 80.0            # where the one gives way to the other
+const FAR := 210.0            # beyond this the painted bed does by itself
 var loose := PackedFloat32Array()
 
 
@@ -25,6 +28,7 @@ func setup(g) -> void:
 	chair = g._mesh_of("chair")
 	stone = g._mesh_of("stone")
 	tiles = [g._mesh_of("ballast0"), g._mesh_of("ballast1")]
+	far_tiles = [g._mesh_of("ballast0_far"), g._mesh_of("ballast1_far")]
 	loose = FileAccess.get_file_as_bytes("res://assets/scatter/stones.bin").to_float32_array()
 
 
@@ -35,6 +39,7 @@ func rebuild() -> void:
 		_make(e)
 	_fit_stops()
 	_fit_levers()
+	game.tunnels.refresh()
 
 
 ## Rebuild some edges, and any that share a turnout with them.
@@ -54,6 +59,7 @@ func touch(which: Array) -> void:
 			_make(e)
 	_fit_stops()
 	_fit_levers()
+	game.tunnels.refresh()
 
 
 func _drop(e: int) -> void:
@@ -123,15 +129,28 @@ static func surface(mesh: ArrayMesh, parts: Array, m: Material) -> void:
 	mesh.surface_set_material(mesh.get_surface_count() - 1, m)
 
 
-func _many(mesh: Mesh, rows: PackedFloat32Array, shadow := true) -> MultiMeshInstance3D:
+## `until` is how far off they are too small to see; the painted bed underneath does instead.
+func _many(mesh: Mesh, rows: PackedFloat32Array, shadow := true, until := 0.0, from := 0.0) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	mm.mesh = mesh
 	mm.instance_count = rows.size() / 16
+	var mid := Vector3.ZERO
 	if rows.size():
-		mm.buffer = rows
+		for k in range(0, rows.size(), 16):
+			mid += Vector3(rows[k + 3], rows[k + 7], rows[k + 11])
+		mid /= rows.size() / 16
+		var about := rows.duplicate()
+		for k in range(0, rows.size(), 16):
+			about[k + 3] -= mid.x
+			about[k + 7] -= mid.y
+			about[k + 11] -= mid.z
+		mm.buffer = about
 	var n := MultiMeshInstance3D.new()
+	n.position = mid
+	n.visibility_range_end = until
+	n.visibility_range_begin = from
 	n.multimesh = mm
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return n
@@ -175,6 +194,7 @@ func _make(id: int) -> void:
 	body.add_child(c)
 	node.add_child(body)
 	Bridges.new(game, id, node).build()
+	game.tunnels.build(id, node)
 
 	var r := RandomNumberGenerator.new()
 	r.seed = 100 + id
@@ -207,8 +227,10 @@ func _make(id: int) -> void:
 		_row(ties, Vector3(middle.x, 0.57 + high, middle.y), h.rotated(r.randfn(0.0, 0.012)), 1, long, tone, tilt)
 		for s in [-HEAD, HEAD]:
 			_row(irons, Vector3(p.x + side.x * s, 0.57 + high, p.y + side.y * s), h, 1, 1, Color.WHITE, tilt)
-	node.add_child(_many(sleeper, ties))
-	node.add_child(_many(chair, irons, false))
+	for a in range(0, ties.size(), 16 * 40):      # in short batches, so that only those in view are drawn
+		node.add_child(_many(sleeper, ties.slice(a, a + 16 * 40)))
+	for a in range(0, irons.size(), 16 * 80):
+		node.add_child(_many(chair, irons.slice(a, a + 16 * 80), false, 130.0))
 
 	# Whole tiles of ballast in the open; stone by stone where another track is close.
 	var plain := [PackedFloat32Array(), PackedFloat32Array()]
@@ -235,11 +257,19 @@ func _make(id: int) -> void:
 			var b := turn.basis * Basis(Vector3(loose[k], loose[k + 4], loose[k + 8]), Vector3(loose[k + 1], loose[k + 5], loose[k + 9]), Vector3(loose[k + 2], loose[k + 6], loose[k + 10]))
 			stones.append_array([b.x.x, b.y.x, b.z.x, at.x, b.x.y, b.y.y, b.z.y, at.y, b.x.z, b.y.z, b.z.z, at.z, loose[k + 12], loose[k + 13], loose[k + 14], 1.0])
 	for k in 2:
-		# in short batches, so that only those in view are drawn
 		for a in range(0, plain[k].size(), 16 * 6):
-			node.add_child(_many(tiles[k], plain[k].slice(a, a + 16 * 6), not game.web))
-	if stones.size():
-		node.add_child(_many(stone, stones, not game.web))
+			node.add_child(_many(tiles[k], plain[k].slice(a, a + 16 * 6), not game.web, NEAR))
+			node.add_child(_many(far_tiles[k], plain[k].slice(a, a + 16 * 6), false, FAR, NEAR))
+	for a in range(0, stones.size(), 16 * 2000):
+		var near := stones.slice(a, a + 16 * 2000)
+		node.add_child(_many(stone, near, not game.web, NEAR))
+		var few := PackedFloat32Array()
+		for k in range(0, near.size(), 16 * 4):
+			var one := near.slice(k, k + 16)
+			for q in [0, 1, 2, 4, 5, 6, 8, 9, 10]:
+				one[q] *= 2.0
+			few.append_array(one)
+		node.add_child(_many(stone, few, false, FAR, NEAR))
 
 
 ## An earlier track running alongside or under this spot. One that merely ends here, where ours

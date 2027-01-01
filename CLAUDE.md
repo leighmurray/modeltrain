@@ -29,6 +29,11 @@ before opening a game window on the player's own computer.
 - Land and tables: `terrain.gd`, `boards.gd`. Track: `track.gd` (plan), `trackwork.gd` (rails, levers), `turntables.gd`.
 - Trains: `vehicle.gd` (every kind, and wheel slip), `train.gd`, `railway.gd` (coupling, crashes), `crew.gd` (crews: planning, passing, jobs).
 - Height: track edges have `up` (height of each point) and `span` (on a bridge). `bridges.gd` builds viaducts, trestles and girders.
+- `tunnels.gd` (span 2 in an edge; the land over them is `roof`, `crown` and `cut` in `terrain.gd`), `roads.gd` (lanes, kept in
+  `scenery.road` and `scenery.roads`). The first tunnel, at Elderwick, is older and separate: `_first_depth` in `main.gd`.
+- Speed: models are exported with their plain surfaces folded into one, "Mix"; `assets/models/slots.json` numbers them and is only
+  ever added to, so export every model together. Trees, ballast and fences are drawn in patches, with lighter copies (`_far`) for
+  the distance and for shadows. Measure before and after adding anything there is a lot of.
 - The harbour tables, town and trains: `harbour.gd`. Little clickable scenes: `stories.gd`.
 - People and life: `jobs.gd`, `passengers.gd`, `guards.gd`, `life.gd`, `weather.gd`.
 - Props (people, traffic, boats, scenes) run through `_props` in `main.gd`, 15 times a second in stop-motion. The browser renderer
@@ -42,10 +47,10 @@ before opening a game window on the player's own computer.
 
 # Checks
 
-Run all five parts before pushing. They can run side by side; `crews` has some luck in it, so run it more than once after
+Run all six parts before pushing. They can run side by side; `crews` has some luck in it, so run it more than once after
 changing how crews behave.
 
-    MODELTRAIN_TEST=1 godot --headless --path . --fixed-fps 60 -s tests/check.gd -- first    (then second, third, crews, harbour)
+    MODELTRAIN_TEST=1 godot --headless --path . --fixed-fps 60 -s tests/check.gd -- first    (then second, third, crews, harbour, tools)
 
 Look at pictures of anything visual before calling it done, in the browser renderer (`--rendering-method gl_compatibility`).
 

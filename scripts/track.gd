@@ -9,7 +9,7 @@ const CLEARANCE := 6.4       # from one line up to another that crosses over it
 const CELL := 4.0
 
 # each { "pts": PackedVector2Array, "len": float, "laid": laid in the game, "up": how high each point is
-# above the usual level, or empty if all of it is flat, "span": 1 where a bridge carries it, or empty }
+# above the usual level, or empty if all of it is flat, "span": 1 where a bridge carries it, 2 in a tunnel, or empty }
 var edges: Array = []
 var links := {}            # Vector2i(edge, end) -> Array of Vector2i(edge, end)
 var points := {}           # Vector2i(edge, end) -> 0 or 1, the way the points are set
@@ -108,7 +108,13 @@ func end_up(end: Vector2i) -> float:
 ## Is it on a bridge here?
 func bridged(edge: int, dist: float) -> bool:
 	var e: Dictionary = edges[edge]
-	return not e.span.is_empty() and e.span[clampi(roundi(dist / e.len * (e.span.size() - 1)), 0, e.span.size() - 1)] > 0
+	return not e.span.is_empty() and e.span[clampi(roundi(dist / e.len * (e.span.size() - 1)), 0, e.span.size() - 1)] == 1
+
+
+## What carries the track here: 0 the ground, 1 a bridge, 2 a tunnel.
+func way(edge: int, dist: float) -> int:
+	var e: Dictionary = edges[edge]
+	return 0 if e.span.is_empty() else e.span[clampi(roundi(dist / e.len * (e.span.size() - 1)), 0, e.span.size() - 1)]
 
 
 func heading(edge: int, dist: float) -> Vector2:

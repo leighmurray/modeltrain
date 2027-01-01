@@ -19,6 +19,13 @@ const KINDS := {
 		"solid": [[-3.7, 5.5, 1.38, 0.45, 2.04], [-2.0, 5.0, 0.88, 2.04, 4.1], [-3.8, -1.9, 1.35, 2.04, 4.5], [4.0, 4.7, 0.3, 4.1, 5.0], [-3.0, 5.0, 0.95, 0.02, 0.45]]},
 	"tender": {"label": "Tender", "front": 3.35, "rear": 3.77, "pivots": [1.8, -1.8], "axles": [2.0, 0.0, -2.0], "half": 3.2, "mass": 34.0, "skin": "Paint", "colour": "1d3557",
 		"solid": [[-3.2, 3.2, 1.38, 0.9, 3.4], [-2.6, 2.6, 1.0, 0.02, 0.9]]},
+	# "with" comes coupled on behind, and "train" too if there is room for it
+	"hall": {"label": "Hall class express", "with": "hall_tender", "train": ["coach", "coach"], "name": "ELDERWICK HALL", "front": 7.72, "rear": 5.6, "pivots": [4.65, -2.25], "axles": [5.87, 3.43, 1.55, -0.9, -3.6], "half": 7.1, "mass": 75.0,
+		"driver": 1.05, "crank": 0.43, "rod": 3.3, "main": -0.9, "slide": 1.05, "pull": 880.0, "skin": "Paint", "colour": "650e19",
+		"chimney": Vector3(4.55, 4.85, 0), "whistle": Vector3(-3.35, 4.55, 0), "lamps": [Vector3(5.505, 4.16, 0), Vector3(-13.65, 3.76, 0)], "plate": Vector3(-4.45, 2.5, 1.346), "eye": Vector3(-4.0, 3.65, 1.65), "cab": Vector3(-4.4, 2.7, 0),
+		"solid": [[-5.4, 7.1, 1.38, 0.45, 1.98], [-3.5, 5.5, 0.95, 1.98, 4.0], [-5.5, -3.5, 1.35, 1.98, 4.45], [4.2, 4.9, 0.3, 4.0, 4.8], [-4.6, 6.4, 0.95, 0.02, 0.45]]},
+	"hall_tender": {"label": "Tender", "front": 4.0, "rear": 4.42, "pivots": [2.3, -2.3], "axles": [2.62, 0.0, -2.62], "half": 3.85, "mass": 47.0, "skin": "Paint", "colour": "650e19",
+		"solid": [[-3.85, 3.85, 1.38, 0.9, 3.55], [-3.2, 3.2, 1.0, 0.02, 0.9]]},
 	# Articulated: "units" are the middles of its two driving units and its trailing truck, which
 	# each follow the rails while the boiler rides over them.
 	"allegheny": {"label": "Allegheny", "with": "long_tender", "front": 11.85, "rear": 10.65, "pivots": [6.4, -6.4], "units": [5.3, -2.4, -7.4], "axles": [7.3, 5.3, 3.3, -0.4, -2.4, -4.4], "half": 10.9, "mass": 150.0,

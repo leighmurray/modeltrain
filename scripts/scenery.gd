@@ -70,6 +70,7 @@ const KINDS := {
 }
 const NAMES := ["ELDERWICK", "FERNHOLLOW", "MARLOW END", "STOKE BARTON", "HAZELMERE", "GULL HAVEN", "ASHBOURNE", "THORNLEY", "WREN'S CROSS", "LITTLE DEEPING", "OXBRIDGE"]
 
+const Roads = preload("res://scripts/roads.gd")
 const INNS := ["THE SHIP INN", "THE THREE FISHES", "THE GOOD INTENT"]
 const SHOPS := ["BAKER & GROCER", "SHIP CHANDLER", "POST OFFICE"]
 
@@ -78,29 +79,42 @@ var items := {}               # id -> { "id", "kind", "x", "z", "turn", "scale",
 var nodes := {}               # id -> Node3D, for all but trees and bushes
 var next_id := 1
 var sorted := {}              # kind -> its items, worked out when first asked for
-var groves := {}              # kind -> MultiMeshInstance3D
+var groves := {}              # kind -> what holds its patches
+var leafy := {}               # kind -> its mesh, and a plainer one for the distance and for shadows
+var flocks: Node3D            # things there are many of, drawn a patch at a time
+var flock_mesh := {}
 var trunks: StaticBody3D
 var wires: MeshInstance3D
 var crossings: Array = []     # { "at", "turn", "edge", "along", "gates": [...] }
 var crossing_root: Node3D
-var road := PackedVector2Array()
+var road := PackedVector2Array()      # the lane at Elderwick
+var roads: Array = []                 # and those the player has made
 var loading := false
 
 
 func setup(g) -> void:
 	game = g
 	for k in ["tree0", "tree1", "tree2", "tree3", "tree4", "tree5", "bush", "weeds"]:
-		var n := MultiMeshInstance3D.new()
-		n.multimesh = MultiMesh.new()
-		n.multimesh.transform_format = MultiMesh.TRANSFORM_3D
-		n.multimesh.use_colors = true
-		n.multimesh.mesh = g._mesh_of(k)
+		var n := Node3D.new()
 		add_child(n)
 		groves[k] = n
+		leafy[k] = [g._mesh_of(k), g._mesh_of(k + "_far") if k.begins_with("tree") else null]
+	flocks = Node3D.new()
+	add_child(flocks)
 	trunks = StaticBody3D.new()
 	add_child(trunks)
 	crossing_root = Node3D.new()
 	add_child(crossing_root)
+
+
+## Every road there is, the first one first.
+func lanes() -> Array:
+	return roads if road.is_empty() else [road] + roads
+
+
+func set_lanes(all: Array) -> void:
+	road = PackedVector2Array()
+	roads = all
 
 
 ## Everything of one kind.
@@ -124,13 +138,14 @@ func clear() -> void:
 
 
 func to_dict() -> Dictionary:
-	return {"items": items.values().map(func(i): return i.duplicate(true)), "road": road}
+	return {"items": items.values().map(func(i): return i.duplicate(true)), "road": road, "roads": roads.duplicate(true)}
 
 
 func from_dict(d: Dictionary) -> void:
 	clear()
 	loading = true
 	road = d.road
+	roads = d.get("roads", []).duplicate(true)
 	for i in d.items:
 		add(i.kind, i.x, i.z, i.turn, i)
 	loading = false
@@ -152,6 +167,7 @@ func load_rows(rows: Array) -> void:
 ## Rebuild what depends on everything at once.
 func refresh() -> void:
 	_plant()
+	_gather()
 	_string_wires()
 	find_crossings()
 
@@ -182,6 +198,8 @@ func remove(id: int) -> void:
 	if nodes.has(id):
 		nodes[id].queue_free()
 		nodes.erase(id)
+		if kind in FLOCK and not loading:
+			_gather()
 	if KINDS[kind].get("many", false) and not loading:
 		_plant()
 	if kind == "telegraph" and not loading:
@@ -231,6 +249,11 @@ func _stand(i: Dictionary) -> void:
 		n = outer
 	n.transform = place(i)
 	nodes[i.id] = n
+	if i.kind in FLOCK:
+		for m in n.find_children("*", "MeshInstance3D", true, false):
+			m.visible = false
+		if not loading:
+			_gather.call_deferred()
 	if spec.group in ["Village", "Harbour"] and spec.box[0] < 2.3:      # too small to see from across the room
 		for m in n.find_children("*", "MeshInstance3D", true, false):
 			m.visibility_range_end = 240.0
@@ -291,13 +314,12 @@ func _plant() -> void:
 		c.queue_free()
 	for kind in groves:
 		var mine: Array = items.values().filter(func(i): return i.kind == kind)
-		var mm: MultiMesh = groves[kind].multimesh
-		mm.instance_count = mine.size()
-		for k in mine.size():
-			var i: Dictionary = mine[k]
+		for c in groves[kind].get_children():
+			c.queue_free()
+		var spots := []
+		for i in mine:
 			var y: float = game.land.at(i.x, i.z) - 0.1
-			mm.set_instance_transform(k, Transform3D(Basis(Vector3.UP, i.turn).scaled(Vector3.ONE * i.scale), Vector3(i.x, y, i.z)))
-			mm.set_instance_color(k, i.tint)
+			spots.append([Transform3D(Basis(Vector3.UP, i.turn).scaled(Vector3.ONE * i.scale), Vector3(i.x, y, i.z)), i.tint])
 			if not kind in ["bush", "weeds"]:
 				var c := CollisionShape3D.new()
 				c.shape = CylinderShape3D.new()
@@ -305,6 +327,66 @@ func _plant() -> void:
 				c.shape.height = 8.0
 				c.position = Vector3(i.x, y + 3.9, i.z)
 				trunks.add_child(c)
+		for patch in _patches(spots):
+			var near := _draw_patch(leafy[kind][0], patch, groves[kind])
+			if leafy[kind][1] == null:
+				near.visibility_range_end = 330.0
+				continue
+			near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			near.visibility_range_end = 150.0
+			var far := _draw_patch(leafy[kind][1], patch, groves[kind])
+			far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			far.visibility_range_begin = 150.0
+			_draw_patch(leafy[kind][1], patch, groves[kind]).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+
+
+## Sort [transform, colour] into squares of the table, so that only the squares in view need be drawn.
+static func _patches(spots: Array) -> Array:
+	var by := {}
+	for s in spots:
+		var k := Vector2i(floori(s[0].origin.x / 48.0), floori(s[0].origin.z / 48.0))
+		if not by.has(k):
+			by[k] = []
+		by[k].append(s)
+	return by.values()
+
+
+func _draw_patch(mesh: Mesh, patch: Array, into: Node3D) -> MultiMeshInstance3D:
+	var mid := Vector3.ZERO                      # drawn about its own middle, as distances are measured from there
+	for s in patch:
+		mid += s[0].origin / patch.size()
+	var n := MultiMeshInstance3D.new()
+	n.position = mid
+	n.multimesh = MultiMesh.new()
+	n.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	n.multimesh.use_colors = true
+	n.multimesh.mesh = mesh
+	n.multimesh.instance_count = patch.size()
+	for k in patch.size():
+		n.multimesh.set_instance_transform(k, patch[k][0].translated(-mid))
+		n.multimesh.set_instance_color(k, patch[k][1])
+	into.add_child(n)
+	return n
+
+
+## Fences and the like: each still has a node of its own, but they are drawn together.
+const FLOCK := ["fence", "telegraph", "quay_wall"]
+
+
+func _gather() -> void:
+	for c in flocks.get_children():
+		c.queue_free()
+	for kind in FLOCK:
+		var spots := []
+		for i in of(kind):
+			if nodes.has(i.id):
+				spots.append([place(i), Color.WHITE])
+		if spots.is_empty():
+			continue
+		if not flock_mesh.has(kind):
+			flock_mesh[kind] = game._mesh_of(kind)
+		for patch in _patches(spots):
+			_draw_patch(flock_mesh[kind], patch, flocks)
 
 
 ## Set everything back on the ground after the land has changed.
@@ -362,8 +444,17 @@ func find_crossings() -> void:
 	for c in crossing_root.get_children():
 		c.queue_free()
 	crossings.clear()
+	var all := lanes()
+	for l in all.size():
+		_cross(all[l], l)
+
+
+func _cross(road: PackedVector2Array, lane: int) -> void:
 	for k in road.size() - 1:
-		var hit: Array = game.plan.nearest((road[k] + road[k + 1]) / 2.0, 3.0)
+		var mid := (road[k] + road[k + 1]) / 2.0
+		var hit: Array = game.plan.nearest(mid, 3.0)
+		if not hit.is_empty() and absf(game.land.at(mid.x, mid.y) - game.plan.up(hit[1], hit[2])) > 2.5:
+			continue                      # one goes over the other
 		if hit.is_empty() or game.hidden(hit[3]):
 			continue
 		var e: Dictionary = game.plan.edges[hit[1]]
@@ -372,12 +463,12 @@ func find_crossings() -> void:
 			var x = Geometry2D.segment_intersects_segment(road[k], road[k + 1], e.pts[j], e.pts[j + 1])
 			if x == null or crossings.any(func(c): return c.at.distance_to(x) < 1.0):
 				continue
-			_make_crossing(x, (e.pts[j + 1] - e.pts[j]).normalized(), (road[k + 1] - road[k]).normalized(), hit[1], e.len * j / (e.pts.size() - 1))
+			_make_crossing(x, (e.pts[j + 1] - e.pts[j]).normalized(), (road[k + 1] - road[k]).normalized(), hit[1], e.len * j / (e.pts.size() - 1), road, lane)
 			break
 
 
-func _make_crossing(at: Vector2, rail: Vector2, lane: Vector2, edge: int, along: float) -> void:
-	var c := {"at": at, "edge": edge, "along": along, "gates": [], "shut": 0.0, "k": 0}
+func _make_crossing(at: Vector2, rail: Vector2, lane: Vector2, edge: int, along: float, road: PackedVector2Array, which: int) -> void:
+	var c := {"at": at, "edge": edge, "along": along, "gates": [], "shut": 0.0, "k": 0, "lane": which}
 	var best := INF
 	for k in road.size():
 		if road[k].distance_to(at) < best:
@@ -386,7 +477,7 @@ func _make_crossing(at: Vector2, rail: Vector2, lane: Vector2, edge: int, along:
 	game._put("crossing", Vector3(at.x, game.plan.rail_top + game.plan.up(edge, along), at.y), -rail.angle(), crossing_root)
 	for s in [-1.0, 1.0]:   # one gate each side, hinged on the left of the lane
 		var post: Vector2 = at + lane * s * 3.4 + lane.orthogonal() * s * 2.3
-		var g: Node3D = game._put("gate", Vector3(post.x, 0.0, post.y), 0.0, crossing_root)
+		var g: Node3D = game._put("gate", Vector3(post.x, game.plan.up(edge, along), post.y), 0.0, crossing_root)
 		var closed: float = -(lane.orthogonal() * -s).angle()
 		c.gates.append([g, closed, closed - PI / 2.0])
 		g.rotation.y = closed - PI / 2.0
@@ -421,7 +512,7 @@ func fits(kind: String, at: Vector2, turn: float) -> String:
 	var snap: float = KINDS[kind].get("snap", 0.0)
 	if not game.land.on_board(at, 1.0):
 		return "That is off the board"
-	if KINDS[kind].has("round") and (game.has_hill() and game.depth(Vector3(at.x, 1, at.y), 24.0, 24.0) > 0.0 or not game.land.on_board(at, 12.9)):
+	if KINDS[kind].has("round") and (game.has_hill() and game._first_depth(Vector3(at.x, 1, at.y), 24.0, 24.0) > 0.0 or not game.land.on_board(at, 12.9)):
 		return "There is no room for it there"
 	if KINDS[kind].has("float") and game.land.at(at.x, at.y) > game.land.water(game.land.table_at(at)) - 0.5:
 		return "It needs deeper water"
@@ -477,6 +568,8 @@ func track_unfit(kind: String, hit: Array) -> String:
 		var d: float = clampf(hit[2] + k * KINDS[kind].reach, 0.0, game.plan.edges[hit[1]].len)
 		if game.plan.bridged(hit[1], d):
 			return "It cannot stand beside a bridge"
+		if game.plan.way(hit[1], d) == 2:
+			return "It cannot stand in a tunnel"
 		if absf(game.plan.up(hit[1], d) - game.plan.up(hit[1], hit[2])) > 0.12:
 			return "The track has to be level there"
 	return ""

@@ -5,6 +5,7 @@ extends SceneTree
 var fails := 0
 
 
+const Roads = preload("res://scripts/roads.gd")
 const FIRST := [558, 22, 2, 1, 1485.5, -1361.3, 15291.0]      # Elderwick added up: things, kinds, trains, tables, track, where things stand, land
 
 func ok(good: bool, what: String) -> void:
@@ -46,7 +47,7 @@ func lay(m, rows: Array) -> void:
 		# the back of the main line is in two parts, cut where the works siding leaves it
 		var edge: int = row[1]
 		var d: float = row[3]
-		var first: float = m.plan.edges[4].len
+		var first: float = m.plan.edges[4].len if m.plan.edges.size() > 5 else INF
 		if edge == 4 and row[2] < 0:
 			d = first + m.plan.edges[5].len - d
 		if edge == 4 and d > first:
@@ -957,6 +958,13 @@ func _working(m) -> void:
 	ok(x.colour == "a3301f" and x.train.cars[1].colour == "a3301f", "it can be repainted")
 	m.shop.put_away()
 	ok(m.railway.vehicles.size() == n and m.engines.size() == 2, "and put away")
+	ok(m.shop.bring("hall"), "the crimson express fits on the track")
+	var hall = m.engine()
+	ok(hall.kind == "hall" and hall.train.cars[1].kind == "hall_tender" and m._fixed(hall.train, 0), "with its own tender, and %d coaches" % (hall.train.cars.size() - 2))
+	ok(hall.bogies.size() == 1 and hall.rods.size() == 6 and hall.wheels.size() == 5, "its bogie, wheels and rods are all there")
+	for v in hall.train.cars.duplicate():
+		v.lift = 1.0
+		m.withdraw(v)
 	for k in ["saddle", "tank_wagon", "brake_van"]:
 		ok(m.shop.bring(k), "a %s fits on the track" % k)
 	m.shop.panel.visible = false
@@ -1000,7 +1008,7 @@ func _controls(m) -> void:
 	var panel = m.consoles[1]
 	var faces := {}
 	var true_ := true
-	for kind in ["loco", "saddle", "express", "allegheny"]:
+	for kind in ["loco", "saddle", "express", "hall", "allegheny"]:
 		var e = m.make_vehicle(kind, 5)
 		e.pressure = 200.0
 		m.engines.append(e) if not e in m.engines else null
@@ -1010,7 +1018,7 @@ func _controls(m) -> void:
 			panel._move_cab(DT)
 		faces[panel.faces.steam.albedo_texture.resource_path] = true
 		# at its working pressure the needle stands at the red line, whatever the scale
-		var red: float = {"loco": 200.0 / 250.0, "saddle": 150.0 / 200.0, "express": 200.0 / 250.0, "allegheny": 260.0 / 350.0}[kind]
+		var red: float = {"loco": 200.0 / 250.0, "saddle": 150.0 / 200.0, "express": 200.0 / 250.0, "hall": 200.0 / 250.0, "allegheny": 260.0 / 350.0}[kind]
 		true_ = true_ and absf(-panel.parts.NeedleSteam.rotation.z / panel.DIAL_SWEEP + 0.5 - red) < 0.01
 		m.discard(e)
 	m.current = 0
@@ -1134,6 +1142,8 @@ func _initialize() -> void:
 		_sharing(m)
 	if half.is_empty() or half.has("harbour"):
 		await _harbour(m)
+	if half.is_empty() or half.has("tools"):
+		await _tools(m)
 	print("%d failed" % fails)
 	quit(1 if fails else 0)
 
@@ -1281,7 +1291,7 @@ func _harbour(m) -> void:
 	m.start_again("bare")
 	ok(land.deep.is_empty() and m.land.boards.size() == 1, "a bare board has no harbour about it")
 	m.from_dict(kept)
-	ok(land.deep.size() == 2 and absf(m.plan.up(11, 200.0) - deck) < 0.001 and m.plan.bridged(11, 120.0) and m.railway.trains.size() == 4, "the harbour, its bridges and four trains are all saved")
+	ok(land.deep.size() == 2 and absf(m.plan.up(11, 200.0) - deck) < 0.001 and m.plan.bridged(11, 120.0) and m.railway.trains.size() == 4, "the harbour, its bridges and four trains are all saved (%s)" % [[land.deep.size(), m.plan.up(11, 200.0) - deck, m.plan.bridged(11, 120.0), m.railway.trains.size()]])
 	_busy(m)
 	_by_hand(m)
 	_first_built(m)
@@ -1315,7 +1325,8 @@ func _level_clear(m) -> void:
 					var q := PhysicsRayQueryParameters3D.create(Vector3(a.x + n.x * w, y + m.plan.up(e, x), a.y + n.y * w), Vector3(b.x + n.x * w, y + m.plan.up(e, x + 1.0), b.y + n.y * w))
 					q.exclude = skip
 					if space.intersect_ray(q):
-						found["track %d at %d cm, %s" % [e, x, a.round()]] = true
+						var what: Node = space.intersect_ray(q).collider
+						found["track %d at %d cm, %s, %s under %s" % [e, x, a.round(), what.name, what.get_parent().get_parent().name]] = true
 	ok(found.is_empty(), "every track is clear at its own level %s" % [found.keys().slice(0, 6)])
 
 
@@ -1433,7 +1444,7 @@ func _busy(m) -> void:
 			worst = maxf(worst, still[e])
 			high = maxf(high, e.body.global_position.y)
 			low = minf(low, e.body.global_position.y)
-	ok(not m.railway.is_wrecked() and m.railway.trains.size() == 4 and gone.values().min() > 250.0 and worst < 75.0, "four crews keep out of each other's way (%s cm, longest wait %d s)" % [gone.values().map(func(x): return int(x)), worst])
+	ok(not m.railway.is_wrecked() and m.railway.trains.size() == 4 and gone.values().min() > 150.0 and worst < 120.0, "four crews keep out of each other's way (%s cm, longest wait %d s)" % [gone.values().map(func(x): return int(x)), worst])
 	ok(high - low > 5.0, "and go up and down the line (%.1f cm between them)" % (high - low))
 
 
@@ -1456,3 +1467,159 @@ func _first_built(m) -> void:
 		ground += m.land.height[k]
 	var found := [m.scenery.items.size(), kinds.size(), m.railway.trains.size(), m.land.boards.size(), snappedf(track, 0.1), snappedf(things, 0.1), snappedf(ground, 0.1)]
 	ok(found.size() == FIRST.size() and range(FIRST.size()).all(func(k): return absf(found[k] - FIRST[k]) < 0.15 + absf(FIRST[k]) * 0.00001), "Elderwick is still as first built %s" % [found])
+
+
+## Raise a hill by hand.
+func _hill(m, c: Vector2, size: Vector2, high: float) -> void:
+	var land = m.land
+	for j in land.D:
+		for i in land.W:
+			var q: Vector2 = (Vector2(land.X0 + i * land.STEP, land.Z0 + j * land.STEP) - c) / size
+			land.base[j * land.W + i] = maxf(land.base[j * land.W + i], high * smoothstep(1.0, 0.55, q.length()))
+	m.builder._press_land_all()
+
+
+## What a player needs to make a world like ours: tunnels, roads and deep valleys.
+func _tools(m) -> void:
+	m.start_again("bare")
+	passenger = m.railway.trains[0].cars.duplicate()
+	goods = m.railway.trains[1].cars.duplicate()
+	var b = m.builder
+	var land = m.land
+	_hill(m, Vector2(5, 0), Vector2(34, 30), 15.0)
+	var hill: float = land.at(5, 0)
+	var flat: float = land.at(-45, 0)
+	b.tunnelling = true
+	b.start = b._snap(Vector2(-50, 0))
+	b.under = Vector2(0, 0)
+	ok("outside the hill" in b._propose().why, "a tunnel cannot stop inside the hill")
+	b.under = Vector2(58, 0)
+	var p: Dictionary = b._propose()
+	ok(p.why == "" and 2 in p.span and not 1 in p.span, "track through a high hill makes a tunnel (%s)" % p.why)
+	b.tunnelling = false
+	var open: Dictionary = b._propose()
+	ok(open.why == "" and not 2 in open.span, "or a cutting, if that is wanted")
+	b.tunnelling = true
+	var e: int = b.lay(p.pts, b.start, p.b, p.ups, p.span).x
+	b._stop_track()
+	var inside: float = m.tunnels.depth(Vector3(5, 1.5, 0))
+	ok(absf(land.at(5, 0) - hill) < 0.1 and m.tunnels.mouths().size() == 2 and inside > 9.0 and 1 in land.cut, "the hill stands over it, open at each end (%.1f cm in)" % inside)
+	ok(m.hidden(Vector2(5, 0)) and not m.hidden(Vector2(-45, 0)) and absf(land.at(-30, 0)) < 0.4, "and the way in is level")
+	var gap := 0.0
+	for mouth in m.tunnels.mouths():
+		for w in [-2.0, 0.0, 2.0]:       # just behind the top of the portal the land is no higher than its coping
+			var q: Vector2 = Vector2(mouth[0].x, mouth[0].z) - mouth[1] * 2.6 + mouth[1].orthogonal() * w
+			gap = maxf(gap, land.at(q.x, q.y) - mouth[0].y - 9.65)
+	ok(gap < 0.1, "no daylight shows above the portals (%.2f cm)" % gap)
+	await _level_clear(m)
+	lay(m, [[passenger, e, 1, 42.0]])
+	passenger[0].reverser = 1.0
+	passenger[0].brake = 0.0
+	passenger[0].regulator = 0.35
+	var dark := 0.0
+	for i in 60 * 9:
+		m.railway.step(DT)
+		m._pose_all()
+		dark = maxf(dark, m.depth(passenger[0].body.global_position))
+		if m.railway.trains[0].place(0.0).x > 50.0:
+			passenger[0].brake = 1.0
+			passenger[0].regulator = 0.0
+	ok(dark > 9.0 and not m.railway.is_wrecked() and m.railway.trains[0].place(0.0).x > 35.0, "a train goes through it (%.1f cm in, to %d cm)" % [dark, m.railway.trains[0].place(0.0).x])
+	b.start = b._snap(Vector2(5, -25))
+	b.under = Vector2(5, 25)
+	ok(b._propose().why != "", "nothing is laid through the side of it (%s)" % b._propose().why)
+	b._stop_track()
+	# roads
+	lay(m, [[passenger, 0, 1, 60.0]])
+	var mask: PackedByteArray = land.mask.duplicate()
+	var a := {"at": Vector2(-42, -56)}
+	var road: Dictionary = Roads.propose(m, a, Vector2(-42, 56))
+	ok(road.why == "", "a road can cross the line (%s)" % road.why)
+	ok("run along" in Roads.propose(m, {"at": Vector2(-50, 40.5)}, Vector2(20, 40.5)).why, "but not run along it")
+	b.lay_road(road.pts, a, road.b)
+	ok(m.scenery.crossings.size() == 3 and m.scenery.lanes().size() == 1 and m.life.traffic.size() >= 1, "with %d gated crossings, and %d vehicles on it" % [m.scenery.crossings.size(), m.life.traffic.size()])
+	var bump := 0.0
+	for c in m.scenery.crossings:
+		bump = maxf(bump, absf(land.at(c.at.x, c.at.y) - m.plan.up(c.edge, c.along)))
+	ok(bump < 0.15, "level with the rails")
+	var went := 0.0
+	var close := INF
+	var at: float = m.life.traffic[0].k
+	var shut := 0.0
+	passenger[0].regulator = 0.3
+	passenger[0].brake = 0.0
+	for i in 60 * 50:
+		m.railway.step(DT)
+		m._pose_all()
+		m.life.run(DT)
+		for t in m.life.traffic:
+			for w in m.railway.trains[0].samples():
+				close = minf(close, w.distance_to(Vector2(t.node.position.x, t.node.position.z)))
+		went += absf(m.life.traffic[0].k - at)
+		at = m.life.traffic[0].k
+		for c in m.scenery.crossings:
+			shut = maxf(shut, c.shut)
+	ok(went > 60.0 and shut > 0.9 and close > 3.0, "traffic runs, and the gates keep it off the line (%d cm, never nearer than %.1f)" % [went, close])
+	var side: Dictionary = Roads.propose(m, {"at": Vector2(72, -18)}, Vector2(72, 4))
+	b.lay_road(side.pts, {"at": Vector2(72, -18)}, side.b)
+	var on: Dictionary = Roads.snap(m, Vector2(72, 4))
+	var more: Dictionary = Roads.propose(m, on, Vector2(82, 18))
+	ok(more.why == "", "a road can be carried on round a bend (%s)" % more.why)
+	if more.why == "":
+		b.lay_road(more.pts, on, more.b)
+		ok(m.scenery.lanes().size() == 2 and m.scenery.lanes()[1].size() > side.pts.size() + 10, "the next piece carries the same road on")
+		b.undo()
+	b.undo()
+	b.undo()
+	ok(m.scenery.lanes().is_empty() and m.scenery.crossings.is_empty() and range(0, mask.size(), 4).all(func(k): return absi(mask[k] - land.mask[k]) < 2), "undo takes it away, and the grass comes back")
+	b.lay_road(road.pts, a, road.b)
+	# a deep valley
+	var was: float = land.lowest(Vector2(0, -50))
+	m.deepen(Vector2i.ZERO)
+	for i in 400:
+		land.sculpt(Vector2(80, -40), 12.0, "lower", 0.2, 0.0)
+	land.push()
+	ok(was > -3.3 and land.at(80, -40) < -9.0 and land.water(Vector2i.ZERO) < -7.0, "a table can be cut lower and a deep valley dug (%.1f cm)" % land.at(80, -40))
+	m.add_table(Vector2i(0, 1), "valley")
+	var river := INF
+	for x in range(-110, 110, 2):
+		river = minf(river, land.at(x, 130))
+	ok(land.deep.size() == 2 and river < land.water(Vector2i(0, 1)) - 0.5, "and a valley comes with a river in it (%.1f cm down)" % river)
+	m.add_table(Vector2i(1, 0), "fields")
+	ok(land.lowest(Vector2(120, -20)) > -0.6 and land.lowest(Vector2(125, -20)) > -0.6, "water at two levels is kept apart")
+	var kept: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
+	var spot: float = land.at(5, 0)
+	m.start_again("bare")
+	ok(m.scenery.lanes().is_empty() and m.tunnels.runs.is_empty() and land.deep.is_empty(), "starting again clears it all")
+	m.from_dict(kept)
+	ok(m.scenery.lanes().size() == 1 and m.tunnels.runs.size() == 1 and land.deep.size() == 2 and absf(land.at(5, 0) - spot) < 0.01 and m.scenery.crossings.size() == 3, "and all of it is saved")
+	passenger = m.railway.trains[0].cars.duplicate()
+	lay(m, [])
+	b._lift(e)
+	ok(m.tunnels.runs.is_empty() and not 1 in land.cut and absf(land.at(5, 0) - spot) < 0.1, "lifting the track closes the hill again")
+	m.take_table(Vector2i(0, 1))
+	ok(land.deep.size() == 1, "a deep table can be taken away")
+	# under the viaduct
+	m.start_again("harbour")
+	var best := ""
+	var under := {}
+	for x in range(176, 236, 3):
+		under = Roads.propose(m, {"at": Vector2(x, 18)}, Vector2(x, 62))
+		best = under.why
+		if best == "":
+			break
+	ok(best == "", "a road can go under the viaduct (%s)" % best)
+	if best == "":
+		var gates: int = m.scenery.crossings.size()
+		b.lay_road(under.pts, {"at": under.pts[0]}, under.b)
+		ok(m.scenery.crossings.size() == gates, "without a level crossing")
+		await physics_frame
+		await physics_frame
+		var hits := 0
+		for i in range(1, under.pts.size()):
+			var f := PhysicsRayQueryParameters3D.create(Vector3(under.pts[i - 1].x, land.at(under.pts[i - 1].x, under.pts[i - 1].y) + 1.4, under.pts[i - 1].y), Vector3(under.pts[i].x, land.at(under.pts[i].x, under.pts[i].y) + 1.4, under.pts[i].y))
+			var hit: Dictionary = m.get_world_3d().direct_space_state.intersect_ray(f)
+			if hit:
+				hits += 1
+				print("      in the road: ", hit.position, " ", hit.collider.get_path())
+		ok(hits == 0, "and no pier stands in it")

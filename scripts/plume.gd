@@ -135,13 +135,19 @@ func _engine(e, delta: float) -> void:
 
 ## Smoke that has gathered under the hill, rolling out below the crown of each mouth.
 func _mouths(delta: float) -> void:
-	if not game.has_hill() or game.fug < 0.03:
+	if game.fug < 0.03:
 		return
-	for i in 2:
-		var p: Array = game.layout.portals[i]
-		var out := Vector3(cos(p[2]), 0, -sin(p[2]))
+	var all := []
+	if game.fug_at < 0 and game.has_hill():
+		for p in game.layout.portals:
+			all.append([Vector3(p[0], 0, p[1]), Vector2(cos(p[2]), -sin(p[2]))])
+	elif game.fug_at >= 0:
+		all = game.tunnels.mouths().slice(game.fug_at * 2, game.fug_at * 2 + 2)
+	for i in all.size():
+		var p: Vector3 = all[i][0]
+		var out := Vector3(all[i][1].x, 0, all[i][1].y)
 		for k in _owe("mouths", str(i), delta * 11.0 * game.fug):
-			puff(Vector3(p[0], randf_range(4.4, 5.9), p[1]) + out.cross(Vector3.UP) * randf_range(-1.5, 1.5) - out * 0.8, out * randf_range(2.4, 4.6) + Vector3.UP * 0.4, 5.0, 1.0, 1.5, 0.36, 0.34 + 0.3 * game.fug, 0.45)
+			puff(p + Vector3.UP * randf_range(4.4, 5.9) + out.cross(Vector3.UP) * randf_range(-1.5, 1.5) - out * 0.8, out * randf_range(2.4, 4.6) + Vector3.UP * 0.4, 5.0, 1.0, 1.5, 0.36, 0.34 + 0.3 * game.fug, 0.45)
 
 
 func run(delta: float) -> void:

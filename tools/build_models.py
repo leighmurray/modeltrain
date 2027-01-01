@@ -6,6 +6,7 @@ Writes tools/models.blend (one collection per model) and assets/models/<name>.gl
     blender --background models.blend --python build_models.py -- export     export hand edits
 Vehicles face +X and stand on z = 0, the rail top. Material names pick a surface in scripts/surfaces.gd.
 """
+import json
 import math
 import os
 import random
@@ -926,8 +927,9 @@ def m_tuft(c):
     p.done()
 
 
-def tree(c, seed, height, spread, trunk, kind):
-    """Twisted-wire armature dressed with torn foliage flakes, the way a modeller builds one."""
+def tree(c, seed, height, spread, trunk, kind, far=1):
+    """Twisted-wire armature dressed with torn foliage flakes, the way a modeller builds one.
+    With `far`, the same tree with that many times fewer and larger flakes, for the distance and for shadows."""
     r = random.Random(seed)
     p = Part(c, "Tree")
     tips = []
@@ -940,7 +942,7 @@ def tree(c, seed, height, spread, trunk, kind):
             dd = (dd + Vector((r.gauss(0, .16), r.gauss(0, .16), r.gauss(.05, .1)))).normalized()
             q = q + dd * length / 4
             pts.append(q.copy())
-        for i in range(4 if depth < 4 else 0):  # the finest twigs are hidden by foliage
+        for i in range(4 if depth < (4 if far == 1 else 2) else 0):  # the finest twigs are hidden by foliage
             p_r = rad * (1 - .13 * i)
             p.tube(bark, [pts[i], pts[i + 1]], p_r, 7 if depth < 2 else 4)
         if depth >= 2:
@@ -976,7 +978,8 @@ def tree(c, seed, height, spread, trunk, kind):
     n = {"conifer": 5600, "willow": 5200, "birch": 2300}.get(kind, 3800)
     sz = {"conifer": .15, "willow": .15, "birch": .17, "poplar": .19}.get(kind, .225)
     top = max(q.z for q, _ in tips)
-    for _ in range(n):
+    sz *= far ** .5 * (1.08 if far > 1 else 1)
+    for _ in range(n // far):
         q, _d = r.choice(tips)
         j = {"conifer": .15, "willow": .12, "birch": .3, "poplar": .26}.get(kind, .42)
         o = q + Vector((r.gauss(0, j), r.gauss(0, j), r.gauss(0, j * .7)))
@@ -1000,6 +1003,18 @@ def m_tree1(c):
 
 def m_tree2(c):
     tree(c, 6, 13.5, 3.0, .2, "conifer")
+
+
+def m_tree0_far(c):
+    tree(c, 4, 12.5, .95, .34, "broad", 6)
+
+
+def m_tree1_far(c):
+    tree(c, 9, 10.0, 1.15, .28, "broad", 6)
+
+
+def m_tree2_far(c):
+    tree(c, 6, 13.5, 3.0, .2, "conifer", 6)
 
 
 def m_bush(c):
@@ -1314,6 +1329,131 @@ def m_tender(c):
     p.done()
     for i, x in enumerate((-2.0, 0, 2.0)):
         wheelset(c, f"Axle{i}", x, .56, 10, "WheelPaint")
+
+
+def m_hall(c):  # a 4-6-0 after the Great Western "Hall" class; its tender is a separate vehicle
+    p = Part(c, "Body")
+    r, xs, z = 1.05, (-3.6, -.9, 1.55), 3.0
+    for y in (-.56, .56):
+        p.box("Black", -5.3, 7.15, y - .04, y + .04, .85, 1.8, .01)
+    p.box("Black", -5.5, 6.55, -1.38, 1.38, 1.9, 1.98, .012)  # the running plate, dropping in a curve at the front
+    p.box("Black", 6.5, 7.15, -1.38, 1.38, 1.5, 1.58, .012)
+    for s in (-1, 1):
+        a, b = sorted((s * 1.33, s * 1.39))
+        drop = [(6.45, 1.98), (6.45, 1.78)] + [(6.45 + .1 * math.sin(t), 1.66 + .12 * math.cos(t)) for t in span(0, PI / 2, PI / 8)] + [(7.15, 1.44), (7.15, 1.58), (6.72, 1.58)] + [(6.72 - .12 * math.sin(t), 1.7 + .12 * (1 - math.cos(t)) + .05) for t in span(0, PI / 2, PI / 8)] + [(6.6, 1.98)]
+        p.prism("Black", drop, a, b, "y", 0)
+        p.box("Black", -5.5, 6.5, a, b, 1.72, 1.98, .01)
+        for i, x in enumerate(xs):  # splashers, edged with brass
+            t0 = math.asin((1.98 - r) / 1.2)
+            o = [(x + 1.2 * math.cos(t), r + 1.2 * math.sin(t)) for t in span(t0, PI - t0, .1)]
+            p.prism("Paint", o, s * .72, s * 1.13, "y", .01)
+            p.tube("Brass", [(u, s * 1.14, v) for u, v in o], .024, 6)
+        o = [(-.9 + q * math.cos(t), r + q * math.sin(t)) for q, ts in ((1.44, span(.72, PI - .72, .08)), (1.19, span(PI - .72, .72, -.08))) for t in ts]
+        p.prism("Brass", o, s * 1.13, s * 1.165, "y", 0)  # the nameplate, curved over the middle wheel
+        o = [(-.9 + q * math.cos(t), r + q * math.sin(t)) for q, ts in ((1.415, span(.75, PI - .75, .08)), (1.215, span(PI - .75, .75, -.08))) for t in ts]
+        p.prism("PlateRed", o, s * 1.16, s * 1.17, "y", 0)
+    buffers(p, 7.15, 1, 1.3)
+    # the taper boiler, and the square-shouldered firebox
+    p.lathe("Paint", (0, 0, z), [(.0, -.6), (.97, -.6), (.97, .5), (.865, 3.5), (.0, 3.5)], "x", 56)
+    top = [(.93, 1.98), (.99, 2.9)] + [(.99 - .2 * (1 - math.cos(t)), 3.72 + .2 * math.sin(t)) for t in span(0, PI / 2, PI / 10)] + [(.4, 3.99), (-.4, 3.99)] + [(-.79 - .2 * math.sin(t), 3.72 + .2 * math.cos(t)) for t in span(0, PI / 2, PI / 10)] + [(-.99, 2.9), (-.93, 1.98)]
+    p.prism("Paint", top, -3.55, -.55, "x", .05)
+    for x, q in ((-3.3, 0), (-.72, 0)):
+        for w, m in ((.045, "Lining"), (.022, "Black")):
+            p.prism(m, [(y * (1.014 if m == "Lining" else 1.018), v + (.014 if v > 3.8 else 0) + (0 if m == "Lining" else .004 if v > 3.8 else 0)) for y, v in top], x - w, x + w, "x")
+    for x in (.45, 1.5, 2.5, 3.45):
+        q = .97 - .035 * max(x - .5, 0)
+        p.lathe("Lining", (x, 0, z), [(q, -.045), (q + .016, -.045), (q + .016, .045), (q, .045)], "x", 56)
+        p.lathe("Black", (x, 0, z), [(q + .01, -.022), (q + .021, -.022), (q + .021, .022), (q + .01, .022)], "x", 56)
+    p.cyl("SmokeboxBlack", (4.5, 0, z), .9, 2.0, "x", seg=56, bevel=.02)
+    p.prism("SmokeboxBlack", [(-.72, 1.9), (.72, 1.9), (.6, 2.4), (-.6, 2.4)], 3.7, 5.4, "x", .02)
+    p.lathe("SmokeboxBlack", (5.5, 0, z), [(.86, 0), (.86, .03), (.74, .05), (.58, .11), (.34, .17), (0, .19)], "x", 44)
+    for t in span(0, TAU, TAU / 24):
+        p.rivets("SmokeboxBlack", [(5.5, .82 * math.cos(t), z + .82 * math.sin(t))], (1, 0, 0), .018)
+    p.cyl("Steel", (5.72, 0, z), .07, .1, "x", seg=14, bevel=.02)
+    for a, k in ((-2.0, .3), (-1.3, .26)):
+        p.tube("Steel", [(5.75, 0, z), (5.77, k * math.cos(a), z + k * math.sin(a))], .018)
+    for q in (.28, -.28):
+        p.box("Black", 5.52, 5.68, .2, .84, z + q - .03, z + q + .03, .012)
+    p.tube("Steel", [(5.56, .84 * math.cos(t), z + .84 * math.sin(t)) for t in span(.5, PI - .5, .15)], .018, 6)
+    # a chimney with a copper cap, and the brass bonnet over the safety valves
+    b = z + .88
+    p.lathe("SmokeboxBlack", (4.55, 0, b), [(.5, -.1), (.42, .04), (.32, .12), (.285, .26), (.3, .66), (0, .66)], "z", 40, 50)
+    p.lathe("Copper", (4.55, 0, b), [(.302, .6), (.315, .68), (.37, .76), (.385, .83), (.36, .9), (.3, .93), (.24, .92), (.22, .6), (0, .6)], "z", 40, 60)
+    b = z + .93
+    p.lathe("Brass", (1.1, 0, b), [(.44, -.08), (.35, .03), (.27, .14), (.235, .34), (.235, .52), (.265, .58), (.265, .63), (.2, .65), (.18, .5), (0, .5)], "z", 40, 60)
+    for s in (-1, 1):  # feed pipes down from it, steam pipes to the cylinders, handrails and ejector pipe
+        p.tube("Paint", [(1.1, s * .22, z + .99), (1.1, s * .66, z + .74), (1.1, s * .97, z + .1), (1.1, s * 1.0, 2.0)], .055, 10)
+        p.tube("SmokeboxBlack", [(4.6, s * .82, z + .2), (4.62, s * 1.08, z - .25), (4.65, s * 1.14, z - .8), (4.65, s * 1.12, 1.9)], .15, 14)
+        p.tube("Steel", [(-3.4, s * 1.05, 3.3), (-.5, s * 1.06, 3.3), (5.3, s * .97, 3.3)], .02, 6)
+        for x in (-2.0, .6, 2.6, 4.2, 5.2):
+            p.tube("Steel", [(x, s * .8, 3.3), (x, s * 1.02, 3.3)], .016, 5)
+        p.cyl("Black", (4.65, s * 1.02, 1.05), .44, 1.5, "x", seg=32, bevel=.02)
+        for x in (3.88, 5.42):
+            p.cyl("Steel", (x, s * 1.02, 1.05), .36, .05, "x", seg=28, bevel=.012)
+        p.cyl("Black", (4.65, s * .82, 1.62), .22, 1.7, "x", seg=22, bevel=.02)
+        for q in (.9, 1.2):
+            p.box("Steel", 1.95, 3.85, s * 1.14 - .04, s * 1.14 + .04, q - .025, q + .025, .008)
+        p.box("Black", 1.9, 2.0, s * .6, s * 1.22, .85, 1.85, .01)
+        p.box("Black", -5.2, -4.6, s * 1.2 - .14, s * 1.2 + .14, .72, .77, .01)
+        p.box("Black", -5.1, -4.7, s * 1.2 - .14, s * 1.2 + .14, 1.25, 1.3, .01)
+    p.tube("Paint", [(-3.5, 1.02, 3.55), (-.5, 1.03, 3.55), (3.6, .95, 3.5)], .045, 8)
+    cab(p, -5.4, -3.5, 1.3, 1.98, 4.05, .4)
+    for s in (-1, 1):  # the side window in front of the cab opening
+        p.box("Glass", -3.84, -3.56, *sorted((s * 1.24, s * 1.245)), 3.05, 3.75, 0)
+    whistle_pair(p, -3.35, 4.0)
+    plate(p, -4.45, 2.5, 1.31)
+    headlamp(p, 5.3, 3.9, 1)
+    for s in (-1, 1):
+        p.cyl("LampBody", (7.0, s * .85, 1.75), .1, .26, seg=14, bevel=.02)
+    p.done()
+    for i, x in enumerate(xs):
+        wheelset(c, f"Drv{i}", x, r, 20, "WheelPaint", .43, axle=.12)
+    o = Part(c, "Bogie0", (4.65, 0, 0))  # the leading bogie finds its own way round a curve
+    o.box("Black", -1.75, 1.75, -.5, .5, .7, .86, .02)
+    for s in (-1, 1):
+        o.box("Black", -1.8, 1.8, *sorted((s * .5, s * .58)), .34, .8, .015)
+    o = o.done()
+    for i, x in enumerate((-1.22, 1.22)):
+        wheelset(c, f"Axle0{i}", x, .53, 10, "WheelPaint", parent=o)
+    coupled_rods(c, xs, r, .43, 4.65, 3.3, 1.05)
+
+
+def m_hall_tender(c):  # flush sides, curling out at the top
+    p = Part(c, "Body")
+    p.box("Black", -3.85, 3.85, -1.38, 1.38, 1.55, 1.7, .012)
+    buffers(p, -3.85, -1, 1.3)
+    for s in (-1, 1):
+        a, b = sorted((s * 1.3, s * 1.36))
+        p.box("Paint", -3.75, 3.5, a, b, 1.7, 3.35, .02)
+        lip = [(1.3, 3.33), (1.36, 3.33)] + [(1.36 + .2 * (1 - math.cos(t)), 3.33 + .24 * math.sin(t)) for t in span(0, PI / 2, PI / 8)] + [(1.54, 3.53)] + [(1.5 - .2 * math.sin(t), 3.34 + .19 * math.cos(t)) for t in span(0, PI / 2, PI / 8)]
+        p.prism("Paint", [(s * y, v) for y, v in lip], -3.75, 2.6)
+        for x0, x1, z0, z1 in ((-3.5, 3.25, 1.88, 1.91), (-3.5, 3.25, 3.1, 3.13), (-3.5, -3.47, 1.88, 3.13), (3.22, 3.25, 1.88, 3.13)):
+            p.box("Lining", x0, x1, s * 1.36 - .003, s * 1.36 + .004, z0, z1, 0)
+        p.box("Black", -3.5, 3.5, s * 1.14 - .05, s * 1.14 + .05, .72, 1.55, .012)
+        for x in (-1.31, 1.31):  # openings in the frames
+            p.box("Groove", x - .75, x + .75, s * 1.195 - .002, s * 1.195 + .002, .95, 1.3, 0)
+        for x in (-2.62, 0, 2.62):
+            p.box("Black", x - .18, x + .18, s * 1.22 - .1, s * 1.22 + .08, .4, .8, .03)
+            for k in range(5):
+                p.box("Black", x - .68 + k * .11, x + .68 - k * .11, s * 1.24 - .05, s * 1.24 + .05, 1.5 - k * .04, 1.535 - k * .04, .004)
+        p.tube("Steel", [(3.55, s * 1.3, 1.8), (3.6, s * 1.3, 3.1)], .022)
+        p.box("Black", 3.1, 3.6, s * 1.2 - .14, s * 1.2 + .14, .72, .77, .01)
+    p.box("Paint", -3.8, -3.72, -1.34, 1.34, 1.7, 3.5, .012)
+    p.box("Paint", 3.4, 3.46, -1.3, 1.3, 1.7, 2.7, .012)
+    p.box("CoalHeap", -1.3, 3.35, -1.28, 1.28, 1.75, 3.1, .1)
+    p.box("Paint", -3.74, -1.3, -1.3, 1.3, 1.7, 3.3, .02)
+    p.box("Paint", -1.36, -1.28, -1.3, 1.3, 3.2, 3.75, .012)
+    p.lathe("Paint", (-3.1, 0, 3.3), [(.32, 0), (.32, .1), (.27, .15), (0, .15)], "z", 24)
+    for s in (-1, 1):
+        p.lathe("Paint", (-2.0, s * .7, 3.3), [(.2, 0), (.2, .22), (.14, .3), (0, .3)], "z", 20)
+    r = random.Random(23)
+    for i in range(230):
+        x, y = r.uniform(-1.15, 3.2), r.uniform(-1.18, 1.18)
+        p.ball("Coal", (x, y, 3.14 + .5 * (1 - (y / 1.35) ** 2) * (1 - ((x - .8) / 2.8) ** 2) + r.uniform(-.05, .05)), r.uniform(.08, .16), (1, r.uniform(.6, 1), r.uniform(.6, .9)), 1, .3, i)
+    headlamp(p, -3.85, 3.5, -1)
+    p.done()
+    for i, x in enumerate((-2.62, 0, 2.62)):
+        wheelset(c, f"Axle{i}", x, .6, 12, "WheelPaint")
 
 
 # --- a freelance 2-6-6-6 in the manner of the big coal haulers of the Alleghenies ---
@@ -1966,10 +2106,11 @@ def stones(seed, n=1270):
     return out
 
 
-def ballast(c, seed):
-    rows = stones(seed)
+def ballast(c, seed, every=1, round_=1):
+    """`every` leaves only one stone in so many, made larger to cover the same ground; `round_` is how finely cut they are."""
+    rows = [(x, w, z, [v * every ** .5 * (1 if round_ else 1.12) for v in q], a, b, t) for x, w, z, q, a, b, t in stones(seed)[::every]]
     base = bmesh.new()
-    bmesh.ops.create_icosphere(base, subdivisions=1, radius=1)
+    bmesh.ops.create_icosphere(base, subdivisions=1, radius=1) if round_ else bmesh.ops.create_cube(base, size=1.3) and bmesh.ops.triangulate(base, faces=base.faces)
     rr = random.Random(5)
     for v in base.verts:
         v.co = Vector((v.co.x, v.co.y * .8, v.co.z * .65)) * (1 + rr.uniform(-.22, .22))
@@ -1997,6 +2138,14 @@ def m_ballast0(c):
 
 def m_ballast1(c):
     ballast(c, 2)
+
+
+def m_ballast0_far(c):
+    ballast(c, 1, 4, 0)
+
+
+def m_ballast1_far(c):
+    ballast(c, 2, 4, 0)
 
 
 def m_baseboard(c):  # the varnished frame and trestles that carry the layout
@@ -2983,6 +3132,18 @@ def m_tree5(c):  # willow, trailing to the ground
     tree(c, 21, 8.5, 1.25, .36, "willow")
 
 
+def m_tree3_far(c):
+    tree(c, 12, 10.5, .62, .15, "birch", 5)
+
+
+def m_tree4_far(c):
+    tree(c, 15, 17.0, .2, .26, "poplar", 6)
+
+
+def m_tree5_far(c):
+    tree(c, 21, 8.5, 1.25, .36, "willow", 6)
+
+
 def build():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     for name, fn in list(globals().items()):
@@ -2992,15 +3153,58 @@ def build():
             fn(col)
 
 
+# Each material of an object is another thing to draw, so the plain ones are folded into one, "Mix", and a
+# second set of UVs tells the shader which is which: the numbers are places in assets/models/slots.json,
+# which is only ever added to. These stay apart: see-through, growing, or dark inside.
+APART = ("Glass", "CanopyGlass", "ShedGlass", "Leaves", "Conifer", "Grass", "Bore")
+WHOLE = ("cab_controls", "lever_frame")  # the game changes these surfaces one by one
+
+
+def fold(o, slots):
+    names = [m.name for m in o.data.materials]
+    plain = [i for i, n in enumerate(names) if n not in APART]
+    if len(plain) < 2:
+        return None
+    was = o.data
+    me = was.copy()
+    layer = me.uv_layers.new(name="Slot")
+    me.uv_layers.active_index = 0
+    for n in names:
+        if n not in APART and n not in slots:
+            slots.append(n)
+    kept = [i for i in range(len(names)) if i not in plain]
+    index = [p.material_index for p in me.polygons]
+    for p, i in zip(me.polygons, index):
+        if i in plain:
+            for k in p.loop_indices:
+                layer.data[k].uv = (slots.index(names[i]), 0)
+    me.materials.clear()
+    me.materials.append(bpy.data.materials.get("Mix") or bpy.data.materials.new("Mix"))
+    for i in kept:
+        me.materials.append(was.materials[i])
+    for p, i in zip(me.polygons, index):
+        p.material_index = 0 if i in plain else 1 + kept.index(i)
+    o.data = me
+    return was
+
+
 def export():
     os.makedirs(OUT, exist_ok=True)
+    book = os.path.join(OUT, "slots.json")
+    slots = json.load(open(book)) if os.path.exists(book) else []
     for c in bpy.context.scene.collection.children:
         for o in bpy.data.objects:
             o.select_set(o.name in c.objects)
+        folded = [(o, fold(o, slots)) for o in c.objects if c.name not in WHOLE]
         bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, c.name + ".glb"), export_format="GLB",
                                   use_selection=True, export_animations=False,
                                   export_vertex_color="ACTIVE" if c.name.startswith("ballast") else "NONE")
         print("MODEL", c.name, sum(len(o.data.loop_triangles) or (o.data.calc_loop_triangles() or len(o.data.loop_triangles)) for o in c.objects))
+        for o, was in folded:
+            if was:
+                me, o.data = o.data, was
+                bpy.data.meshes.remove(me)
+    json.dump(slots, open(book, "w"), indent=0)
 
 
 def stone_list():

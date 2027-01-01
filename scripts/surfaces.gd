@@ -3,6 +3,8 @@ extends RefCounted
 
 const TEX := "res://assets/textures/"
 const SURFACE := preload("res://shaders/surface.gdshader")
+const MIXED := preload("res://shaders/mixed.gdshader")
+const LAYERS := ["wood", "brick", "stone", "slate", "coal", "ground"]      # as stacked in textures/layers_*.webp
 const FOLIAGE := preload("res://shaders/foliage.gdshader")
 
 # name: [colour, roughness, metallic, {extra shader settings}]. "map" names a texture set,
@@ -49,6 +51,7 @@ const TABLE := {
 	"RailHead": ["b9babd", 0.18, 1.0, {"grime": 0.12, "scratches": 0.5}],
 	"Ballast": ["6d675f", 0.95, 0.0, {"map": "ground", "tile": 4.0, "grime": 0.4}],
 	"BallastStone": ["ffffff", 0.92, 0.0, {"grime": 0.15}],
+	"TunnelBrick": ["8f7c6e", 0.95, 0.0, {"map": "brick", "tile": 5.0, "grime": 0.9, "specular": 0.1}],
 	"Bore": ["8f7c6e", 0.95, 0.0, {"map": "brick", "tile": 5.0, "grime": 0.9, "specular": 0.1}], "Fascia": ["26352c", 0.6, 0.0, {"grime": 0.15}],
 	"Skin": ["b98463", 0.7, 0.0, {}], "CoatNavy": ["1b2438", 0.9, 0.0, {}], "CoatTan": ["8a6d47", 0.9, 0.0, {}],
 	"CoatGrey": ["3f4044", 0.9, 0.0, {}], "CoatRed": ["7e2326", 0.9, 0.0, {}], "FlagGreen": ["2f9a58", 0.85, 0.0, {}],
@@ -71,6 +74,7 @@ const TABLE := {
 	"FloatOrange": ["d0691f", 0.55, 0.0, {"grime": 0.35}], "FishSilver": ["a9b4bb", 0.22, 0.6, {}], "SeaGreen": ["2b3a33", 0.24, 0.0, {"clearcoat": 0.6, "grime": 0.5}],
 	"Hedge": ["3c5426", 0.95, 0.0, {"grime": 0.3}], "FlowerPink": ["c9738f", 0.9, 0.0, {}], "FlowerYellow": ["e2b93b", 0.9, 0.0, {}], "FruitOrange": ["d9832b", 0.7, 0.0, {}],
 	"PaperCream": ["ddd2b4", 0.9, 0.0, {"grime": 0.3}], "GullGrey": ["a3abb2", 0.9, 0.0, {}], "BirchBark": ["cfcac0", 0.9, 0.0, {"grime": 0.75}],
+	"Bark": ["6d5a49", 0.95, 0.0, {"map": "wood", "tile": 3.0}],
 	"Interior": ["14110e", 0.9, 0.0, {"glow": Color("ffb765"), "night": 1.6}],
 	"Lamp": ["f3e6c4", 0.3, 0.0, {"glow": Color("ffc67d"), "night": 7.0}],
 	"LampRed": ["6e0f0a", 0.2, 0.0, {"glow": Color("ff2a12"), "night": 5.0}],
@@ -85,6 +89,7 @@ const DRY := ["Seat", "Leather", "Skin", "Interior", "Bore", "Varnish", "RailHea
 var tunnel := Vector4.ZERO
 var plain: Array = []       # materials that carry their own darkness
 var cache := {}
+var night := 0.0
 var night_glow: Array = []  # [material, energy] pairs that light up in the evening
 var noise: Texture2D = load(TEX + "noise.png")
 
@@ -115,12 +120,9 @@ func get_material(name: String, colour := "") -> Material:
 			m.set_shader_parameter("root_shade", 0.55)
 			m.set_shader_parameter("up_bias", 0.35)
 	else:
-		if name == "Bark":
-			m = _surface("Bark", ["6d5a49", 0.95, 0.0, {"map": "wood", "tile": 3.0}], colour)
-		else:
-			if not TABLE.has(name):
-				push_warning("No surface called " + name)
-			m = _surface(name, TABLE.get(name, ["ff00ff", 0.5, 0.0, {}]), colour)
+		if not TABLE.has(name):
+			push_warning("No surface called " + name)
+		m = _surface(name, TABLE.get(name, ["ff00ff", 0.5, 0.0, {}]), colour)
 	cache[key] = m
 	return m
 
@@ -132,7 +134,7 @@ func _surface(name: String, row: Array, colour: String) -> ShaderMaterial:
 	m.set_shader_parameter("roughness", row[1])
 	m.set_shader_parameter("metallic", row[2])
 	m.set_shader_parameter("noise_map", noise)
-	if name in DRY or name.begins_with("Cab") or name.begins_with("Coat"):
+	if _dry(name):
 		m.set_shader_parameter("outdoors", 0.0)
 	if not name in BAKED:
 		m.set_shader_parameter("tunnel", tunnel)
@@ -154,30 +156,94 @@ func _surface(name: String, row: Array, colour: String) -> ShaderMaterial:
 	return m
 
 
+# Models are exported with all their plain surfaces folded into one, "Mix", so that each is drawn in one go.
+# Every corner carries the number of its surface, and the shader looks that up in a table made from TABLE.
+var slots: Array = JSON.parse_string(FileAccess.get_file_as_string("res://assets/models/slots.json"))
+var slot_map: ImageTexture
+var mixes := {}             # livery -> material
+
+
+func mix(liveries := {}) -> Material:
+	var key := str(liveries)
+	if mixes.has(key):
+		return mixes[key]
+	if slot_map == null:
+		slot_map = _table()
+	var m := ShaderMaterial.new()
+	m.shader = MIXED
+	m.set_shader_parameter("slots", slot_map)
+	m.set_shader_parameter("noise_map", noise)
+	m.set_shader_parameter("tunnel", tunnel)
+	m.set_shader_parameter("night", night)
+	for k in ["albedo", "normal", "orm"]:
+		m.set_shader_parameter(k + "_maps", load(TEX + "layers_%s.webp" % k))
+	var rows := [-1, -1]
+	var i := 0
+	for name in liveries:
+		assert(i < 2)
+		rows[i] = slots.find(name)
+		m.set_shader_parameter(["paint_a", "paint_b"][i], Color(liveries[name]))
+		i += 1
+	m.set_shader_parameter("livery", Vector2i(rows[0], rows[1]))
+	mixes[key] = m
+	return m
+
+
+func _table() -> ImageTexture:
+	var img := Image.create(5, slots.size(), false, Image.FORMAT_RGBAF)
+	for y in slots.size():
+		if not TABLE.has(slots[y]):
+			push_warning("No surface called " + slots[y])
+		var row: Array = TABLE.get(slots[y], ["ff00ff", 0.5, 0.0, {}])
+		var x: Dictionary = row[3]
+		# the browser's renderer hands colours to a shader as they are; the other kind makes them linear first
+		var c := Color(row[0])
+		var g: Color = x.get("glow", Color.BLACK)
+		if RenderingServer.get_current_rendering_method() != "gl_compatibility":
+			c = c.srgb_to_linear()
+			g = g.srgb_to_linear()
+		img.set_pixel(0, y, Color(c.r, c.g, c.b, row[1]))
+		img.set_pixel(1, y, Color(row[2], x.get("specular", 0.5), x.get("clearcoat", 0.0), x.get("grime", 0.25)))
+		img.set_pixel(2, y, Color(x.get("dust", 0.0), x.get("dust_top", 2.0), x.get("rust", 0.0), x.get("scratches", 0.0)))
+		img.set_pixel(3, y, Color(g.r, g.g, g.b, x.get("night", 0.0)))
+		img.set_pixel(4, y, Color(LAYERS.find(x.get("map", "")), 1.0 / x.get("tile", 1.0), x.get("normal_depth", 1.0), 0.0 if _dry(slots[y]) else 1.0))
+	return ImageTexture.create_from_image(img)
+
+
+static func _dry(name: String) -> bool:
+	return name in DRY or name.begins_with("Cab") or name.begins_with("Coat")
+
+
 ## Replace the plain imported materials below `root`; `liveries` maps a name to a colour.
 func dress(root: Node, liveries := {}) -> void:
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
 		for i in mi.mesh.get_surface_count():
 			var src: Material = mi.mesh.surface_get_material(i)
 			var name: String = src.resource_name if src else "Black"
-			mi.set_surface_override_material(i, get_material(name, liveries.get(name, "")))
+			mi.set_surface_override_material(i, mix(liveries) if name == "Mix" else get_material(name, liveries.get(name, "")))
 			if name in ["Glass", "CanopyGlass"] and mi.mesh.get_surface_count() == 1:
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func dress_mesh(mesh: Mesh) -> Mesh:
 	for i in mesh.get_surface_count():
-		mesh.surface_set_material(i, get_material(mesh.surface_get_material(i).resource_name))
+		var name := mesh.surface_get_material(i).resource_name
+		mesh.surface_set_material(i, mix() if name == "Mix" else get_material(name))
 	return mesh
 
 
 func set_tunnel(t: Vector4) -> void:
 	tunnel = t
+	for m in mixes.values():
+		m.set_shader_parameter("tunnel", t)
 	for m in cache.values():
 		if m is ShaderMaterial and m.shader == SURFACE and not m in plain:
 			m.set_shader_parameter("tunnel", t)
 
 
 func set_night(k: float) -> void:
+	night = k
+	for m in mixes.values():
+		m.set_shader_parameter("night", k)
 	for pair in night_glow:
 		pair[0].set_shader_parameter("glow_energy", pair[1] * k)

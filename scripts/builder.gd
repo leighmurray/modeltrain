@@ -5,11 +5,14 @@ const TrackPlan = preload("res://scripts/track.gd")
 const Bridges = preload("res://scripts/bridges.gd")
 const Trackwork = preload("res://scripts/trackwork.gd")
 const Scenery = preload("res://scripts/scenery.gd")
+const Roads = preload("res://scripts/roads.gd")
+const Tunnels = preload("res://scripts/tunnels.gd")
 const MIN_RADIUS := 30.0
 const BESIDE := 5.2             # spacing of parallel tracks
 const TABLE_HELP := "Turntable: Q and E turn it, click to put it down. Then lay track up to its edge."
 const HELP := {
 	"track": "Click to start, then click to lay. It joins on to track it touches. Higher and Lower make it climb. Right-click to finish.",
+	"road": "Click to start, then click to lay. It makes its own level crossings, and can go under a high bridge. Right-click to finish.",
 	"place": "Click to put it down. Q and E turn it.",
 	"land": "Drag to shape the land. Dig low enough and it fills with water.",
 	"remove": "Click anything to take it away. Track must be empty.",
@@ -29,7 +32,8 @@ var ghost: Node3D
 var ghost_kind := ""
 var ribbon: MeshInstance3D
 var ring: MeshInstance3D
-var style := "fields"           # the land on the next table, or "away" to take one off
+var style := "fields"           # the land on the next table, or "away" to take one off, or "deep" to cut one lower
+var tunnelling := true          # go under a high hill, rather than cutting through it
 var plates := {}                # places for a table -> the shape that shows it
 var pale: StandardMaterial3D
 var table_under := Vector2i(99, 99)
@@ -48,6 +52,7 @@ var tabs: HBoxContainer
 var shelf: HBoxContainer
 var hint: Label
 var level_sign: Label
+var hill_button: Button
 
 
 func setup(g) -> void:
@@ -103,10 +108,10 @@ func build_ui(ui: Control) -> void:
 	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
 	tabs.add_theme_constant_override("separation", 8)
 	col.add_child(tabs)
-	for row in [["Track", "track", ""], ["Railway", "place", "Railway"], ["Industry", "place", "Industry"], ["Village", "place", "Village"], ["Harbour", "place", "Harbour"], ["Country", "place", "Country"], ["Land", "land", ""], ["Tables", "table", ""], ["Remove", "remove", ""]]:
-		game._plate(tabs, row[0], func(): pick(row[1], row[2]), 124)
-	game._plate(tabs, "Undo", undo, 110)
-	game._plate(tabs, "New", _ask_new, 110)
+	for row in [["Track", "track", ""], ["Railway", "place", "Railway"], ["Industry", "place", "Industry"], ["Village", "place", "Village"], ["Harbour", "place", "Harbour"], ["Country", "place", "Country"], ["Roads", "road", ""], ["Land", "land", ""], ["Tables", "table", ""], ["Remove", "remove", ""]]:
+		game._plate(tabs, row[0], func(): pick(row[1], row[2]), 114)
+	game._plate(tabs, "Undo", undo, 104)
+	game._plate(tabs, "New", _ask_new, 104)
 
 
 func pick(what: String, group := "") -> void:
@@ -132,6 +137,10 @@ func pick(what: String, group := "") -> void:
 		level_sign.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		shelf.add_child(level_sign)
 		game._plate(shelf, "Higher", func(): _climb(1.0), 120)
+		hill_button = game._plate(shelf, "", func():
+			tunnelling = not tunnelling
+			_name_hill(), 250)
+		_name_hill()
 		_climb(0.0)
 	elif what == "land":
 		for row in LAND:
@@ -145,8 +154,8 @@ func pick(what: String, group := "") -> void:
 		s.value_changed.connect(func(v): brush_size = v)
 		shelf.add_child(s)
 	elif what == "table":
-		for row in [["fields", "Fields"], ["hills", "Hills"], ["lake", "Lake"], ["harbour", "Harbour"], ["away", "Take one away"]]:
-			game._plate(shelf, row[1], func(): _choose_land(row[0]), 190 if row[0] == "away" else 130)
+		for row in [["fields", "Fields"], ["hills", "Hills"], ["lake", "Lake"], ["valley", "Valley"], ["harbour", "Harbour"], ["deep", "Cut one deeper"], ["away", "Take one away"]]:
+			game._plate(shelf, row[1], func(): _choose_land(row[0]), 190 if row[0] in ["away", "deep"] else 120)
 		style = "fields"
 		game.set_view(0)
 		game.distance = maxf(game.distance, 330.0 + 90.0 * game.land.boards.size())
@@ -162,7 +171,8 @@ func _choose_land(what: String) -> void:
 		_show_places()
 		return
 	style = what
-	hint.text = "Click a table to take it away. It must have no track on it." if what == "away" else HELP.table
+	hint.text = {"away": "Click a table to take it away. It must have no track on it.",
+		"deep": "Click a table to cut it lower. Then you can dig deep valleys in it, and the water in them lies far down."}.get(what, HELP.table)
 	_show_places()
 
 
@@ -176,6 +186,8 @@ func _show_places() -> void:
 	var places: Array = game.land.free_places()
 	if style == "away":
 		places = game.land.boards.filter(func(b): return game.why_keep_table(b) == "")
+	elif style == "deep":
+		places = game.land.boards.filter(func(b): return not game.land.deep.has(b))
 	elif places.is_empty():
 		hint.text = "That is as many tables as there is room for."
 	for b in places:
@@ -209,6 +221,11 @@ func _click_table(b: Vector2i) -> void:
 		undos.clear()
 		game.take_table(b)
 		game.sounds.touch("pry")
+	elif style == "deep" and plates.has(b):
+		undos.append({"what": "deep", "board": b, "base": game.land.base.duplicate(), "mask": game.land.mask.duplicate()})
+		game.deepen(b)
+		game.sounds.touch("hammer")
+		game.say("Cut lower. Now dig, under Land")
 	elif plates.has(b):
 		undos.clear()                     # what went before was measured on fewer tables
 		game.add_table(b, style)
@@ -343,6 +360,9 @@ func _process(delta: float) -> void:
 	ribbon.visible = tool == "track" and under != Vector2.INF
 	if ribbon.visible:
 		_show_track()
+	if tool == "road" and under != Vector2.INF:
+		ribbon.visible = true
+		_show_road()
 	if tool == "place" and under != Vector2.INF:
 		_show_ghost()
 	elif ghost:
@@ -354,6 +374,7 @@ func _press() -> void:
 	last = Vector2.INF
 	match tool:
 		"track": _click_track()
+		"road": _click_road()
 		"place": _place()
 		"remove": _remove()
 		"land":
@@ -466,6 +487,20 @@ func _remove() -> void:
 	var id: int = game.scenery.under(under)
 	var hit: Array = game.plan.nearest(under, 2.2)
 	if id < 0 and hit.is_empty():
+		var lane := Roads.nearest(game, under, 2.4)
+		if not lane.is_empty():
+			_note_roads()
+			var all: Array = game.scenery.lanes().duplicate()
+			var pts: PackedVector2Array = all[lane[1]]
+			all.remove_at(lane[1])
+			game.scenery.set_lanes(all)
+			Roads.forget(game, pts)
+			for r in all:                       # where it met another, that one stays
+				for i in range(0, r.size() - 1, 3):
+					if not Array(pts).all(func(p): return p.distance_to(r[i]) > 9.0):
+						game.land.pave(r[i], r[mini(i + 3, r.size() - 1)], Roads.WIDE)
+			_roads_changed(pts)
+			game.sounds.touch("pry")
 		return
 	if id >= 0 and (hit.is_empty() or not game.hidden(under)):
 		var i: Dictionary = game.scenery.items[id]
@@ -511,7 +546,7 @@ func why_keep(e: int) -> String:
 	if game.railway.is_wrecked():
 		return "Clear the wreck first"
 	for p in game.plan.edges[e].pts:
-		if game.hidden(p):
+		if game.first_tunnel(p):
 			return "The tunnel line has to stay"
 	return ""
 
@@ -559,6 +594,23 @@ func undo() -> void:
 			game.take_table(op.board)
 			_show_places()
 			return
+		"road":
+			game.scenery.road = op.road
+			game.scenery.roads = op.roads
+			for i in op.gone:
+				game.scenery.add(i.kind, i.x, i.z, i.turn, i)
+			game.land.base = op.base
+			game.land.mask = op.mask
+			_press_land_all()
+			game.life.reset()
+			game.works.rebuild()
+		"deep":
+			game.land.base = op.base
+			game.land.mask = op.mask
+			game.land.deep.erase(op.board)
+			_press_land_all()
+			game.table_cut()
+			_show_places()
 		"land":
 			game.land.base = op.base
 			game.land.mask = op.mask
@@ -625,6 +677,10 @@ func heal(e: int) -> void:
 
 
 # --- track ----------------------------------------------------------------
+
+func _name_hill() -> void:
+	hill_button.text = "High hills: %s" % ("tunnel" if tunnelling else "cutting")
+
 
 ## Choose how high the next piece of track is to end.
 func _climb(by: float) -> void:
@@ -706,7 +762,9 @@ func _propose() -> Dictionary:
 		var clear := minf(14.0, l / 5.0)       # level through the points, where it leaves another track
 		best.ups = TrackPlan.climb(best.pts, [[clear if a.has("edge") else 3.0, from], [l - (clear if b.has("edge") else 3.0), to]])
 		best.span = Bridges.needed(best.pts, best.ups, game.land)
-	best.why = _fault(best.pts, a, b, best.ups)
+	if tunnelling:
+		best.span = Tunnels.mark(best.span, best.pts, best.ups, game.land)
+	best.why = _fault(best.pts, a, b, best.ups, best.span)
 	return best
 
 
@@ -714,12 +772,15 @@ func _joined(s: Dictionary) -> bool:
 	return s.has("end") or s.has("edge") or s.has("table")
 
 
-func _fault(pts: PackedVector2Array, a: Dictionary, b: Dictionary, ups := PackedFloat32Array()) -> String:
+func _fault(pts: PackedVector2Array, a: Dictionary, b: Dictionary, ups := PackedFloat32Array(), span := PackedByteArray()) -> String:
 	if TrackPlan.tightest(pts) < MIN_RADIUS:
 		return "Too sharp a curve"
 	var l := TrackPlan.measure(pts)
 	if TrackPlan.steepest(ups, l) > TrackPlan.STEEPEST + 0.002:
 		return "Too steep. Make it longer, or climb less"
+	var dark := _tunnel_fault(pts, ups, span)
+	if dark != "":
+		return dark
 	for i in range(0, pts.size(), 3):
 		var p := pts[i]
 		var high: float = 0.0 if ups.is_empty() else ups[i]
@@ -733,6 +794,16 @@ func _fault(pts: PackedVector2Array, a: Dictionary, b: Dictionary, ups := Packed
 			var mine: bool = a.get("table", -1) == t and from_a < 3.5 or b.get("table", -1) == t and l - from_a < 3.5
 			if out < game.tables.R - 0.1 or out < 13.0 and not mine:
 				return "The turntable is in the way"
+		var under_hill: bool = not span.is_empty() and span[i] == 2
+		if under_hill:
+			continue
+		var below: Array = game.plan.nearest(p, 4.3, 1 << 30, -1, high - 4.0, 4.1)
+		if not below.is_empty() and game.plan.way(below[1], below[2]) == 2:
+			return "There is a tunnel just underneath. Go higher, or round"
+		for m in game.tunnels.mouths():
+			var q := p - Vector2(m[0].x, m[0].z)
+			if absf(m[0].y - high) < 9.0 and q.dot(m[1]) < 0.5 and q.dot(m[1]) > -4.5 and absf(q.cross(m[1])) < 9.0:
+				return "The tunnel mouth is in the way"
 		var away := minf(from_a if _joined(a) else INF, l - from_a if _joined(b) else INF)
 		var hit: Array = game.plan.nearest(p, 4.3, 1 << 30, -1, high, TrackPlan.CLEARANCE)
 		if not hit.is_empty() and away > 27.0:
@@ -756,6 +827,30 @@ func _fault(pts: PackedVector2Array, a: Dictionary, b: Dictionary, ups := Packed
 	return ""
 
 
+## A tunnel has to have both its ends in the open, with room for the mouths, and nothing close beside it.
+func _tunnel_fault(pts: PackedVector2Array, ups: PackedFloat32Array, span: PackedByteArray) -> String:
+	for r in Tunnels._blocks(span):
+		if r.x < 14 or r.y > span.size() - 15:
+			return "Start and finish outside the hill, in one piece, and it will tunnel through"
+		for i in range(r.x, r.y + 1, 3):
+			var p := pts[i]
+			var high: float = 0.0 if ups.is_empty() else ups[i]
+			var in_by := mini(i - r.x, r.y - i) * TrackPlan.GRAIN
+			var way: Vector2 = (pts[i + 1] - pts[i - 1]).normalized() * (1.0 if i - r.x < r.y - i else -1.0)
+			var hit: Array = game.plan.nearest(p, 9.0 if in_by < 5.0 else 5.5, 1 << 30, -1, high, 8.0)
+			if not hit.is_empty() and (in_by > 9.0 or (hit[3] - p).dot(way) > -2.0):
+				return "Other track is too close to the tunnel"
+			if game.land.at(p.x, p.y) < game.land.water(game.land.table_at(p)):
+				return "There is water over the tunnel"
+			if in_by < 3.0:
+				if not game.land.on_board(p, 8.5):
+					return "There is no room for the tunnel mouth so near the edge"
+				var id: int = game.scenery.under(p, 7.0)
+				if id >= 0 and Scenery.KINDS[game.scenery.items[id].kind].box[0] > 1.5 and game.scenery.items[id].kind != "fence":
+					return "%s is where the tunnel mouth would be" % Scenery.label(game.scenery.items[id].kind)
+	return ""
+
+
 ## An end can lead two ways at most.
 func _room(s: Dictionary, _pts: PackedVector2Array) -> bool:
 	return not s.has("end") or game.plan.links[s.end].size() < 2
@@ -771,8 +866,87 @@ func _show_track() -> void:
 	else:
 		plan_now = _propose()
 		if plan_now.pts.size() > 2:
-			Trackwork.surface(m, [Trackwork.sweep(plan_now.pts, 0.0, [Vector2(-1.5, 1.0), Vector2(1.5, 1.0)], plan_now.get("ups", PackedFloat32Array()))], good if plan_now.why == "" else bad)
+			var ups: PackedFloat32Array = plan_now.get("ups", PackedFloat32Array())
+			var parts := [Trackwork.sweep(plan_now.pts, 0.0, [Vector2(-1.5, 1.0), Vector2(1.5, 1.0)], ups)]
+			for r in Tunnels._blocks(plan_now.get("span", PackedByteArray())):       # dashes over the hill, where it goes under
+				for i in range(r.x, r.y - 8, 20):
+					var dash: PackedVector2Array = plan_now.pts.slice(i, i + 11)
+					var over := PackedFloat32Array()
+					for q in dash:
+						over.append(game.land.at(q.x, q.y) + 0.3)
+					if dash.size() > 2:
+						parts.append(Trackwork.sweep(dash, 0.0, [Vector2(-1.5, 0.4), Vector2(1.5, 0.4)], over))
+			Trackwork.surface(m, parts, good if plan_now.why == "" else bad)
 	ribbon.mesh = m
+
+
+# --- roads ----------------------------------------------------------------
+
+func _show_road() -> void:
+	var m := ArrayMesh.new()
+	var pts := PackedVector2Array()
+	if start.is_empty():
+		var s := Roads.snap(game, under)
+		var h: Vector2 = s.get("way", Vector2.RIGHT)
+		pts = PackedVector2Array([s.at - h * 1.2, s.at, s.at + h * 1.2])
+		plan_now = {"why": ""}
+	else:
+		plan_now = Roads.propose(game, start, under)
+		pts = plan_now.pts
+	if pts.size() > 2:
+		var over := PackedFloat32Array()
+		for p in pts:
+			over.append(game.land.at(p.x, p.y) + 0.5)
+		Trackwork.surface(m, [Trackwork.sweep(pts, 0.0, [Vector2(-1.9, 0.0), Vector2(1.9, 0.0)], over)], good if plan_now.why == "" else bad)
+	ribbon.mesh = m
+
+
+func _click_road() -> void:
+	if start.is_empty():
+		start = Roads.snap(game, under)
+		game.sounds.touch("spade")
+		return
+	plan_now = Roads.propose(game, start, under)
+	if plan_now.why != "":
+		game.say(plan_now.why)
+		game.sounds.touch("refuse")
+		return
+	lay_road(plan_now.pts, start, plan_now.b)
+	game.sounds.touch("spade")
+	var met: bool = plan_now.b.has("lane") or not Roads.nearest(game, plan_now.b.at, 0.5).is_empty() and plan_now.b.at != under
+	var to: Vector2 = plan_now.pts[-1]
+	_stop_track()
+	if not met:
+		start = Roads.snap(game, to)
+
+
+func lay_road(pts: PackedVector2Array, a := {}, b := {}) -> void:
+	_note_roads()
+	var was: Dictionary = game.scenery.items.duplicate()
+	Roads.lay(game, pts, a, b)
+	undos.back().gone = was.values().filter(func(i): return not game.scenery.items.has(i.id))
+	_roads_changed(pts)
+
+
+func _note_roads() -> void:
+	undos.append({"what": "road", "base": game.land.base.duplicate(), "mask": game.land.mask.duplicate(), "road": game.scenery.road.duplicate(), "roads": game.scenery.roads.duplicate(true), "gone": []})
+	_trim()
+
+
+func _roads_changed(pts: PackedVector2Array) -> void:
+	game.land.push()
+	game.land.solidify()
+	game.scenery.settle()
+	game.life.reset()
+	# a viaduct moves its piers out of the road
+	var over := {}
+	for p in pts:
+		var hit: Array = game.plan.nearest(p, 4.0)
+		if not hit.is_empty() and game.plan.way(hit[1], hit[2]) == 1:
+			over[hit[1]] = true
+	if not over.is_empty():
+		game.works.touch(over.keys())
+	game.changed()
 
 
 func _click_track() -> void:
@@ -815,11 +989,19 @@ func lay(pts: PackedVector2Array, a := {}, b := {}, ups := PackedFloat32Array(),
 	plan.refresh()
 	heal(e)
 	# trees and hedges in the way are cleared
+	var mouths := []
+	for r in Tunnels.stretches(plan.edges[e]):
+		mouths.append_array([plan.at(e, r[0]), plan.at(e, r[1])])
 	for i in game.scenery.items.values():
 		if Scenery.KINDS[i.kind].box[0] <= 1.5 or i.kind == "fence":
 			var hit: Array = plan.nearest(Vector2(i.x, i.z), 3.0)
-			if not hit.is_empty() and hit[1] == e:
+			if not hit.is_empty() and hit[1] == e and plan.way(e, hit[2]) != 2:
 				game.scenery.remove(i.id)
+				continue
+			for m in mouths:
+				if m.distance_to(Vector2(i.x, i.z)) < 8.0:
+					game.scenery.remove(i.id)
+					break
 	game.land.lay(plan.edges[e])
 	game.land.push()
 	game.land.solidify()

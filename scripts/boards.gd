@@ -27,7 +27,7 @@ func rebuild() -> void:
 		frames.queue_free()
 	frames = Node3D.new()
 	add_child(frames)
-	if land.boards.size() == 1:
+	if land.boards.size() == 1 and land.deep.is_empty():
 		game._solid(game._put("baseboard", Vector3.ZERO, 0.0, frames))
 	else:
 		for b in land.boards:
@@ -134,6 +134,7 @@ func _water(b: Vector2i) -> void:
 		pond.material_override = game.water.duplicate()
 		pond.material_override.set_shader_parameter("body", Vector3(0.030, 0.085, 0.095))
 		pond.material_override.set_shader_parameter("chop", 2.6)
+	pond.material_override.render_priority = -1      # before the smoke, which would be hidden by it
 	pond.position = Vector3(r.get_center().x, game.land.water(b), r.get_center().y)
 	pond.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	frames.add_child(pond)

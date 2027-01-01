@@ -28,9 +28,9 @@ static func runs(e: Dictionary) -> Array:
 	var out := []
 	var from := -1
 	for i in e.span.size():
-		if e.span[i] and from < 0:
+		if e.span[i] == 1 and from < 0:
 			from = i
-		if from >= 0 and (not e.span[i] or i == e.span.size() - 1):
+		if from >= 0 and (e.span[i] != 1 or i == e.span.size() - 1):
 			var k: float = e.len / (e.span.size() - 1)
 			if i - from > 8:
 				out.append([from * k, i * k])
@@ -43,7 +43,7 @@ static func needed(pts: PackedVector2Array, ups: PackedFloat32Array, land) -> Pa
 	var out := PackedByteArray()
 	out.resize(pts.size())
 	for i in pts.size():
-		out[i] = 1 if ups[i] - _ground(land, pts[i]) > 2.9 else 0
+		out[i] = 1 if ups[i] - land.shaped(pts[i]) > 2.9 else 0
 	# no bridge shorter than a wagon, and no bank shorter than that between two bridges
 	for fill in [[0, 28], [1, 24]]:
 		var i := 0
@@ -56,13 +56,6 @@ static func needed(pts: PackedVector2Array, ups: PackedFloat32Array, land) -> Pa
 					out[k] = 1 - fill[0]
 			i = j
 	return PackedByteArray() if not 1 in out else out
-
-
-## The land as it was shaped, before any track was pressed into it.
-static func _ground(land, p: Vector2) -> float:
-	var i := clampi(roundi((p.x - land.X0) / land.STEP), 0, land.W - 1)
-	var j := clampi(roundi((p.y - land.Z0) / land.STEP), 0, land.D - 1)
-	return land.base[j * land.W + i]
 
 
 func build() -> void:
@@ -110,6 +103,11 @@ func _fouls(d: float) -> bool:
 		var p := _at(d, side, 0.0)
 		if not plan.nearest(Vector2(p.x, p.z), 3.3, 1 << 30, id, level - 13.0, 9.0).is_empty():
 			return true
+	var mid := _at(d, 0.0, 0.0)
+	for lane in game.scenery.lanes():          # nor in the middle of the road
+		for q in lane:
+			if absf(q.x - mid.x) < 3.6 and absf(q.y - mid.z) < 3.6 and q.distance_to(Vector2(mid.x, mid.z)) < 3.6:
+				return true
 	return false
 
 
@@ -188,19 +186,28 @@ func _path(d0: float, d1: float) -> Array:
 
 func _viaduct(d0: float, d1: float) -> void:
 	var l := d1 - d0
-	var guess := maxi(2, roundi(l / SPAN))
-	var n := guess
+	var n := maxi(2, roundi(l / SPAN))
+	var even := true
 	for k in [0, 1, -1, 2, -2, 3, -3]:
-		var tried := maxi(2, guess + k)
+		var tried := maxi(2, roundi(l / SPAN) + k)
 		if range(1, tried).all(func(i): return not _fouls(d0 + l * i / tried)):
 			n = tried
 			break
-	var w := l / n
-	var half := w / 2.0 - PIER
-	for i in n:
-		_arch(d0 + w * i, w, half)
+		even = k != -3
+	var at := PackedFloat32Array()
 	for i in n + 1:
-		var d := d0 + w * i
+		var d := d0 + l * i / n
+		if not even and i > 0 and i < n and _fouls(d):       # this one steps aside, and its arches are uneven
+			for shift in [0.7, -0.7, 1.4, -1.4, 2.1, -2.1, 2.8, -2.8, 3.5, -3.5]:
+				if not _fouls(d + shift) and d + shift - at[-1] > 4.6:
+					d += shift
+					break
+		at.append(d)
+	for i in n:
+		_arch(at[i], at[i + 1] - at[i], (at[i + 1] - at[i]) / 2.0 - PIER)
+	for i in n + 1:
+		var d := at[i]
+		var half := minf(at[mini(i + 1, n)] - at[mini(i, n - 1)], at[maxi(i, 1)] - at[maxi(i - 1, 0)]) / 2.0 - PIER
 		var end := i == 0 or i == n
 		var top: float = plan.up(id, d) - CROWN - half
 		var big := 1.3 if end else PIER

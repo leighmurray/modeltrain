@@ -50,7 +50,8 @@ jobs:
           ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- third & three=$!
           ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- crews & four=$!
           ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- harbour & five=$!
-          wait $one && wait $two && wait $three && wait $four && wait $five
+          ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- tools & six=$!
+          wait $one && wait $two && wait $three && wait $four && wait $five && wait $six
 
       - name: Export
         run: |

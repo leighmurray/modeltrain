@@ -44,7 +44,7 @@ Open the regulator too far when starting and the driving wheels spin. Ease it un
 The turntable in the south-west corner turns an engine round. Set the points for it, draw right on to the bridge, stop, and click
 it. More can be built, and any track laid up to the edge will be joined to it.
 
-Under **Trains** is a catalogue of engines (from a little saddle tank to an articulated 2-6-6-6), coaches and wagons to put on the track, and everything there can be painted and
+Under **Trains** is a catalogue of engines (from a little saddle tank to a crimson express and an articulated 2-6-6-6), coaches and wagons to put on the track, and everything there can be painted and
 numbered. All of it is free to use.
 
 An engine can be left to its crew (P, or the **You drive** plate). They keep a steady pace, stop at stations, set
@@ -78,7 +78,11 @@ steeper than 1 in 24. The land is banked up to meet it, and where it would be fa
 can cross over other track with 7 cm to spare. Place buildings, trees and animals, shape and paint the land,
 and take anything away again. Ctrl+Z undoes. Everything is saved in your browser as you go, and **New** starts again.
 
-**Tables** joins another table on to the one you have, with fields, hills or a lake on it, up to six. Track can run straight
+Track laid level through a high hill makes a tunnel, portals, lining and all, if it starts and finishes in the open. To cut
+through instead, press **High hills**. **Roads** lays a lane in the same way as track: it makes its own gated crossings, can go
+under a high bridge, and has traffic of its own. **Tables > Cut one deeper** lowers a table, so that deep valleys can be dug.
+
+**Tables** joins another table on to the one you have, with fields, hills, a lake or a deep river valley on it, up to six. Track can run straight
 from one to the next. A table with no track on it can be taken away again.
 
 ## Shunting and crashes

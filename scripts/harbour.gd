@@ -131,8 +131,8 @@ static func build(game, fresh := true) -> void:
 	var land = game.land
 	var plan = game.plan
 	land.deep[VALLEY] = [FLOOR, WATER]
-	land.deep[PORT] = [FLOOR, WATER]
 	land.change(land.boards + [VALLEY], VALLEY, "harbour")
+	land.deep[PORT] = [FLOOR, WATER]
 	land.change(land.boards + [PORT], PORT, "harbour")
 	game._press_in()
 	game._tables_changed()
@@ -310,9 +310,10 @@ static func _brighten(game) -> void:
 
 
 static func _in_lane(game, p: Vector2) -> bool:
-	for q in game.scenery.road:
-		if q.distance_to(p) < 5.0:
-			return true
+	for lane in game.scenery.lanes():
+		for q in lane:
+			if q.distance_to(p) < 5.0:
+				return true
 	return false
 
 

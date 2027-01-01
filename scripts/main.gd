@@ -25,6 +25,7 @@ const Guards = preload("res://scripts/guards.gd")
 const Passengers = preload("res://scripts/passengers.gd")
 const Harbour = preload("res://scripts/harbour.gd")
 const Stories = preload("res://scripts/stories.gd")
+const Tunnels = preload("res://scripts/tunnels.gd")
 
 signal ready_to_play
 
@@ -60,6 +61,7 @@ var guards: Guards
 var people: Passengers
 var water: ShaderMaterial
 var stories: Stories
+var tunnels: Tunnels
 var story_under := -1        # the little scene the pointer is on
 var table_under := -1        # the turntable the pointer is on
 var points_under := Vector2i(-1, -1)   # and the points
@@ -87,6 +89,7 @@ var shake := 0.0
 var bore := Vector4.ZERO     # the tunnel's curve: centre x, radius, starting angle, length
 var gloom := 0.0             # how dark it is around the engine being driven
 var fug := 0.0               # smoke hanging in the tunnel, 0..1
+var fug_at := -1             # which tunnel the smoke is in: -1 for the first one, at Elderwick
 var plume: Plume
 var dust: GPUParticles3D
 var night_lights: Array = []  # [light, energy]
@@ -152,6 +155,9 @@ func _ready() -> void:
 	railway.clash.connect(func(at, force): sounds.clash(at, near(at), force))
 	railway.crash.connect(_on_crash)
 	railway.knock.connect(func(at, force): sounds.knock(near(at), force, at))
+	tunnels = Tunnels.new()
+	add_child(tunnels)
+	tunnels.setup(self)
 	tables = Turntables.new()
 	add_child(tables)
 	tables.setup(self)
@@ -216,11 +222,21 @@ func has_hill() -> bool:
 
 
 func hidden(p: Vector2) -> bool:
-	return depth(Vector3(p.x, 1, p.y)) > 0.0
+	return first_tunnel(p) or tunnels.beneath(p)
+
+
+## Is it in the tunnel that belongs to the hill at Elderwick?
+func first_tunnel(p: Vector2) -> bool:
+	return _first_depth(Vector3(p.x, 1, p.y)) > 0.0
+
+
+## Is the camera underground?
+func eye_inside() -> bool:
+	return _first_depth(cam.position) > 0.0 and cam.position.y < 7.0 or tunnels.depth(cam.position) > 0.0
 
 
 func near_tunnel(p: Vector2) -> bool:
-	return depth(Vector3(p.x, 1, p.y), 8.5, 9.0) > 0.0
+	return _first_depth(Vector3(p.x, 1, p.y), 8.5, 9.0) > 0.0
 
 
 ## A point on the tunnel's centre line, 0 at one mouth and 1 at the other.
@@ -283,6 +299,8 @@ func _press_in() -> void:
 
 ## Join another table on.
 func add_table(b: Vector2i, style: String) -> void:
+	if style == "valley":
+		land.deep[b] = [Harbour.FLOOR, Harbour.WATER]
 	land.change(land.boards + [b], b, style)
 	_press_in()
 	_tables_changed()
@@ -296,10 +314,10 @@ func add_table(b: Vector2i, style: String) -> void:
 			scenery.add("bush", clump.x, clump.y, randf() * TAU, {"scale": randf_range(0.6, 1.2)})
 		for k in many:
 			var p := clump + Vector2(randf_range(-9, 9), randf_range(-9, 9))
-			if land.on_board(p, 3.0) and land.at(p.x, p.y) > -0.4:
+			if land.on_board(p, 3.0) and land.at(p.x, p.y) > land.water(b) + 0.35:
 				scenery.add("tree%d" % randi_range(0, 2), p.x, p.y, randf() * TAU, {"scale": randf_range(0.72, 1.15), "tint": Color(randf_range(0.8, 1.2), randf_range(0.85, 1.1), randf_range(0.75, 1.05))})
 	for i in scenery.items.values():
-		if i.kind == "bush" and land.table_at(Vector2(i.x, i.z)) == b and land.at(i.x, i.z) < -0.4:
+		if i.kind == "bush" and land.table_at(Vector2(i.x, i.z)) == b and land.at(i.x, i.z) < land.water(b) + 0.35:
 			scenery.items.erase(i.id)
 	scenery.loading = false
 	scenery.sorted.clear()
@@ -322,6 +340,20 @@ func add_harbour() -> void:
 		e.brake = 0.0
 	say("The harbour has been joined on")
 	sounds.touch("hammer")
+	changed()
+
+
+## Cut a table lower, so that there is room to dig. Any water in it drains away to the new level.
+func deepen(b: Vector2i) -> void:
+	land.deep[b] = [Harbour.FLOOR, Harbour.WATER]
+	table_cut()
+
+
+func table_cut() -> void:
+	for m in land.fitted:
+		land.fit(m)
+	_tables_changed()
+	scenery.settle()
 	changed()
 
 
@@ -364,6 +396,7 @@ func _lay_out(which: String) -> void:
 		plan.from_dict(TrackPlan.new(layout).to_dict())
 		land.load_default()
 		scenery.road = PackedVector2Array()
+		scenery.roads = []
 		for i in range(0, layout.road.size(), 2):
 			scenery.road.append(Vector2(layout.road[i], layout.road[i + 1]))
 		# the works siding, off the back straight
@@ -393,6 +426,7 @@ func _lay_out(which: String) -> void:
 		land.push()
 		land.solidify()
 		scenery.road = PackedVector2Array()
+		scenery.roads = []
 	_lock_hill()
 	_tables_changed()
 	works.rebuild()
@@ -791,6 +825,7 @@ func _sign(parent: Node3D, text: String, at: Vector3, px: float, colour: Color) 
 	l.modulate = colour
 	l.shaded = true
 	l.double_sided = false
+	l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	l.position = at
 	parent.add_child(l)
 	return l
@@ -820,6 +855,8 @@ func make_vehicle(kind: String, number := 0, colour := ""):
 	for m in n.find_children("*", "MeshInstance3D", true, false):
 		var id := String(m.name)
 		m.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		if not id.begins_with("Body") and not id.begins_with("Boiler") and not id.begins_with("Unit"):
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF       # wheels and rods stand in the shadow of the rest
 		if id.begins_with("Bogie"):
 			v.bogies.append(m)
 		elif id.begins_with("Drv"):
@@ -840,6 +877,8 @@ func make_vehicle(kind: String, number := 0, colour := ""):
 			var l := _sign(n, "", Vector3(v.spec.plate.x, v.spec.plate.y, s * v.spec.plate.z), 0.0052, Color("f0cf86"))
 			l.rotation.y = 0.0 if s > 0 else PI
 			l.name = "Number%d" % int(s + 1)
+		if v.spec.has("name"):
+			_nameplates(n, v.spec.name)
 		_lamp(n, v.spec.lamps[0] + Vector3(1.6, -1.6, 0), 10.0, 1.6)
 		_lamp(n, v.spec.cab, 3.2, 3.0, Color("ff7a33"))
 		_fit_headlamps(v, n)
@@ -855,6 +894,15 @@ func make_vehicle(kind: String, number := 0, colour := ""):
 	show_load(v)
 	_apply_evening()
 	return v
+
+
+## Brass letters on a red plate, curving over the middle driving wheel.
+func _nameplates(n: Node3D, words: String) -> void:
+	for s in [-1.0, 1.0]:
+		for i in words.length():
+			var a: float = PI / 2.0 - s * (i - (words.length() - 1) / 2.0) * 0.094
+			var l := _sign(n, words[i], Vector3(-0.9 + cos(a) * 1.315, 1.05 + sin(a) * 1.315, s * 1.178), 0.0032, Color("f4d48c"))
+			l.rotation = Vector3(0, 0.0 if s > 0.0 else PI, (a - PI / 2.0) * s)
 
 
 func paints(v) -> Dictionary:
@@ -924,8 +972,13 @@ func _light_engine(e, dim: float) -> void:
 		e.lenses[i].material_override.emission_energy_multiplier = lit * (9.0 if (i == 1) == back else 0.6)
 
 
-## Centimetres inside the tunnel from the nearer mouth; negative in the open. Matches the shader.
-func depth(p: Vector3, aside := 2.9, beyond := 0.0) -> float:
+## Centimetres inside a tunnel from the nearer mouth; negative in the open.
+func depth(p: Vector3) -> float:
+	return maxf(_first_depth(p), tunnels.depth(p))
+
+
+## The same for the tunnel at Elderwick. Matches the shader.
+func _first_depth(p: Vector3, aside := 2.9, beyond := 0.0) -> float:
 	if p.z > 0.0 or bore.w <= 0.0:
 		return -1.0
 	var q := Vector2(p.x - bore.x, p.z)
@@ -940,6 +993,7 @@ func _tunnel_smoke(delta: float) -> void:
 	var feed := 0.0
 	for e in engines:
 		if depth(e.body.global_position) > 2.0:
+			fug_at = tunnels.which(e.body.global_position)
 			feed += 0.05 + 0.42 * e.effort()
 	fug = clampf(fug + (feed - 0.10 * fug - 0.012) * delta, 0.0, 1.0)
 
@@ -1159,7 +1213,7 @@ func _process(delta: float) -> void:
 	_tunnel_smoke(delta)
 	plume.run(delta)
 	gloom = lerpf(gloom, smoothstep(2.0, 16.0, depth(engine().body.global_position)), 1.0 - exp(-delta * 5.0))
-	var inside := depth(cam.position) > 0.0 and cam.position.y < 7.0
+	var inside := eye_inside()
 	for e in engines:
 		sounds.run(e, near(e.body.global_position), delta, smoothstep(0.0, 9.0, depth(e.body.global_position)), inside)
 	sounds.run_wheels(railway, near, delta)

@@ -57,7 +57,7 @@ func _work() -> void:
 	while not queue.is_empty():
 		var job: Array = queue.pop_front()
 		if not shots.has(job[0]):
-			stage = game._put(job[1], Vector3.ZERO, 0.0, port, job[2])
+			stage = game._put(job[1], Vector3(0, 500, 0), 0.0, port, job[2])      # well above any tunnel
 			var box := AABB()
 			var first := true
 			for m in stage.find_children("*", "MeshInstance3D", true, false):

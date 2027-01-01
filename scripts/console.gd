@@ -22,6 +22,8 @@ const CABS := {
 		"steam": [0.75, 200.0], "speed": [1.0, 100.0], "brake": [1.0, 30.0]},
 	"express": {"wear": {"CabBlack": ["CabWood", "6a3420"], "CabWood": ["CabWood", "2a1a14"]},
 		"steam": [1.0, 250.0], "speed": [1.0, 100.0], "brake": [1.0, 30.0]},
+	"hall": {"wear": {"CabBlack": ["CabBlack", "1d2a22"], "CabWood": ["CabWood", "7a2f20"]}, "dials": "express",
+		"steam": [1.0, 250.0], "speed": [1.0, 100.0], "brake": [1.0, 30.0]},
 	"allegheny": {"wear": {"CabBlack": ["CabBlack", "59615a"], "CabBrass": ["CabSteel", "a4a7a8"], "CabWood": ["CabBlack", "8e1f16"], "Groove": ["White", ""]},
 		"steam": [1.3, 350.0], "speed": [0.6214, 80.0], "brake": [90.0 / 21.0, 120.0],
 		"words": {"REGULATOR": "THROTTLE", "REVERSER": "REVERSE"}, "help": {"Regulator": "Throttle   Up / Down", "Reverser": "Reverse   Left / Right", "Brake": "Air brake   Space"}},
@@ -74,7 +76,7 @@ func _ready() -> void:
 	port.transparent_bg = true
 	port.msaa_3d = Viewport.MSAA_4X
 	port.positional_shadow_atlas_size = 2048
-	port.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	port.render_target_update_mode = SubViewport.UPDATE_ONCE
 	add_child(port)
 	picture = TextureRect.new()
 	picture.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -243,7 +245,7 @@ func _refit(t) -> void:
 			else:
 				m.set_surface_override_material(i, game.surf.get_material(name))
 	for id in faces:
-		var file := "res://assets/ui/dial_%s_%s.png" % [id, t.kind]
+		var file := "res://assets/ui/dial_%s_%s.png" % [id, look.get("dials", t.kind)]
 		faces[id].albedo_texture = load(file if ResourceLoader.exists(file) else "res://assets/ui/dial_%s.png" % id)
 	for w in words:
 		words[w].text = look.get("words", {}).get(w, w)
@@ -256,7 +258,7 @@ func _refit(t) -> void:
 func _dress_frame() -> void:
 	plan_port = SubViewport.new()
 	plan_port.size = Vector2i(1032, 456)
-	plan_port.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	plan_port.render_target_update_mode = SubViewport.UPDATE_ONCE
 	add_child(plan_port)
 	diagram = Diagram.new()
 	diagram.game = game
@@ -394,6 +396,9 @@ func _ease(id: String, to: float, delta: float, rate: float) -> float:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
+	# the two panels are drawn turn and turn about, which nobody can see and saves a good deal
+	if Engine.get_process_frames() % 2 == (0 if kind == "cab" else 1):
+		port.render_target_update_mode = SubViewport.UPDATE_ONCE
 	# The cab goes dark in the tunnel, and the glow from the fire takes over.
 	var k: float = smoothstep(0.0, 1.0, game.evening)
 	if kind == "cab":
@@ -466,4 +471,6 @@ func _needle(id: String, f: float, delta: float, rate: float) -> void:
 
 func _move_frame(_delta: float, k: float) -> void:
 	plan_quad.material_override.emission_energy_multiplier = lerpf(0.05, 0.30, k)
-	diagram.queue_redraw()
+	if Engine.get_process_frames() % 6 == 1:          # the plan itself changes slowly
+		diagram.queue_redraw()
+		plan_port.render_target_update_mode = SubViewport.UPDATE_ONCE

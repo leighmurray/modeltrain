@@ -120,7 +120,7 @@ func run(delta: float) -> void:
 	_tell()
 	_drop()
 	_lightning(delta)
-	var under: bool = game.depth(game.cam.position) > 0.0 and game.cam.position.y < 7.0
+	var under: bool = game.eye_inside()
 	game.sounds.weather(fall * (0.0 if season == 3 else 1.0), maxf(gale, 0.25 * fall + 0.12 * snow), under, delta)
 	Vehicle.rail_grip = 1.0 - 0.08 * wet - 0.12 * snow
 
@@ -157,7 +157,7 @@ func _tell() -> void:
 func _drop() -> void:
 	var leaves := season == 2 and fall < 0.05 or season == 3 and bare < 1.0 and fall < 0.05
 	var much := fall if fall > 0.05 else (0.035 + 0.05 * gale if leaves else 0.0)
-	drops.visible = much > 0.0 and not (game.depth(game.cam.position) > 0.0 and game.cam.position.y < 7.0)
+	drops.visible = much > 0.0 and not (game.eye_inside())
 	if not drops.visible:
 		return
 	var eye: Vector3 = game.cam.position

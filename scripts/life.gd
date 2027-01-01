@@ -2,6 +2,7 @@ extends Node3D
 ## The small things that keep going by themselves: traffic in the lane, crossing
 ## gates, signals, grazing animals, and the time of day.
 
+const Roads = preload("res://scripts/roads.gd")
 const HOUR := 24.0            # seconds in a game hour by day; nights pass at double speed
 
 var game
@@ -20,10 +21,17 @@ func reset() -> void:
 		t.node.queue_free()
 	traffic.clear()
 	grazers.clear()
-	if game.scenery.road.size() > 60:
-		for row in [["car", "27405e", 30.0, 1.0], ["lorry", "3a4f2f", 170.0, -1.0], ["car", "5c1f1c", 110.0, 1.0]]:
-			var n: Node3D = game._put(row[0], Vector3.ZERO, 0.0, self, {"Paint": row[1]})
-			traffic.append({"node": n, "k": row[2], "way": row[3], "wait": 0.0, "speed": 0.0, "top": randf_range(6.0, 8.0)})
+	var lanes: Array = game.scenery.lanes()
+	for l in lanes.size():
+		var long: int = lanes[l].size()
+		if long < 30:
+			continue
+		for i in mini(3, 1 + long / 90):
+			if traffic.size() >= 9:
+				break
+			var row: Array = [["car", "27405e", 0.093, 1.0], ["lorry", "3a4f2f", 0.528, -1.0], ["car", "5c1f1c", 0.342, 1.0]][(i + l) % 3]
+			var n: Node3D = game._put(row[0], Vector3.ZERO, 0.0, self, {"Paint": ["27405e", "3a4f2f", "5c1f1c", "6d6146", "22232a"][(traffic.size() * 2 + l) % 5] if l else row[1]})
+			traffic.append({"node": n, "lane": l, "k": clampf(row[2] * long, 4.0, long - 5.0), "way": row[3], "wait": 0.0, "speed": 0.0, "top": randf_range(6.0, 8.0)})
 
 
 func clock_text() -> String:
@@ -59,7 +67,7 @@ func _gates(delta: float) -> void:
 			for q in [t.place(0.0), t.place(t.length * 0.5), t.place(t.length)]:
 				if Vector2(q.x, q.z).distance_to(c.at) < reach and absf(q.y - game.plan.up(c.edge, c.along)) < 3.0:
 					coming = true
-		var on_it := traffic.any(func(t): return absf(t.k - c.k) < 4.0)
+		var on_it := traffic.any(func(t): return t.lane == c.lane and absf(t.k - c.k) < 4.0)
 		c.shut = move_toward(c.shut, 1.0 if coming and not on_it else 0.0, delta * 0.7)
 		c.coming = coming
 		for g in c.gates:
@@ -67,41 +75,67 @@ func _gates(delta: float) -> void:
 
 
 func _drive(delta: float) -> void:
-	var road: PackedVector2Array = game.scenery.road
-	if road.size() < 10:
-		return
+	var lanes: Array = game.scenery.lanes()
 	for t in traffic:
+		if t.lane >= lanes.size() or lanes[t.lane].size() < 10:
+			continue
+		var road: PackedVector2Array = lanes[t.lane]
+		var loop := Roads.is_loop(road)
 		if t.wait > 0.0:
 			t.wait -= delta
-			t.node.visible = t.k > 4.0
+			_stand_on_road(t, road, delta)
 			continue
 		var top: float = t.top
 		for c in game.scenery.crossings:   # stop short of the gates
+			if c.lane != t.lane:
+				continue
 			var ahead: float = (c.k - t.k) * t.way
 			if ahead > 3.0 and ahead < 22.0 and (c.shut > 0.02 or c.get("coming", false)):
 				top = minf(top, sqrt(maxf(0.0, (ahead - 7.5) * 5.0)))
 		for o in traffic:
-			if o != t and o.way == t.way and o.node.visible:
+			if o == t or not o.node.visible:
+				continue
+			if o.lane == t.lane and o.way == t.way:
 				var ahead: float = (o.k - t.k) * t.way
 				if ahead > 0.0 and ahead < 16.0:
 					top = minf(top, sqrt(maxf(0.0, (ahead - 7.0) * 4.0)))
+			elif o.lane < t.lane:          # where roads meet, the older one goes first
+				var off: Vector3 = o.node.position - t.node.position
+				if off.length() < 8.0 and off.dot(t.node.basis.x) > 1.0:
+					top = 0.0
 		t.speed = move_toward(t.speed, top, delta * (9.0 if top < t.speed else 3.0))
 		t.k += t.speed * delta * t.way
-		if t.k < 3.0 or t.k > road.size() - 4.0:
+		if loop:
+			t.k = fposmod(t.k - 1.0, road.size() - 3.0) + 1.0
+		elif t.k < 3.0 or t.k > road.size() - 4.0:
 			t.k = clampf(t.k, 3.0, road.size() - 4.0)
 			t.way = -t.way
-			t.wait = randf_range(3.0, 12.0)
+			t.wait = randf_range(3.5, 12.0)
 			t.speed = 0.0
-		var i := clampi(int(t.k), 1, road.size() - 3)
-		var p := road[i].lerp(road[i + 1], t.k - i)
-		var h: Vector2 = (road[i + 1] - road[i - 1]).normalized() * t.way
-		p += Vector2(h.y, -h.x) * 0.85       # keep to the left
-		var y: float = game.land.at(p.x, p.y)
-		var slope: float = game.land.at(p.x + h.x, p.y + h.y) - game.land.at(p.x - h.x, p.y - h.y)
-		for c in game.scenery.crossings:
-			y = maxf(y, 0.78 * (1.0 - smoothstep(2.0, 6.0, p.distance_to(c.at))))
-		t.node.visible = t.k > 4.0
-		t.node.transform = Transform3D(Basis(Vector3.UP, -h.angle()) * Basis(Vector3.BACK, atan(slope / 2.0)), Vector3(p.x, y + 0.05, p.y))
+		_stand_on_road(t, road, delta)
+
+
+## Put it on the left of the road, turning it about if it has come to the end.
+func _stand_on_road(t: Dictionary, road: PackedVector2Array, delta: float) -> void:
+	var i := clampi(int(t.k), 1, road.size() - 3)
+	var p := road[i].lerp(road[i + 1], t.k - i)
+	var way: float = ((road[i + 1] - road[i - 1]).normalized() * t.way).angle()
+	var turn: float = angle_difference(t.get("face", way), way)
+	if absf(turn) > 0.5:
+		t.face = t.face + signf(turn) * minf(absf(turn), delta * 1.3)
+	else:
+		t.face = lerp_angle(t.get("face", way), way, 1.0 - exp(-delta * 12.0))
+	var h := Vector2.from_angle(t.face)
+	p += Vector2(h.y, -h.x) * 0.85       # keep to the left
+	var y: float = game.land.at(p.x, p.y)
+	var slope: float = game.land.at(p.x + h.x, p.y + h.y) - game.land.at(p.x - h.x, p.y - h.y)
+	for c in game.scenery.crossings:
+		var far: float = p.distance_to(c.at)
+		if far < 6.0 and c.lane == t.lane:
+			y = maxf(y, game.plan.up(c.edge, c.along) + 0.78 * (1.0 - smoothstep(2.0, 6.0, far)))
+	# a road that runs off the table takes its traffic with it
+	t.node.visible = game.land.on_board(p, 2.6)
+	t.node.transform = Transform3D(Basis(Vector3.UP, -t.face) * Basis(Vector3.BACK, atan(slope / 2.0)), Vector3(p.x, y + 0.05, p.y))
 
 
 # --- signals and animals --------------------------------------------------
