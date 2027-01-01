@@ -308,7 +308,7 @@ func _plough(delta: float) -> void:
 		if fresh > 0:
 			for s in [-1.0, 1.0]:
 				for n in 2:
-					game.plume.puff(v.body.to_global(Vector3(randf_range(2.6, 4.2), randf_range(0.6, 1.5), s * randf_range(0.9, 1.7))), v.body.global_basis * Vector3(randf_range(0.0, 2.5), randf_range(2.0, 4.0), s * randf_range(3.5, 7.0)) * (0.5 + 0.06 * absf(t.speed)), 1.1, 0.42, 1.1, 0.0, 0.85, 0.0)
+					game.plume.puff(v.body.to_global(Vector3(randf_range(0.5, 3.4), randf_range(1.2, 3.0), s * randf_range(0.9, 1.8))), v.body.global_basis * Vector3(randf_range(0.0, 2.5), randf_range(2.0, 4.0), s * randf_range(3.5, 7.0)) * (0.5 + 0.06 * absf(t.speed)), 1.1, 0.42, 1.1, 0.0, 0.85, 0.0)
 	map_due -= delta
 	if stale and map_due <= 0.0 and map:
 		map_due = 0.25

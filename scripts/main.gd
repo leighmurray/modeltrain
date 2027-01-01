@@ -942,6 +942,12 @@ func make_vehicle(kind: String, number := 0, colour := ""):
 	if v.kind == "coach":
 		for x in [-5.0, 0.0, 5.0]:
 			_lamp(n, Vector3(x, 3.5, 0), 6.0, 2.6)
+	if v.kind == "snowplough":                 # its cast plates
+		for s in [-1.0, 1.0]:
+			for row in [["SNOW PLOUGH", 2.3, 0.0040, "Plate"], ["", 2.05, 0.0054, "Number"]]:
+				var l := _sign(n, row[0], Vector3(-1.15, row[1], s * 1.552), row[2], Color("efeae0"))
+				l.rotation.y = 0.0 if s > 0 else PI
+				l.name = "%s%d" % [row[3], int(s + 1)]
 	if v.is_engine:
 		engines.append(v)
 		for s in [-1.0, 1.0]:

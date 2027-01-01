@@ -528,9 +528,9 @@ def m_coach(c):
 
 # --- goods stock -----------------------------------------------------------
 
-def underframe(p, L, ends=(1, -1), front=None):
+def underframe(p, L, ends=(1, -1)):
     for y in (-.62, .62, -1.28, 1.28):
-        p.box("Black", -L, front or L, y - .05, y + .05, 1.05, 1.34, .012)
+        p.box("Black", -L, L, y - .05, y + .05, 1.05, 1.34, .012)
     for d in ends:
         buffers(p, d * L, d, 1.2, "Black", 1.33)
     for s in (-1, 1):
@@ -3384,51 +3384,136 @@ def m_bandstand(c):
 
 # --- the engineers' trains, and the gang that looks after the track -------------
 
-def m_snowplough(c):  # the blade is at +X
-    L = 3.35
+def m_snowplough(c):
+    """After North Eastern Railway No. 12 of 1891, kept by the Science Museum Group (object 1978-7123): a wooden
+    giant on an old tender frame. Measured off a side view, in which 26 ft 9 in over the buffers fixes the scale.
+    The prow is at +X."""
     p = Part(c, "Body")
-    underframe(p, L, (-1,), 2.0)  # the frame stops behind the blade
-    p.box("WoodGrey", -L, 1.95, -1.4, 1.4, 1.34, 1.44, .008)
-    p.box("VanBrown", -L + .05, 1.9, -1.3, 1.3, 1.44, 3.5, .02)
+    W, M = 1.5, "VanBrown"
+    X0, X1, XC = -4.54, 1.9, -2.24  # back of the cabin, front of the running board, where the ramp begins
+    rx = lambda z: 4.35 - (z - .12) / .56  # the ramp: how far forward it is at a height, and the other way about
+    rz = lambda x: .12 + .56 * (4.35 - x)
+
+    def faces(mat, rows, flip, smooth=True, sharp=40):
+        t = bmesh.new()
+        v = [[t.verts.new(q) for q in row] for row in rows]
+        for a, b in zip(v, v[1:]):
+            for k in range(len(a) - 1):
+                f = (a[k], a[k + 1], b[k + 1], b[k])
+                t.faces.new(f[::-1] if flip else f)
+        p.take(t, mat, smooth, False, sharp)
+
+    # the ramp: a worn steel plate at the rails, riveted plating above it, then boards up to the cabin
+    def ramp(mat, x0, x1, lift=0.0, y0=0.0, y1=W + .06):
+        for s in (-1, 1):
+            faces(mat, [[(x0, s * y0, rz(x0) + lift), (x0, s * y1, rz(x0) + lift)], [(x1, s * y0, rz(x1) + lift), (x1, s * y1, rz(x1) + lift)]], s > 0, False)
+    ramp("Steel", 3.8, 4.36)
+    ramp(M, 1.95, 3.8, .012)
+    n = 9
+    for k in range(n):
+        a = XC + (1.95 - XC) * k / n
+        ramp(M, a + .014, XC + (1.95 - XC) * (k + 1) / n - .014, .02)
+    ramp("Groove", XC, 1.95, 0)
+    for s in (-1, 1):  # the lip of the plate, turned under, and the thickness of it all
+        p.box("Steel", 4.2, 4.4, *sorted((0, s * (W + .06))), .07, .13, .015)
+        g = Vector((.489, 0, .872))
+        p.rivets(M, [(x, s * y, rz(x) + .016) for x in span(2.1, 3.72, .27) for y in (.5, .86, 1.22, 1.48)], g, .024)
+        p.rivets("Steel", [(3.95, s * y, rz(3.95)) for y in (.3, .7, 1.1, 1.42)], g, .03)
+        o = [(XC, 3.62), (XC, 3.82), (4.28, .2), (4.28, .07), (3.95, .07)]  # a coping down each edge
+        p.prism(M, o, *sorted((s * (W - .03), s * (W + .1))), "y", .02)
+
+    # the wedge: for each height, a board from the prow back to where the wedge runs into the ramp
+    prow = ((.00, 4.02, .27), (.08, 3.74, .56), (.2, 3.45, .92), (.38, 3.13, 1.55), (.58, 3.05, 2.18), (.74, 3.09, 2.68), (.86, 3.18, 3.05), (.94, 3.30, 3.30), (1, 3.47, 3.50))
+
+    def along(t):
+        for a, b in zip(prow, prow[1:]):
+            if t <= b[0]:
+                f = (t - a[0]) / (b[0] - a[0])
+                return a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f
+        return prow[-1][1:]
+
+    def nose(t):  # it is rounded, and opens out at the top
+        q = max(0.0, (t - .6) / .4)
+        return .085 + .03 * t + .36 * q * q
+
+    def row(t, s, out=0.0, skip=0):
+        x, z = along(t)
+        r = nose(t)
+        zb = .27 + 3.52 * t
+        vx, vy = rx(zb) - .02, max(.02, (W - .02) * (zb - .27) / 3.52)
+        a1 = 1.25
+        pts = [(x - r + r * math.cos(a), s * (r * math.sin(a) + out * math.sin(a)), z) for a in span(0, a1, a1 / 6)]
+        sx, sy = pts[-1][0], abs(pts[-1][1])
+        for f in span(.1, 1, .1):
+            y = sy + (vy + out - sy) * f - .16 * math.sin(f * PI) * (1 - abs(2 * t - 1)) * min(1, (vy - sy))  # dished a little
+            pts.append((sx + (vx - sx) * f, s * max(y, .01), z + (zb - z) * f))
+        return pts[skip:]
+
+    ts = list(span(0, 1, 1 / 32))
     for s in (-1, 1):
-        planks(p, "VanBrown", -L, 1.95, *sorted((s * 1.3, s * 1.38)), 1.44, 3.5, 9, 31 + s)
-        for x in (-2.2, .6):
-            p.box("Interior", x - .35, x + .35, *sorted((s * 1.37, s * 1.39)), 2.6, 3.15, 0)
-            p.box("White", x - .4, x + .4, *sorted((s * 1.37, s * 1.4)), 2.52, 2.6, .005)
-    p.prism("RoofGrey", arch(1.5, 3.5, .36, .05, 20), -L - .08, 2.0, sharp=30)
-    p.cyl("Black", (-1.2, .5, 4.1), .09, .6, seg=12)
-    t = bmesh.new()  # two curved shares meeting in a prow
-    n, m = 12, 8
+        faces("Groove", [row(t, s) for t in ts], s < 0)
+        K = 15
+        for k in range(K):  # boards, with a dark line between
+            a, b = k / K + .004, (k + 1) / K - .004
+            faces(M, [row(a + (b - a) * j / 3, s, .022, 6) for j in range(4)], s < 0)
+        faces(M, [row(t, s, .03)[:8] for t in ts], s < 0)  # the iron nose that holds their ends
+        p.rivets(M, [(q[0], q[1], q[2]) for q in (row(t, s, .035)[7] for t in span(.16, .96, .1))], (.35, s, 0), .024)
+        # an iron rib down the valley
+        p.tube(M, [(lambda q: (q[0], q[1], q[2] + .03))(row(t, s)[-1]) for t in span(.06, 1, .094)], .05, 6)
+    top = [q for q in row(1, 1)] + [q for q in row(1, -1)][::-1][:-1]  # the lid
+    t = bmesh.new()
+    lid = [t.verts.new((x, y, z + .02)) for x, y, z in top]
+    mid = t.verts.new((1.2, 0, 3.66))
+    for a, b in zip(lid, lid[1:] + lid[:1]):
+        t.faces.new((a, b, mid))
+    p.take(t, "RoofBlack", False, True)
+    p.tube(M, [(x, y, z + .01) for x, y, z in top] + [(top[0][0], top[0][1], top[0][2] + .01)], .035, 6)
+
+    # the sides: boards from the cabin to the ramp, a running board, and boarding down over the wheels
     for s in (-1, 1):
-        rows = []
-        for i in range(n + 1):
-            f = i / n
-            row = []
-            for k in range(m + 1):
-                g = k / m
-                x = 5.25 - 3.3 * f ** 1.25 - .75 * math.sin(g * PI / 2) * (1 - f * .6)
-                y = s * (1.62 * f + .32 * f * math.sin(g * PI / 2) ** 2)
-                row.append(t.verts.new((x, y, .1 + 3.5 * g * (.72 + .28 * f))))
-            rows.append(row)
-        for a, b in zip(rows, rows[1:]):
-            for k in range(m):
-                t.faces.new((b[k], b[k + 1], a[k + 1], a[k]) if s > 0 else (a[k], a[k + 1], b[k + 1], b[k]))
-    p.take(t, "PillarRed", True, False, 60)
-    t = bmesh.new()  # and the back of them
+        y0, y1 = sorted((s * (W - .07), s * W))
+        for z0, z1, k, back in ((1.5, 3.46, 9, X0), (.28, 1.34, 5, X0 - .05)):
+            h = (z1 - z0) / k
+            for i in range(k):
+                a, b = z0 + i * h + .012, z0 + (i + 1) * h - .012
+                e = lambda z: min(rx(z) - .03, 4.1)
+                p.prism(M, [(back, a), (e(a), a), (e(b), b), (back, b)], y0, y1, "y", .008)
+        p.prism("Groove", [(X0, .3), (rx(.3) - .08, .3), (rx(3.42) - .08, 3.42), (X0, 3.42)], *sorted((s * (W - .1), s * (W - .03))), "y")
+        p.box(M, -4.72, X1, *sorted((s * (W - .1), s * (W + .17))), 1.36, 1.5, .015)
+        for x in (X0 + .06, -3.72, XC, .25):  # battens
+            p.box(M, x - .055, x + .055, *sorted((s * W, s * (W + .05))), 1.5, min(3.46, rz(x) - .1) if x > XC else 3.46, .01)
+        for x in (-3.0,):  # a window in the cabin, and the door behind it
+            p.box(M, x - .26, x + .26, *sorted((s * W, s * (W + .045))), 2.5, 3.16, .01)
+            p.box("Interior", x - .19, x + .19, *sorted((s * W, s * (W + .055))), 2.57, 3.09, 0)
+        p.box("Groove", -4.42, -3.84, *sorted((s * W, s * (W + .012))), 1.56, 3.34, 0)
+        planks(p, M, -4.38, -3.88, *sorted((s * W, s * (W + .03))), 1.58, 2.5, 4, 90 + s)
+        p.box(M, -4.38, -3.88, *sorted((s * W, s * (W + .03))), 3.2, 3.32, .008)
+        p.box("Interior", -4.34, -3.92, *sorted((s * W, s * (W + .02))), 2.55, 3.16, 0)
+        p.tube("White", [(-3.78, s * (W + .06), 1.7), (-3.78, s * (W + .13), 1.75), (-3.78, s * (W + .13), 2.9), (-3.78, s * (W + .06), 2.95)], .022, 6)
+        for z, d in ((.62, .1), (1.02, .05)):  # footsteps
+            p.box("Black", -4.4, -3.9, *sorted((s * W, s * (W + .2 + d))), z - .03, z, .008)
+        p.box("White", -1.95, -.35, *sorted((s * W, s * (W + .036))), 1.86, 2.52, .03)  # the cast plate
+        p.box("Black", -1.9, -.4, *sorted((s * W, s * (W + .046))), 1.91, 2.47, .02)
+    p.box(M, X0, X0 + .08, -W + .02, W - .02, .5, 3.46, .01)  # the back
+    for i in range(13):
+        z = .52 + i * .226
+        p.box(M, X0 - .03, X0, -W + .02, W - .02, z + .01, z + .216, .008)
     for s in (-1, 1):
-        rows = [[t.verts.new((5.15 - 3.3 * (i / n) ** 1.25 - .75 * math.sin(k / m * PI / 2) * (1 - i / n * .6), s * (.01 + 1.56 * i / n + .32 * i / n * math.sin(k / m * PI / 2) ** 2), .1 + 3.5 * k / m * (.72 + .28 * i / n))) for k in range(m + 1)] for i in range(n + 1)]
-        for a, b in zip(rows, rows[1:]):
-            for k in range(m):
-                t.faces.new((a[k], a[k + 1], b[k + 1], b[k]) if s > 0 else (b[k], b[k + 1], a[k + 1], a[k]))
-    p.take(t, "Iron", True, False, 60)
-    for s in (-1, 1):
-        for z in (1.2, 2.6):
-            p.tube("Iron", [(1.95, s * .9, z), (3.3, s * .75, z)], .07, 8)
-    p.tube("Steel", [(5.2, 0, .14), (3.9, .9, .12), (1.95, 1.64, .12)], .05, 6), p.tube("Steel", [(5.2, 0, .14), (3.9, -.9, .12), (1.95, -1.64, .12)], .05, 6)
-    headlamp(p, 2.1, 3.75, 1)
+        p.box("White", X0 - .05, X0, s * .8 - .3, s * .8 + .3, 2.5, 3.16, .01)
+        p.box("Interior", X0 - .06, X0, s * .8 - .25, s * .8 + .25, 2.55, 3.11, 0)
+    p.prism("RoofBlack", arch(W + .1, 3.46, .1, .05, 18), X0 - .1, XC + .05, sharp=30)
+    p.box(M, XC - .03, XC + .05, -W + .02, W - .02, 3.3, 3.79, .01)  # the back of the wedge, above the cabin roof
+    p.cyl("Black", (-4.0, .8, 3.85), .08, .7, seg=12), p.lathe("Black", (-4.0, .8, 4.16), [(.15, 0), (.15, .03), (.02, .12), (0, .12)], "z", 14)
+    buffers(p, -4.62, -1, 1.2, M, 1.4)
+    for y in (-.62, .62):  # the old tender frame
+        p.box("Black", -4.5, 2.2, y - .05, y + .05, .75, 1.34, .012)
+    p.tube("Iron", [(3.5, .0, 1.0), (3.78, 0, 1.0), (3.78, 0, 1.16)], .035, 6)  # a lamp on its iron, as she carries one now
+    p.cyl("LampBody", (3.78, 0, 1.3), .12, .26, seg=14, bevel=.02)
+    p.lathe("Brass", (3.9, 0, 1.3), [(.06, 0), (.085, 0), (.085, .05), (.06, .05)], "x", 16)
+    p.cyl("Lamp", (3.91, 0, 1.3), .06, .03, "x", seg=14)
     p.done()
-    for i, x in enumerate((-1.85, 1.85)):
-        wheelset(c, f"Axle{i}", x, .53, 8, "Wheel")
+    for i, x in enumerate((-3.3, -1.3, 1.1)):
+        wheelset(c, f"Axle{i}", x, .53, 10, "Wheel")
 
 
 def m_ballast_hopper(c):
