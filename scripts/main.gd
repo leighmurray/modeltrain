@@ -104,6 +104,7 @@ var note_time := 0.0
 var ui: Control
 var note: Label
 var view_button: Button
+var view_button_back: Button   # and the one that comes up when everything is hidden
 var light_button: Button
 var crash_button: Button
 var rerail_button: Button
@@ -111,6 +112,10 @@ var build_button: Button
 var crew_button: Button
 var jobs_button: Button
 var lens_button: Button
+var rate_button: Button
+var rate: Label               # pictures a second, for anyone who wants to know
+var show_rate := false
+var rate_in := 0.0
 var motion_button: Button
 var back: Control            # the way back when everything is hidden
 var back_for := 0.0
@@ -445,7 +450,7 @@ func start_again(which: String) -> void:
 func to_dict() -> Dictionary:
 	return {"version": 1, "hill": has_hill(), "land": land.to_dict(), "plan": plan.to_dict(), "scenery": scenery.to_dict(),
 		"railway": railway.to_dict(), "current": current, "evening": evening_on, "consoles": wanted.duplicate(),
-		"jobs": jobs.to_dict(), "weather": weather.to_dict(), "hour": life.hour, "ticking": life.ticking, "tilt_shift": tilt_shift, "stop_motion": stop_motion}
+		"jobs": jobs.to_dict(), "weather": weather.to_dict(), "hour": life.hour, "ticking": life.ticking, "tilt_shift": tilt_shift, "stop_motion": stop_motion, "show_rate": show_rate}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -504,6 +509,7 @@ func from_dict(d: Dictionary) -> void:
 	life.hour = d.get("hour", 9.0)
 	tilt_shift = d.get("tilt_shift", true)
 	stop_motion = d.get("stop_motion", true)
+	show_rate = d.get("show_rate", false)
 	life.ticking = d.get("ticking", false)
 	weather.from_dict(d.get("weather", {}))
 
@@ -1140,6 +1146,10 @@ func _process(delta: float) -> void:
 	stories.smooth(delta)
 	_props(delta)
 	_show_way_back(delta)
+	rate_in -= delta
+	if show_rate and rate_in <= 0.0:
+		rate_in = 0.5
+		rate.text = "%d fps" % Engine.get_frames_per_second()
 	for e in engines:
 		var dim := smoothstep(-0.5, 10.0, depth(e.body.global_position))
 		var now := Time.get_ticks_msec() * 0.001
@@ -1313,7 +1323,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventKey and e.pressed and not e.echo:
 		match e.keycode:
 			KEY_R: reverse()
-			KEY_C: set_view((view + 1) % VIEWS.size())
+			KEY_C: next_view()
 			KEY_L: toggle_evening()
 			KEY_X: _uncouple_engine()
 			KEY_T: railway.rerail()
@@ -1434,11 +1444,16 @@ func blow(on: bool) -> void:
 	sounds.whistle(on, engine())
 
 
+func next_view() -> void:
+	set_view((view + 1) % VIEWS.size())
+
+
 func set_view(i: int) -> void:
 	view = i
 	if VIEWS[view] == "Follow":
 		distance = minf(distance, 48.0)
-	view_button.text = VIEWS[view]
+	for b in [view_button, view_button_back]:
+		b.text = "Camera: " + VIEWS[view]
 
 
 ## Daylight, evening, or let the clock run.
@@ -1461,6 +1476,8 @@ func _name_plates() -> void:
 	crew_button.text = "Crew drives" if engine().crew else "You drive"
 	lens_button.text = "Tilt-shift" if tilt_shift else "Plain"
 	motion_button.text = "Stop-motion" if stop_motion else "Smooth"
+	rate_button.text = "Shown" if show_rate else "Hidden"
+	rate.visible = show_rate
 
 
 func toggle_crew() -> void:
@@ -1569,6 +1586,15 @@ func _build_ui() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	ui.add_child(row)
+	rate = Label.new()
+	rate.add_theme_stylebox_override("normal", enamel(10))
+	rate.custom_minimum_size.x = 96
+	rate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rate.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	rate.size_flags_vertical = Control.SIZE_FILL
+	rate.visible = false
+	row.add_child(rate)
+	view_button = _plate(row, "", next_view, 210)
 	crew_button = _plate(row, "You drive", toggle_crew)
 	_plate(row, "Options", toggle_options, 140)
 	rerail_button = _plate(ui, "Re-rail", railway.rerail, 140)
@@ -1603,9 +1629,14 @@ func _build_ui() -> void:
 	back.theme = th
 	back.visible = false
 	layer.add_child(back)
-	var b := _plate(back, "Show controls", func(): hide_ui(false))
+	var b := HBoxContainer.new()
+	b.add_theme_constant_override("separation", 10)
+	back.add_child(b)
+	view_button_back = _plate(b, "", next_view, 210)
+	_plate(b, "Show controls", func(): hide_ui(false))
 	b.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 18)
 	b.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	set_view(view)
 	_name_plates()
 
 
@@ -1645,7 +1676,6 @@ func _build_options() -> void:
 	rows.add_theme_constant_override("h_separation", 26)
 	rows.add_theme_constant_override("v_separation", 8)
 	options.add_child(rows)
-	view_button = _option(rows, "Camera", VIEWS[view], func(): set_view((view + 1) % VIEWS.size()))
 	light_button = _option(rows, "Light", "Daylight", toggle_evening)
 	season_button = _option(rows, "Season", weather.season_text(), func():
 		weather.next_season()
@@ -1662,6 +1692,11 @@ func _build_options() -> void:
 		changed())
 	motion_button = _option(rows, "Movement", "Stop-motion", func():
 		stop_motion = not stop_motion
+		_name_plates()
+		changed())
+	rate_button = _option(rows, "Frame rate", "Hidden", func():
+		show_rate = not show_rate
+		rate_in = 0.0
 		_name_plates()
 		changed())
 	jobs_button = _option(rows, "Jobs board", "Shown", toggle_jobs)

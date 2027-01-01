@@ -22,7 +22,7 @@ func setup(g) -> void:
 	add_child(port)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_CLEAR_COLOR
-	env.sky = g.env.sky
+	env.sky = g.env.sky.duplicate()      # see console.gd
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.ambient_light_energy = 1.6

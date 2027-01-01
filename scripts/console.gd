@@ -85,7 +85,8 @@ func _ready() -> void:
 
 	env = Environment.new()
 	env.background_mode = Environment.BG_CLEAR_COLOR
-	env.sky = game.env.sky
+	# its own, not the room's: two views that light one sky differently redraw it over each other, and it flickers
+	env.sky = game.env.sky.duplicate()
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX

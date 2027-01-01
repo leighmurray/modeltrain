@@ -133,6 +133,8 @@ func bring(kind: String) -> bool:
 		v.lift_wait = 0.3 * i
 		var p: Vector2 = t.behind(t.origins[i])
 		v.lift_from = Transform3D(Basis(Vector3.UP, -t.heading(t.origins[i]).angle()), Vector3(p.x, 30.0, p.y))
+	if made[0] in game.engines:          # a new engine is the one you drive
+		game.choose(game.engines.find(made[0]))
 	game.say("%s on its way down to the track" % spec.label)
 	if panel.visible:
 		game.toggle_shop()

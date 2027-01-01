@@ -25,10 +25,10 @@ signal-box diagram do the same.
 | G, or click a turntable | Turn the nearest turntable |
 | B / M | Build / train collection |
 | Tab | Drive another engine |
-| C / L | Camera / daylight and evening |
+| C / L | Camera (also the plate at the top) / daylight and evening |
 | Drag, wheel, WASD | Look around, zoom, move |
 | Click a little scene | See what happens |
-| O | Options: camera, lens, movement, light, crashes, and what is shown on the screen |
+| O | Options: lens, movement, light, crashes, and what is shown on the screen |
 | J | Hide or show the jobs |
 | U | Hide or show everything on the screen (or point at the top right corner) |
 
@@ -63,7 +63,7 @@ one or two that are not so obvious. All of them are in the building tray too.
 
 Under **Options**, **Lens** softens the picture above and below like a tilt-shift photograph, and **Movement** animates people,
 animals, road traffic, boats and the little scenes fifteen pictures a second, like stop-motion. Trains, light, water and weather
-always run smoothly.
+always run smoothly. **Frame rate** shows how many pictures a second the game is managing.
 
 ## Seasons and weather
 

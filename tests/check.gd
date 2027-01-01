@@ -948,6 +948,7 @@ func _working(m) -> void:
 	ok(m.shop.bring("express") and m.railway.vehicles.size() == n + 2, "an express engine arrives with its tender")
 	var x = m.engines[-1]
 	ok(m._fixed(x.train, 0) and x.train.held, "coupled for good, and lowered into place")
+	ok(m.engine() == x, "and it is the one you drive")
 	await watch(m, 3.0)
 	ok(not x.train.held and x.body.global_position.y < 1.0, "on to the rails")
 	m.shop.chosen = x
@@ -971,6 +972,15 @@ func _sounds(m) -> void:
 	# lettering belongs on boards and plates, never in the air
 	var afloat: Array = m.find_children("*", "Label3D", true, false).filter(func(l): return l.billboard != BaseMaterial3D.BILLBOARD_DISABLED or l.no_depth_test)
 	ok(afloat.is_empty(), "no writing floats in the world")
+	var skies: Array = [m.env.sky] + m.consoles.map(func(c): return c.env.sky)
+	ok(skies[0] != skies[1] and skies[1] != skies[2] and skies[0] != skies[2], "the cab and the diagram have reflections of their own, or they flicker in the rain")
+	var before: bool = m.rate.visible
+	m.rate_button.pressed.emit()
+	ok(not before and m.rate.visible and m.rate_button.text == "Shown" and m.to_dict().show_rate, "the frame rate can be shown, and is remembered")
+	m.rate_button.pressed.emit()
+	ok(not m.rate.visible, "and hidden again")
+	m.options.visible = false
+	ok(m.view_button.is_visible_in_tree() and "Orbit" in m.view_button.text, "the camera button is always in view")
 	var missing := []
 	for id in m.sounds.TOUCH:
 		var n: int = m.sounds.TOUCH[id][1]
