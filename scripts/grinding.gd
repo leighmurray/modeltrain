@@ -139,7 +139,7 @@ func run(delta: float) -> void:
 
 
 func _strike(s: Dictionary) -> void:
-	for n in [s.sparks, s.light, s.voice]:
+	for n in [s.sparks, s.water, s.light, s.voice]:
 		if is_instance_valid(n):
 			n.queue_free()
 
@@ -148,6 +148,9 @@ func _fit(v) -> Dictionary:
 	var s := {"stones": v.body.find_children("Grinder*", "", true, false), "down": 0.0, "hot": 0.0, "on": false}
 	s.sparks = sparks()
 	v.body.add_child(s.sparks)
+	s.water = water()
+	s.wet = 0.0
+	v.body.add_child(s.water)
 	s.light = OmniLight3D.new()
 	s.light.position = Vector3(0, 0.45, 0)
 	s.light.omni_range = 15.0
@@ -188,6 +191,9 @@ func _work(v, s: Dictionary, delta: float) -> void:
 			var big := randf_range(0.5, 1.25)
 			s.sparks.get_child(0).multimesh.set_instance_transform(k, Transform3D(Basis.from_scale(Vector3(big * 1.5, big, big)), _bite(k)))
 	s.on = on
+	s.wet = 3.5 if on else maxf(0.0, s.wet - delta)      # the water runs on a little after the stones are up, in case anything smoulders
+	for fan in s.water.get_children():
+		fan.emitting = s.wet > 0.0 and fit
 	s.light.visible = on and game.evening > 0.3
 	s.light.light_energy = 3.2 * game.evening * (0.75 + 0.25 * sin(clock * 31.0) * sin(clock * 17.3))
 	s.voice.volume_db = lerpf(s.voice.volume_db, game.near(v.body.global_position) - 14.0 if on else -60.0, 1.0 - exp(-delta * 7.0))
@@ -230,6 +236,72 @@ static func sparks() -> Node3D:
 		for side in [-1.0, 1.0]:
 			all.add_child(_jet(way, side, streak))
 	return all
+
+
+## Water, to lay the dust and put the sparks out: thrown up in two fans from nozzles low down at each end of the coach, so that from
+## along the line it makes a V, and falls on the ballast and the grass beside it.
+static func water() -> Node3D:
+	var all := Node3D.new()
+	var drop := BoxMesh.new()
+	drop.size = Vector3(0.007, 0.1, 0.007)
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.roughness = 0.2
+	drop.material = m
+	var puff := QuadMesh.new()
+	var soft := m.duplicate()
+	var round_ := GradientTexture2D.new()
+	round_.fill = GradientTexture2D.FILL_RADIAL
+	round_.fill_from = Vector2(0.5, 0.5)
+	round_.fill_to = Vector2(1.0, 0.5)
+	round_.width = 64
+	round_.height = 64
+	round_.gradient = Gradient.new()
+	round_.gradient.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+	soft.albedo_texture = round_
+	soft.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	soft.billboard_keep_scale = true
+	puff.material = soft
+	for way in [-1.0, 1.0]:
+		for side in [-1.0, 1.0]:
+			all.add_child(_fan(way, side, drop, 420, Vector2(0.5, 1.3), 0.8))
+			all.add_child(_fan(way, side, puff, 70, Vector2(0.35, 1.0), 0.17))
+	return all
+
+
+static func _fan(way: float, side: float, what: Mesh, many: int, big: Vector2, strong: float) -> CPUParticles3D:
+	var c := CPUParticles3D.new()
+	c.mesh = what
+	c.amount = many
+	c.lifetime = 0.85
+	c.lifetime_randomness = 0.25
+	c.emitting = false
+	c.local_coords = false
+	c.position = Vector3(7.15 * way, 0.45, 0.75 * side)
+	c.visibility_aabb = AABB(Vector3(-6, -2, -6), Vector3(12, 8, 12))
+	c.direction = Vector3(0.18 * way, 1.0, side * 0.85)
+	c.spread = 9.0
+	c.initial_velocity_min = 5.5
+	c.initial_velocity_max = 8.5
+	c.gravity = Vector3(0, -15.0, 0)
+	c.damping_min = 0.5
+	c.damping_max = 2.0
+	c.scale_amount_min = big.x
+	c.scale_amount_max = big.y
+	if what is BoxMesh:
+		c.particle_flag_align_y = true
+	else:                                            # the spray opens out as it goes
+		var open := Curve.new()
+		open.add_point(Vector2(0, 0.2))
+		open.add_point(Vector2(1, 1))
+		c.scale_amount_curve = open
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.6, 1.0])
+	g.colors = PackedColorArray([Color(0.95, 0.98, 1.0, strong), Color(0.9, 0.95, 1.0, strong * 0.6), Color(0.87, 0.93, 1.0, 0.0)])
+	c.color_ramp = g
+	c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return c
 
 
 static func _hot(c: Color) -> StandardMaterial3D:

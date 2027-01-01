@@ -142,6 +142,13 @@ func _gather() -> void:
 			jet.lifetime = 60.0
 			jet.emitting = true
 		jet.visible = true
+	var wet: Node3D = preload("res://scripts/grinding.gd").water()
+	wet.position = Vector3(10, 30, 20)
+	props.add_child(wet)
+	for fan in wet.get_children():
+		fan.gravity = Vector3.ZERO
+		fan.lifetime = 60.0
+		fan.emitting = true
 	omni = OmniLight3D.new()
 	omni.position = Vector3(0, 60, 0)
 	omni.omni_range = 420.0
