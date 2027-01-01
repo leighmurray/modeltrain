@@ -4,7 +4,7 @@ extends Node
 
 const Vehicle = preload("res://scripts/vehicle.gd")
 const PAINTS := {"1c3d2a": "Dark green", "1d3318": "Chrome green", "4a1414": "Deep red", "2f6b3f": "Leaf green", "6b1f1a": "Maroon", "a3301f": "Bright red", "1d3557": "Navy blue", "3f6f9f": "Sky blue",
-	"650e19": "Crimson", "26272b": "Black", "8a6a2a": "Mustard", "5a2f52": "Plum", "d8cdb0": "Cream", "8a4a36": "Brown", "6f7376": "Grey"}
+	"650e19": "Crimson", "26272b": "Black", "8a6a2a": "Mustard", "5a2f52": "Plum", "d8cdb0": "Cream", "8a4a36": "Brown", "6f7376": "Grey", "434f5a": "Lead grey", "56656f": "Slate grey", "16294a": "Midnight blue"}
 
 var game
 var panel: PanelContainer

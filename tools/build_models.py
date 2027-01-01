@@ -121,10 +121,36 @@ class Part:
         for i in range(n):
             t.faces.new((ends[0][i], ends[0][(i + 1) % n], ends[1][(i + 1) % n], ends[1][i]))
         bmesh.ops.recalc_face_normals(t, faces=t.faces)
+        bmesh.ops.recalc_face_normals(t, faces=t.faces)
         if bevel:
             es = [e for e in t.edges if e.calc_face_angle(0) > .6]
             bmesh.ops.bevel(t, geom=es, offset=bevel, segments=2, profile=.5, affect="EDGES")
         self.take(t, mat, True, False, sharp if not bevel else 50)
+
+    def text(self, mat, words, at, cap, s, bend=None):
+        """Lettering painted on a side, s = -1 or 1, centred on at; cap is the height of a capital. To paint it round a tank,
+        bend = (height of its middle, radius), and at's height is measured up the curve from there."""
+        curve = bpy.data.curves.new("words", "FONT")
+        curve.body, curve.size, curve.align_x, curve.align_y = words, cap / .7, "CENTER", "CENTER"
+        curve.resolution_u = 3
+        curve.offset = cap * .035  # signwriters' letters are stout
+        curve.font = bpy.data.fonts.load(os.path.join(HERE, "..", "assets", "fonts", "Cabin.ttf"), check_existing=True)
+        obj = bpy.data.objects.new("words", curve)
+        t = bmesh.new()
+        t.from_mesh(obj.to_mesh())
+        obj.to_mesh_clear()
+        bpy.data.objects.remove(obj)
+        bpy.data.curves.remove(curve)
+        if bend:
+            for z in span(-cap, cap, .06):
+                bmesh.ops.bisect_plane(t, geom=t.verts[:] + t.edges[:] + t.faces[:], plane_co=(0, z, 0), plane_no=(0, 1, 0))
+        for v in t.verts:
+            x, z = at[0] - s * v.co.x, at[2] + v.co.y
+            v.co = (x, s * bend[1] * math.cos(z / bend[1]), bend[0] + bend[1] * math.sin(z / bend[1])) if bend else (x, at[1], z)
+        t.normal_update()
+        if t.faces and sum(f.normal.y * f.calc_area() for f in t.faces) * s < 0:
+            bmesh.ops.reverse_faces(t, faces=t.faces[:])
+        self.take(t, mat, False)
 
     def rivets(self, mat, pts, normal, r=.02):
         n = Vector(normal)
@@ -211,7 +237,7 @@ def wheelset(coll, name, x, r, spokes, mat="Wheel", crank=None, parent=None, dis
     p.done()
 
 
-def buffers(p, x, d, z=1.2, beam="Red", w=1.4):
+def buffers(p, x, d, z=1.2, beam="Red", w=1.4, hose=True):
     a, b = sorted((x, x + d * .12))
     p.box(beam, a, b, -w, w, z - .28, z + .24, .012)
     for y in (-1.0, 1.0):
@@ -224,6 +250,8 @@ def buffers(p, x, d, z=1.2, beam="Red", w=1.4):
         c = Vector((x + d * (.36 - .02 * k), 0, z - .06 - .17 * k))
         pts = [c + Vector(((0 if k % 2 else .035) * math.cos(a_), (.035 if k % 2 else .0) * math.cos(a_) + (.03 if not k % 2 else 0) * math.cos(a_), .11 * math.sin(a_))) for a_ in span(0, TAU, .5)]
         p.tube("Black", pts, .018, 6)
+    if not hose:
+        return
     p.tube("Rubber", [(x + d * .1, .45, z + .2), (x + d * .2, .45, z + .42), (x + d * .3, .45, z + .38), (x + d * .33, .43, z), (x + d * .28, .4, z - .35)], .045)
     p.cyl("Brass", (x + d * .28, .4, z - .38), .055, .06, "z", seg=10)
 
@@ -539,6 +567,53 @@ def m_coach(c):
 
 # --- goods stock -----------------------------------------------------------
 
+def chassis(p, L, xs, beam="Black", steel=True, hose=True, brake=True):
+    """The underframe of a wagon: solebars outside the wheels, W-irons, axleboxes under leaf springs, and a brake lever."""
+    for s in (-1, 1):
+        a, b = sorted((s * 1.1, s * 1.2))
+        p.box(beam, -L, L, a, b, 1.03, 1.32, .01)
+        if steel:  # a rolled channel: flanges top and bottom
+            for z in (1.03, 1.29):
+                p.box(beam, -L, L, *sorted((s * 1.1, s * 1.25)), z, z + .03, .004)
+        p.rivets(beam, [(x, s * 1.2, z) for x in span(-L + .15, L - .1, .45) for z in (1.11, 1.24)], (0, s, 0), .02)
+        for x in xs:
+            y = s * 1.14
+            p.prism("Black", [(x - .42, 1.06), (x - .13, .4), (x + .13, .4), (x + .42, 1.06), (x + .32, 1.06), (x + .1, .62), (x - .1, .62), (x - .32, 1.06)], y - .02, y + .02, "y")
+            p.box("Black", x - .2, x + .2, y - .015, y + .015, .36, .41, .004)
+            p.box("Black", x - .13, x + .13, *sorted((y, s * 1.34)), .4, .68, .03)  # the axlebox and its lid
+            p.box("Black", x - .09, x + .09, *sorted((s * 1.33, s * 1.365)), .43, .58, .012)
+            p.box("Black", x - .07, x + .07, s * 1.27 - .07, s * 1.27 + .07, .66, .94, .01)
+            for k in range(6):  # the spring: each leaf curves up to its ends
+                h = .58 - .085 * k
+                q = span(-h, h, h / 5)
+                leaf = [(x + t, .84 - k * .03 + .42 * t * t) for t in q]
+                p.prism("Black", [(u, z + .026) for u, z in leaf] + leaf[::-1], s * 1.27 - .05, s * 1.27 + .05, "y", 0)
+            for e in (-.57, .57):
+                p.box("Black", x + e - .035, x + e + .035, s * 1.27 - .06, s * 1.27 + .06, .94, 1.06, .01)
+        if brake:
+            e = xs[0]
+            p.prism("Black", [(-.3, 1.03), (-.22, 1.03), (0, .6), (.22, 1.03), (.3, 1.03), (.05, .5), (-.05, .5)], s * 1.0 - .02, s * 1.0 + .02, "y")
+            p.cyl("Black", (0, s * 1.1, .58), .06, .4, "y", seg=14, bevel=.01)
+            p.tube("Steel", [(0, s * 1.36, .6), (e * .55, s * 1.42, .76), (e * .95, s * 1.43, .88), (e + .55, s * 1.43, .88)], .027)
+            p.box("Black", e + .3, e + .34, s * 1.4 - .03, s * 1.4 + .03, .62, 1.05, .006)
+            for x in (xs[0], xs[-1]):
+                d = -.64 if x > 0 else .64
+                p.tube("Black", [(0, s * .95, .66 if x > 0 else .5), (x + d, s * .9, .56)], .028)
+                p.box("Black", x + d - .05, x + d + .05, s * .86 - .07, s * .86 + .07, .3, .78, .02)
+    for y in (-.45, .45):
+        p.box("Black", -L, L, y - .05, y + .05, 1.05, 1.3, 0)
+    for d in (1, -1):
+        buffers(p, d * L, d, 1.2, beam, 1.3, hose)
+
+
+def lettering(p, rows, y):
+    """Painted on both sides: white, shaded in black. Rows of [words, x, height above the rail, size]; x runs left to right."""
+    for s in (-1, 1):
+        for words, x, z, h in rows:
+            p.text("Black", words, (-s * x - s * h * .07, s * (y + .003), z - h * .07), h, s)
+            p.text("White", words, (-s * x, s * (y + .006), z), h, s)
+
+
 def underframe(p, L, ends=(1, -1)):
     for y in (-.62, .62, -1.28, 1.28):
         p.box("Black", -L, L, y - .05, y + .05, 1.05, 1.34, .012)
@@ -565,68 +640,104 @@ def planks(p, mat, x0, x1, y0, y1, z0, z1, n, seed):
 
 
 def m_open_wagon(c):
-    L = 3.35
+    """A colliery's own wagon, after the Gloucester company's photograph of Warwick Gas Light No. 6: inside it is 15 ft 6 in by
+    6 ft 11 in by 4 ft. The corner plates and lettering are after the Charles Roberts wagon at the Midland Railway Centre."""
+    L, W, Z, T = 2.83, 1.285, 1.36, 2.77
     p = Part(c, "Body")
-    underframe(p, L)
-    p.box("WoodGrey", -L, L, -1.4, 1.4, 1.34, 1.42, .008)
+    chassis(p, L, (1.576, -1.576), "WagonGrey", False, False)
+    p.box("WoodGrey", -L, L, -W + .05, W - .05, 1.3, Z + .03, .006)
     for s in (-1, 1):
-        planks(p, "WagonGrey", -L, L, *sorted((s * 1.33, s * 1.42)), 1.42, 2.98, 7, 5 + s)
-        planks(p, "WagonGrey", *sorted((s * (L - .09), s * L)), -1.33, 1.33, 1.42, 2.98, 7, 9 + s)
-        o = s * 1.42
-        for x in (-L + .06, -.92, .92, L - .06):
-            p.box("Iron", x - .06, x + .06, o - .01, o + s * .03 + .01, 1.1, 2.99, .008)
-            p.rivets("Iron", [(x, o + s * .035, z) for z in span(1.55, 2.88, .222)], (0, s, 0), .024)
-        for x in (-.55, .55):
-            p.box("Iron", x - .045, x + .045, o - .01, o + s * .025 + .01, 1.36, 2.7, .008)
-        p.prism("Iron", [(-2.75, 2.95), (-2.65, 2.95), (-1.1, 1.45), (-1.2, 1.45)], o - .005, o + s * .015, "y")
-        p.prism("Iron", [(2.75, 2.95), (2.65, 2.95), (1.1, 1.45), (1.2, 1.45)], o - .005, o + s * .015, "y")
-        p.box("Iron", -.98, .98, o - .01, o + s * .02 + .01, 2.92, 3.0, .008)
-        for y in (-.75, .75):
-            p.box("Iron", *sorted((s * L, s * (L + .09))), y - .07, y + .07, 1.05, 2.96, .02)
-        p.box("White", -2.95, -2.0, o - .002, o + s * .004, 1.5, 1.6, 0)
-        p.box("White", 1.75, 2.9, o - .002, o + s * .004, 1.48, 1.52, 0)
+        o = s * W
+        planks(p, "WagonGrey", -L, -.62, *sorted((s * (W - .085), o)), Z - .04, T, 7, 5 + s)
+        planks(p, "WagonGrey", .62, L, *sorted((s * (W - .085), o)), Z - .04, T, 7, 6 + s)
+        planks(p, "WagonGrey", -.61, .61, *sorted((s * (W - .085), o)), Z - .04, T - .2, 6, 8 + s)  # the door, under a fixed top plank
+        p.box("WagonGrey", -.62, .62, *sorted((s * (W - .085), o)), T - .19, T, .01)
+        planks(p, "WagonGrey", *sorted((s * (L - .085), s * L)), -W + .08, W - .08, Z - .04, T, 7, 9 + s)
+        for x in (-L, L):  # the corners are plated round
+            d = 1 if x > 0 else -1
+            p.box("Iron", *sorted((x + d * .016, x - d * .36)), *sorted((o - s * .02, o + s * .016)), Z - .03, T + .01, .006)
+            p.box("Iron", *sorted((x - d * .02, x + d * .016)), *sorted((o + s * .016, o - s * .36)), Z - .03, T + .01, .006)
+            p.rivets("Iron", [(x - d * e, o + s * .016, z) for e in (.06, .3) for z in span(Z + .06, T, .2)], (0, s, 0), .022)
+            p.rivets("Iron", [(x + d * .016, o - s * e, z) for e in (.06, .3) for z in span(Z + .06, T, .2)], (d, 0, 0), .022)
+        for x in (-.7, .7):  # knees beside the door
+            p.box("Iron", x - .045, x + .045, *sorted((o - s * .01, o + s * .04)), 1.02, T, .008)
+            p.rivets("Iron", [(x, o + s * .04, z) for z in span(Z + .05, T, .2)], (0, s, 0), .02)
+        for x in (-.42, .42):  # and its hinges, on a bar along the bottom
+            p.box("Iron", x - .04, x + .04, *sorted((o - s * .01, o + s * .03)), 1.26, T - .22, .006)
+            p.rivets("Iron", [(x, o + s * .03, z) for z in span(Z + .05, T - .25, .2)], (0, s, 0), .018)
+        p.tube("Iron", [(-.58, o + s * .05, 1.29), (.58, o + s * .05, 1.29)], .03, 8)
+        for x in (-.6, .6):
+            p.box("Iron", x - .05, x + .05, *sorted((o, o + s * .05)), T - .3, T - .16, .01)
+        for d in (-1, 1):
+            p.prism("Iron", [(d * (L - .42), T - .03), (d * (L - .32), T - .03), (d * .82, Z), (d * .72, Z)][::d], *sorted((o - s * .004, o + s * .018)), "y")
+            p.rivets("Iron", [(d * (.77 + (L - .37 - .77) * t), o + s * .018, Z + (T - .03 - Z) * t) for t in span(.05, .98, .15)], (0, s, 0), .018)
+        for y in (-.5, .5):  # stout posts behind the buffers
+            p.box("WagonGrey", *sorted((s * L, s * (L + .11))), y - .085, y + .085, .98, T - .02, .015)
+            p.rivets("Iron", [(s * (L + .11), y, z) for z in span(Z + .05, T, .2)], (s, 0, 0), .02)
+        p.box("White", *sorted((s * 1.5, s * 2.2)), *sorted((o, o + s * .004)), Z + .03, Z + .05, 0)
+    lettering(p, [["GULL", -1.55, 2.26, .42], ["HAVEN", 0, 2.26, .37], ["COAL", 1.55, 2.26, .42], ["ELDERWICK", 1.62, 1.62, .2]], W + .03)
     p.done()
     p = Part(c, "Load")
-    p.box("CoalHeap", -L + .1, L - .1, -1.32, 1.32, 1.5, 2.62, .05)
+    p.box("CoalHeap", -L + .09, L - .09, -W + .09, W - .09, 1.42, 2.5, .05)
     r = random.Random(11)
-    for i in range(420):
-        x, y = r.uniform(-L + .18, L - .18), r.uniform(-1.22, 1.22)
-        z = 2.66 + .42 * (1 - (y / 1.4) ** 2) * (1 - (x / 3.5) ** 4) + r.uniform(-.05, .05)
-        p.ball("Coal", (x, y, z), r.uniform(.08, .17), (1, r.uniform(.6, 1), r.uniform(.55, .9)), 1, .3, i)
+    for i in range(360):
+        x, y = r.uniform(-L + .17, L - .17), r.uniform(-W + .17, W - .17)
+        z = 2.53 + .4 * (1 - (y / 1.28) ** 2) * (1 - (x / 2.95) ** 4) + r.uniform(-.05, .05)
+        p.ball("Coal", (x, y, z), r.uniform(.07, .16), (1, r.uniform(.6, 1), r.uniform(.55, .9)), 1, .3, i)
     p.done()
-    for i, x in enumerate((-1.85, 1.85)):
+    for i, x in enumerate((1.576, -1.576)):
         wheelset(c, f"Axle{i}", x, .53, 8, "Wheel")
 
 
 def m_van(c):
-    L = 3.35
+    """After the Great Western's ventilated goods van No. 101720, a Mink A, at Didcot."""
+    L, W, Z, T = 2.80, 1.33, 1.32, 3.57
     p = Part(c, "Body")
-    underframe(p, L)
-    p.box("VanBrown", -L + .05, L - .05, -1.32, 1.32, 1.34, 3.6, .01)
+    chassis(p, L, (1.55, -1.55))
+    p.box("VanBrown", -L + .05, L - .05, -W + .05, W - .05, Z - .02, T, .01)
     for s in (-1, 1):
-        planks(p, "VanBrown", -L, L, *sorted((s * 1.33, s * 1.41)), 1.38, 3.66, 11, 25 + s)
-        planks(p, "VanBrown", *sorted((s * (L - .08), s * L)), -1.33, 1.33, 1.38, 3.72, 11, 29 + s)
-        o = s * 1.41
-        for x in (-L + .06, -2.1, -.82, .82, 2.1, L - .06):
-            p.box("VanBrown", x - .06, x + .06, o - .01, o + s * .07 + .01, 1.34, 3.68, .012)
-            p.rivets("VanBrown", [(x, o + s * .08, z) for z in span(1.5, 3.55, .29)], (0, s, 0), .02)
-        for a, b in ((-3.2, -2.2), (2.2, 3.2)):
-            p.prism("VanBrown", [(a, 1.42), (a + .12, 1.42), (b, 3.6), (b - .12, 3.6)] if a < 0 else [(b, 1.42), (b - .12, 1.42), (a, 3.6), (a + .12, 3.6)], o - .005, o + s * .05, "y")
-        for z in (1.7, 3.2):
-            p.box("Iron", -.8, .8, o - .01, o + s * .03 + .01, z, z + .07, .008)
-        p.box("Iron", -.03, .03, o - .01, o + s * .05 + .01, 1.45, 3.6, .008)
-        p.tube("Iron", [(-.12, o + s * .06, 2.45), (.25, o + s * .08, 2.45)], .03)
-        p.box("White", -1.95, -1.05, o - .002, o + s * .008, 1.62, 1.74, 0)
-        p.box("White", -1.95, -1.35, o - .002, o + s * .008, 1.85, 1.95, 0)
-        for y in (-.7, .7):
-            p.box("VanBrown", *sorted((s * L, s * (L + .08))), y - .07, y + .07, 1.05, 3.8, .015)
-        for z in span(3.05, 3.4, .07):
-            p.box("VanBrown", *sorted((s * L, s * (L + .05))), -.35, .35, z, z + .035, .005)
-    p.prism("RoofGrey", arch(1.52, 3.64, .38, .05, 24), -L - .08, L + .08, sharp=30)
-    for x in (-L - .04, -1.1, 1.1, L + .04):
-        p.prism("RoofGrey", arch(1.53, 3.65, .38, .05, 24), x - .03, x + .03, sharp=30)
+        o = s * W
+        side = sorted((s * (W - .06), o))
+        for a, b in ((-L, -.93), (.93, L)):
+            planks(p, "VanBrown", a, b, *side, Z, T, 11, 25 + s + int(a))
+        planks(p, "VanBrown", *sorted((s * (L - .06), s * L)), -W + .05, W - .05, Z, T + .04, 11, 29 + s)
+        p.box("VanBrown", -L, L, *sorted((o - s * .02, o + s * .05)), T - .06, T + .02, .008)
+        p.box("VanBrown", -L, L, *sorted((o - s * .02, o + s * .03)), Z - .02, Z + .06, .006)
+        for x in (-L + .035, -1.84, -.93, .93, 1.84, L - .035):  # the iron frame stands outside the boards
+            p.box("VanBrown", x - .035, x + .035, *sorted((o - s * .01, o + s * .07)), Z - .02, T, .008)
+            p.box("VanBrown", x - .07, x + .07, *sorted((o - s * .01, o + s * .018)), Z, T, .004)
+            p.rivets("VanBrown", [(x + e, o + s * .018, z) for e in (-.052, .052) for z in span(Z + .1, T - .05, .2)], (0, s, 0), .014)
+        for d in (-1, 1):
+            p.prism("VanBrown", [(d * 2.74, T - .05), (d * 2.64, T - .05), (d * .98, Z + .05), (d * 1.08, Z + .05)][::-d], *sorted((o - s * .004, o + s * .05)), "y")
+            # a pair of doors, each in a frame with one brace
+            a, b = sorted((d * .03, d * .88))
+            planks(p, "VanBrown", a, b, *sorted((o - s * .07, o - s * .015)), Z + .06, T - .08, 11, 41 + d)
+            for q in ((a, a + .09, Z + .06, T - .08), (b - .09, b, Z + .06, T - .08), (a, b, Z + .06, Z + .19), (a, b, T - .2, T - .08)):
+                p.box("VanBrown", q[0], q[1], *sorted((o - s * .03, o + s * .02)), q[2], q[3], .008)
+            p.prism("VanBrown", [(d * .12, T - .2), (d * .21, T - .2), (d * .79, Z + .19), (d * .70, Z + .19)][::-d], *sorted((o - s * .03, o + s * .015)), "y")
+            for z in (Z + .3, 2.45, T - .3):
+                p.box("Iron", *sorted((d * .7, d * .96)), *sorted((o, o + s * .035)), z - .03, z + .03, .006)
+        p.tube("Iron", [(-.14, o + s * .05, 2.32), (.14, o + s * .05, 2.32)], .028)
+        p.cyl("Iron", (0, o + s * .05, 2.32), .06, .05, "y", seg=14, bevel=.01)
+        p.tube("Iron", [(0, o + s * .04, 2.2), (.02, o + s * .05, 1.95), (0, o + s * .05, 1.2)], .014, 6)
+        # the ends: two posts with a brace either side, and hooded ventilators under the roof
+        e = s * L
+        for y in (-W + .04, -.45, .45, W - .04):
+            p.box("VanBrown", *sorted((e - s * .01, e + s * .07)), y - .035, y + .035, 1.0 if abs(y) < 1 else Z, 3.95 if abs(y) < 1 else T, .008)
+            p.rivets("VanBrown", [(e + s * .07, y, z) for z in span(Z + .1, T, .2)], (s, 0, 0), .014)
+        for k in (-1, 1):
+            p.prism("VanBrown", [(k * .5, 3.2), (k * .58, 3.2), (k * 1.27, Z + .05), (k * 1.19, Z + .05)][::-k * s], *sorted((e, e + s * .045)), "x")
+            a, b = sorted((k * .5, k * 1.26))
+            p.box("VanBrown", *sorted((e, e + s * .11)), a, b, 3.16, 3.6, .02)
+            p.box("Black", *sorted((e + s * .01, e + s * .1)), a + .03, b - .03, 3.145, 3.165, 0)
+    for x in (-L, L - .06):
+        p.prism("VanBrown", under_roof(W, W + .1, T, .42, T - .04), x, x + .06)
+    p.prism("RoofGrey", arch(W + .1, T, .42, .045, 26), -L - .09, L + .09, sharp=30)
+    for x in (-L - .07, L + .07):
+        p.prism("VanBrown", arch(W + .11, T - .03, .42, .05, 26), x - .025, x + .025, sharp=30)
+    lettering(p, [["E", -1.38, 2.93, .46], ["G", 1.38, 2.93, .46], ["VENTILATED", -2.3, 2.28, .1], ["12 Tons", 2.27, 1.52, .13]], W + .008)
     p.done()
-    for i, x in enumerate((-1.85, 1.85)):
+    for i, x in enumerate((1.55, -1.55)):
         wheelset(c, f"Axle{i}", x, .53, 8, "Wheel")
 
 
@@ -1778,52 +1889,142 @@ def m_long_tender(c):
 
 
 def m_tank_wagon(c):
-    L = 3.35
+    """After the Southern Railway's six-wheeled milk tank No. 4409 at Didcot (its wheelbase, 13 ft, is painted on the frame), with
+    the straps and ladder of a Great Western one, No. 3037."""
+    L, R, zc, H = 3.5, 1.05, 2.42, 2.9
     p = Part(c, "Body")
-    underframe(p, L)
-    p.cyl("TankPaint", (0, 0, 2.45), 1.05, 5.9, "x", seg=48, bevel=.16)
-    for x in (-2.2, 0, 2.2):
-        p.lathe("Iron", (x, 0, 2.45), [(1.05, -.06), (1.075, -.06), (1.075, .06), (1.05, .06)], "x", 48)
-        p.box("WoodGrey", x - .2, x + .2, -1.0, 1.0, 1.34, 1.75, .03)
-    p.lathe("Steel", (0, 0, 3.45), [(.4, 0), (.4, .22), (.3, .3), (.1, .34), (0, .34)], "z", 28)
+    xs = (2.275, 0, -2.275)
+    chassis(p, L, xs, brake=False)
+    p.lathe("TankPaint", (0, 0, zc), [(0, -H), (.5, -H + .03), (.9, -H + .1), (1.0, -H + .15), (R, -H + .24), (R, H - .24), (1.0, H - .15), (.9, H - .1), (.5, H - .03), (0, H)], "x", 64, 30)
+    for x in (-2.35, -1.1, 1.1, 2.35):
+        p.lathe("TankPaint", (x, 0, zc), [(R, -.05), (R + .014, -.05), (R + .014, .05), (R, .05)], "x", 64)
     for s in (-1, 1):
-        for x in (-.45, -.15):
-            p.tube("Steel", [(x + .3, s * 1.0, 1.5), (x + .3, s * 1.1, 2.4), (x + .3, s * .7, 3.3), (x + .3, s * .3, 3.55)], .02)
-        for q in span(1.6, 3.2, .3):
-            y = 1.1 if q < 2.6 else 1.1 - (q - 2.6) * .55
-            p.tube("Steel", [(-.15, s * y, q), (.15, s * y, q)], .015, 6)
-        p.tube("Iron", [(-2.9, s * .5, 1.5), (0, s * .95, 2.9), (2.9, s * .5, 1.5)], .025)
+        for x in (-2.35, -1.1, 1.1, 2.35):  # the straps are drawn tight by screws on the frame
+            p.box("Black", x - .03, x + .03, *sorted((s * (R + .0), s * (R + .05))), 1.55, zc, .006)
+            p.tube("Steel", [(x, s * (R + .04), 1.95), (x, s * (R + .06), 1.45)], .022, 8)
+            p.box("Black", x - .09, x + .09, *sorted((s * 1.0, s * 1.2)), 1.32, 1.5, .012)
+            p.cyl("Steel", (x, s * (R + .05), 1.53), .05, .06, seg=6)
+        for x in (-1.75, -.55, .55, 1.75):  # wooden chocks
+            p.prism("WoodGrey", [(s * .42, 1.3), (s * 1.16, 1.3), (s * 1.02, 1.64), (s * .9, 1.66), (s * .7, 1.5), (s * .42, 1.39)][::s], x - .1, x + .1, "x")
+        p.box("Black", -.95, .95, *sorted((s * 1.19, s * 1.245)), 1.3, 1.5, .01)  # where the long ties meet
+        for d in (-1, 1):
+            p.tube("Black", [(d * .72, s * 1.27, 1.42), (d * 3.2, s * 1.27, 2.7)], .038, 10)
+            p.cyl("Black", (d * .72, s * 1.25, 1.42), .1, .08, "y", seg=18, bevel=.012)
+            p.tube("Steel", [(d * 3.14, s * 1.27, 2.67), (d * 3.38, s * 1.27, 2.79)], .05, 8)
+            for y in (.45, .8):
+                p.prism("Black", [(s * y - .06, 1.32), (s * y + .06, 1.32), (s * (y * .8) + .05, 2.55), (s * (y * .8) - .05, 2.55)], d * 3.16 - .035, d * 3.16 + .035, "x", .006)
+            for x in xs:  # rubber springs hang at the ends of the leaves
+                p.cyl("Rubber", (x + d * .57, s * 1.3, .72), .1, .24, seg=16, bevel=.02)
+                p.cyl("Steel", (x + d * .57, s * 1.3, .57), .05, .05, seg=10)
+        # a ladder up to the walkway and the lid
+        for x in (-.17, .17):
+            p.tube("Black", [(x, s * 1.24, 1.4), (x, s * 1.16, 2.3), (x, s * 1.09, 2.75), (x, s * .82, 3.2), (x, s * .42, 3.52), (x, s * .2, 3.56)], .022, 8)
+        for y, z in ((1.22, 1.62), (1.2, 1.86), (1.175, 2.1), (1.14, 2.38), (1.1, 2.68), (.98, 2.96), (.8, 3.22), (.55, 3.42)):
+            p.tube("Black", [(-.17, s * y, z), (.17, s * y, z)], .016, 6)
+        p.tube("Steel", [(-1.5, s * 1.36, .88), (-.3, s * 1.36, .7), (.1, s * 1.36, .68)], .027)
+        p.prism("Black", [(-.3, 1.03), (-.22, 1.03), (0, .72), (.22, 1.03), (.3, 1.03), (.05, .6), (-.05, .6)], s * 1.0 - .02, s * 1.0 + .02, "y")
+    for d in (-1, 1):
+        p.box("Black", *sorted((d * 3.1, d * 3.24)), -1.28, 1.28, 2.5, 2.74, .012)  # the beam that holds the tank endways
+        p.box("WoodGrey", *sorted((d * 2.8, d * 3.1)), -.5, .5, 2.52, 2.72, .02)
+        p.lathe("Steel", (d * 2.93, 0, 1.75), [(.13, 0), (.13, d * .07), (.05, d * .1), (.05, d * .2), (0, d * .2)], "x", 18)
+    p.lathe("Steel", (0, 0, zc + R), [(.34, -.05), (.34, .07), (.38, .08), (.38, .12), (.2, .17), (0, .18)], "z", 32, 40)
+    for k in range(6):
+        t = TAU * (k + .5) / 6
+        p.cyl("Steel", (.34 * math.cos(t), .34 * math.sin(t), zc + R + .14), .035, .08, seg=8)
+    p.tube("Steel", [(-.16, 0, zc + R + .24), (.16, 0, zc + R + .24)], .018, 6)
+    p.cyl("Steel", (0, 0, zc + R + .2), .03, .1, seg=10)
+    # the words follow the curve of the tank
+    for s in (-1, 1):
+        for words, h, rows in ((["ELDERWICK", "DAIRY"], .5, .42), (["FRESH", "MILK"], .24, -.06)):
+            for words_, x in zip(words, ((-1.36, 1.3) if h > .4 else (-.64, .62))):
+                for m, e, g in (("Black", .018, .025), ("White", .022, 0)):
+                    p.text(m, words_, (-s * x - s * g, 0, rows - g), h * (.7 if h > .4 else .85), s, (zc, R + .002 + e))
     p.done()
-    for i, x in enumerate((-1.85, 1.85)):
+    for i, x in enumerate(xs):
         wheelset(c, f"Axle{i}", x, .53, 8, "Wheel")
 
 
 def m_brake_van(c):
-    L = 3.7
+    """After the Great Western's Toads, Nos. 56400 and 68500: a long cabin with a deep open veranda at one end."""
+    L, W, Z, T, M = 4.2, 1.3, 1.33, 3.62, "BrakeGrey"
+    V, G, H = -.85, -1.62, 2.58  # where the cabin ends, where the gate ends, and the top of the veranda's sides
     p = Part(c, "Body")
-    underframe(p, L)
-    p.box("WoodGrey", -L, L, -1.4, 1.4, 1.34, 1.44, .008)
-    p.box("BrakeGrey", -2.2, 2.2, -1.3, 1.3, 1.44, 3.7, .01)
+    chassis(p, L, (2.8, -2.8), brake=False)
+    p.box("WoodGrey", -L, L, -W + .05, W - .05, 1.3, Z + .04, .006)
+    p.box(M, V + .05, L - .05, -W + .05, W - .05, Z, T, .01)
+    bulk = sorted((V, V + .06))
+    planks(p, M, *bulk, -W + .05, W - .05, Z, T + .04, 11, 64)
+    p.box(M, V - .04, V, .05, .72, Z, 3.5, .008)  # the cabin door, and a window beside it
+    for y, a, b in ((.385, .2, 2.75), (-.55, .26, 2.6)):
+        p.box("Interior", V - .05, V, y - a, y + a, b, 3.35, 0)
+        p.box("Glass", V - .058, V - .052, y - a, y + a, b, 3.35, 0)
+        for q in ((y - a - .05, y - a, b - .05, 3.4), (y + a, y + a + .05, b - .05, 3.4), (y - a, y + a, b - .05, b), (y - a, y + a, 3.35, 3.4)):
+            p.box(M, V - .075, V - .03, *q, .006)
+    p.ball("Brass", (V - .08, .14, 2.35), .035, (1, 1, 1), 2)
+    planks(p, M, L - .06, L, -W + .05, W - .05, Z, T + .04, 11, 66)
+    planks(p, M, -L, -L + .07, -W + .05, W - .05, Z, H, 6, 67)
     for s in (-1, 1):
-        planks(p, "BrakeGrey", -2.25, 2.25, *sorted((s * 1.3, s * 1.38)), 1.44, 3.72, 10, 60 + s)
-        planks(p, "BrakeGrey", *sorted((s * 2.17, s * 2.25)), -1.3, 1.3, 1.44, 3.72, 10, 64 + s)
-        for x in (-2.2, -.75, .75, 2.2):
-            p.box("BrakeGrey", x - .06, x + .06, *sorted((s * 1.37, s * 1.45)), 1.44, 3.72, .012)
-        for x in (-1.45, 1.45):
-            p.box("Interior", x - .32, x + .32, *sorted((s * 1.36, s * 1.385)), 2.7, 3.3, 0)
-            p.box("Glass", x - .32, x + .32, s * 1.392, s * 1.397, 2.7, 3.3, 0)
-        planks(p, "BrakeGrey", *sorted((s * (L - .08), s * L)), -1.38, 1.38, 1.44, 2.5, 5, 70 + s)
-        for y in (-1.38, 1.38):
-            planks(p, "BrakeGrey", *sorted((s * 3.05, s * L)), y - .03, y + .03, 1.44, 2.5, 5, 74 + s)
-            p.box("BrakeGrey", *sorted((s * (L - .1), s * L)), y - .06, y + .06, 1.44, 3.75, .012)
-            p.tube("White", [(s * 2.35, y, 1.6), (s * 2.35, y, 3.4)], .025)
-            p.tube("White", [(s * 3.0, y, 1.6), (s * 3.0, y, 3.4)], .025)
-        p.cyl("LampBody", (s * (L + .08), .9, 3.0), .12, .28, seg=12, bevel=.02)
-        p.cyl("LampRed", (s * (L + .21), .9, 3.0), .08, .03, "x", seg=14)
-    p.prism("RoofGrey", arch(1.52, 3.7, .38, .05, 24), -L - .1, L + .1, sharp=30)
-    p.cyl("Black", (.6, .5, 4.4), .09, .7, seg=12)
+        o = s * W
+        side = sorted((s * (W - .06), o))
+        planks(p, M, V, L, *side, Z, T, 11, 60 + s)
+        planks(p, M, -L, G, *side, Z, H, 6, 70 + s)
+        planks(p, M, G + .02, V - .02, *sorted((s * (W - .08), s * (W - .03))), Z + .05, H - .03, 6, 74 + s)  # the gate
+        p.box(M, V, L, *sorted((o - s * .01, o + s * .02)), Z - .02, Z + .36, .005)  # a plate along the foot
+        p.rivets(M, [(x, o + s * .02, Z + .3) for x in span(V + .1, L, .2)], (0, s, 0), .014)
+        p.box(M, -L, G, *sorted((s * (W - .09), s * (W + .03))), H, H + .04, .006)
+        p.box(M, -L, L, *sorted((s * (W - .05), s * (W + .03))), T - .05, T + .02, .006)
+        for x in (V + .035, V + 1.27, V + 2.53, V + 3.8, L - .035):
+            p.box(M, x - .035, x + .035, *sorted((o - s * .01, o + s * .06)), Z, T, .008)
+            p.rivets(M, [(x + e, o + s * .002, z) for e in (-.06, .06) for z in span(Z + .45, T - .05, .22)], (0, s, 0), .013)
+        for x in (-L + .035, G):
+            p.box(M, x - .035, x + .035, *sorted((o - s * .01, o + s * .045)), Z, H, .008)
+        p.prism(M, [(-L + .1, Z + .04), (-L + .2, Z + .04), (G - .08, H - .04), (G - .18, H - .04)][::-1], *sorted((o, o + s * .03)), "y") if s < 0 else \
+            p.prism(M, [(-L + .1, Z + .04), (-L + .2, Z + .04), (G - .08, H - .04), (G - .18, H - .04)], *sorted((o, o + s * .03)), "y")
+        p.box(M, -L, -L + .11, *sorted((o - s * .11, o)), H, T, .01)  # corner posts carry the roof
+        # white handrails: one long rail, and a loop by the gate for the guard to catch hold of
+        y = o + s * .1
+        p.tube("White", [(V + .1, o, 1.95), (V + .1, y, 1.97), (V + .1, y, 2.46), (L - .06, y, 2.46), (L - .06, o, 2.46)], .024, 8)
+        p.tube("White", [(V + .1, y, 1.97), (L - .06, y, 1.97), (L - .06, y, 2.46)], .024, 8)
+        p.tube("White", [(-L + .08, o, 1.52), (-L + .08, y, 1.54), (-L + .08, y, 2.4), (G - .06, y, 2.4), (G - .06, y, 1.54), (-L + .08, y, 1.54)], .024, 8)
+        for x in span(V + 1.27, L - .3, 1.265):
+            p.cyl("White", (x, o + s * .06, 2.46), .03, .08, "y", seg=8)
+        p.tube("Steel", [(V + .2, o, 2.75), (V + .2, o + s * .07, 2.77), (V + .2, o + s * .07, 3.0), (V + .2, o, 3.02)], .018, 6)
+        # footboards the whole length, hung from the frame, and a short one under the gate
+        p.box("WoodGrey", -3.9, 3.9, *sorted((s * 1.28, s * 1.56)), .42, .48, .008)
+        p.box("WoodGrey", G - .25, V + .25, *sorted((s * 1.26, s * 1.52)), .92, .97, .008)
+        for x in (-3.7, -1.75, -.7, 1.2, 3.7):
+            p.tube("Black", [(x, s * 1.24, 1.15), (x, s * 1.42, .98), (x, s * 1.42, .42)], .022, 6)
+        for x in (-2.8, 2.8):
+            d = -.64 if x > 0 else .64
+            p.box("Black", x + d - .05, x + d + .05, s * .86 - .07, s * .86 + .07, .3, .78, .02)
+        p.box(M, -L + .12, -L + .75, *sorted((s * .5, s * 1.16)), Z + .04, 2.1, .02)  # sand boxes
+        for y_, x, d in ((s * .85, -L - .02, -1), (s * .85, L + .04, 1)):  # side and tail lamps
+            if s > 0:
+                p.box("Black", *sorted((x, x + d * .1)), y_ - .03, y_ + .03, 2.58, 2.62, .004)
+                p.cyl("LampBody", (x + d * .13, y_, 2.78), .12, .28, seg=16, bevel=.02)
+                p.cyl("LampBody", (x + d * .13, y_, 2.95), .06, .08, seg=12, bevel=.01)
+                p.cyl("LampRed", (x + d * .26, y_, 2.78), .08, .03, "x", seg=18)
+    for y in (-.4, .4):
+        for x, d, t in ((-L, -1, H), (L, 1, T)):
+            p.box(M, *sorted((x, x + d * .06)), y - .035, y + .035, Z, t, .008)
+    # the brake column
+    p.cyl("Black", (-2.9, 0, 1.9), .05, 1.1, seg=14)
+    p.lathe("Black", (-2.9, 0, 1.36), [(.16, 0), (.16, .04), (.07, .1), (.05, .2)], "z", 18)
+    p.tube("Steel", [(-2.9, -.34, 2.47), (-2.9, .34, 2.47)], .03)
+    p.cyl("Steel", (-2.9, .3, 2.55), .03, .16, seg=10)
+    for x in (L - .06, V):
+        p.prism(M, under_roof(W, W + .1, T, .4, T - .04), x, x + .06)
+    p.prism("RoofGrey", arch(W + .1, T, .4, .045, 26), -L - .08, L + .08, sharp=30)
+    for x in (-L - .06, -2.9, -1.7, L + .06):  # hoops under the roof
+        p.prism(M, arch(W + .09, T - .035, .4, .04, 26), x - .03, x + .03, sharp=30)
+    p.cyl("Black", (2.6, .45, 4.2), .08, .6, seg=16)
+    p.lathe("Black", (2.6, .45, 4.48), [(.14, 0), (.14, .03), (.03, .12), (0, .12)], "z", 16)
+    for s in (-1, 1):  # letters either end of the cabin, whichever side it is seen from
+        for words, x in (("E", -.2 if s < 0 else 3.45), ("G", 3.45 if s < 0 else -.2)):
+            p.text("Black", words, (x - s * .03, s * (W + .005), 3.02), .42, s)
+            p.text("White", words, (x, s * (W + .009), 3.05), .42, s)
     p.done()
-    for i, x in enumerate((-1.85, 1.85)):
+    for i, x in enumerate((2.8, -2.8)):
         wheelset(c, f"Axle{i}", x, .53, 8, "Wheel")
 
 

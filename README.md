@@ -140,6 +140,10 @@ The rolling stock is modelled from photographs of real engines and wagons:
 - Snowplough: North Eastern Railway No. 12 of 1891, in the [Science Museum Group Collection](https://collection.sciencemuseumgroup.org.uk/objects/co206033/snow-plough-north-eastern-railway).
 - Tank engine: the Great Western 4500 class of 1906, Nos. 4555 and 4566, on [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:GWR_4500_Class).
 - Saddle tank: Peckett & Sons 0-6-0s, [No. 2000](https://commons.wikimedia.org/wiki/File:Peckett_2000_(5588105957).jpg), [No. 1636 "Fonmon"](https://commons.wikimedia.org/wiki/File:Peckett_0-6-0ST_1636_Fonmon_at_Spa_Valley_Railway.jpg) and No. 1940 "Henbury".
+- Coal wagon: the Gloucester company's 1913 photograph of Warwick Gas Light No. 6, whose board gives its measurements, and the [Charles Roberts wagon](https://commons.wikimedia.org/wiki/File:Charles_Roberts_%26_Company_(6136979127).jpg).
+- Goods van: Great Western Mink A [No. 101720](https://commons.wikimedia.org/wiki/File:GWR_MInk_A_101720.jpg) at Didcot.
+- Milk tank: Southern Railway [No. 4409](https://commons.wikimedia.org/wiki/File:SR_4409_6_Wheeled_Milk_Wagon_Didcot_Railway_Centre.jpg) and Great Western No. 3037.
+- Brake van: Great Western Toads [No. 56400](https://commons.wikimedia.org/wiki/File:GWR_wagon_AA3_TOAD_56400.jpg) and No. 68500.
 
 Sound sources and licences are in `tools/recordings/CREDITS.md`. The steam in the drain cocks and safety valves is adapted from
 a [Work With Sounds](https://commons.wikimedia.org/wiki/File:WWS_PrussianpassengersteamlocomotiveP-8.ogg) recording, CC BY 4.0, and

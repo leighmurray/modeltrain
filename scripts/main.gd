@@ -948,6 +948,12 @@ func make_vehicle(kind: String, number := 0, colour := ""):
 				var l := _sign(n, row[0], Vector3(-1.15, row[1], s * 1.552), row[2], Color("efeae0"))
 				l.rotation.y = 0.0 if s > 0 else PI
 				l.name = "%s%d" % [row[3], int(s + 1)]
+	if v.spec.has("number"):                   # a wagon's running number, painted on both sides
+		var at: Array = v.spec.number
+		for s in [-1.0, 1.0]:
+			var l := _sign(n, "", Vector3(at[0] * (1.0 if at[0] > 0 else s), at[1], s * at[2]), at[3], Color("efeae0"))
+			l.rotation.y = 0.0 if s > 0 else PI
+			l.name = "Number%d" % int(s + 1)
 	if v.is_engine:
 		engines.append(v)
 		for s in [-1.0, 1.0]:
