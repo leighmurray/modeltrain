@@ -92,6 +92,10 @@ tank. Crews see to it themselves. If you are driving and let it run dry, the ste
 
 ## Seasons and weather
 
+The tables stand in an attic, a garden shed or a spare room (**Options > World > Room**). Daylight comes in by the windows, the clock on the wall
+keeps the time of the railway, and after dark only the lamps on the workbenches are lit. The room grows with the railway, and a wall that would be
+in the way is not there.
+
 Cotton-wool clouds drift over the tables with their shadows below them, thin out when they come between you and what you are looking
 at, and turn grey for rain. **Options > World > Clouds** shows them, keeps only the shadows, or puts them away.
 
@@ -111,7 +115,7 @@ Track laid level through a high hill makes a tunnel, portals, lining and all, if
 through instead, press **High hills**. **Roads** lays a lane in the same way as track: it makes its own gated crossings, can go
 under a high bridge, and has traffic of its own. **Tables > Cut one deeper** lowers a table, so that deep valleys can be dug.
 
-**Tables** joins another table on to the one you have, with fields, hills, a lake or a deep river valley on it, up to six. Track can run straight
+**Tables** joins another table on to the one you have, with fields, hills, a lake or a deep river valley on it, up to twenty. Track can run straight
 from one to the next. A table with no track on it can be taken away again.
 
 ## Shunting and crashes

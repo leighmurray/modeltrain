@@ -1239,6 +1239,7 @@ func _initialize() -> void:
 	if half.is_empty() or half.has("tools"):
 		await _tools(m)
 		_clouds(m)
+		await _rooms(m)
 	if half.is_empty() or half.has("city"):
 		await _city(m)
 	if half.is_empty() or half.has("coast"):
@@ -2581,6 +2582,37 @@ func _callout(m) -> void:
 	m.start_again("bare")
 	m.from_dict(kept)
 	ok(m.engines.filter(func(e): return e.duty != "" and e.home != Vector2.INF).size() == 4, "and all of them are saved")
+
+
+## The attic, the shed and the spare room: each goes round the tables, and never stands in the way.
+func _rooms(m) -> void:
+	m.start_again("harbour")
+	var was: int = m.settings.p.room
+	var land: Rect2 = m.room.size
+	for k in [1, 2, 3]:
+		m.room.fit(k)
+		var r = m.room
+		ok(r.x0 < land.position.x - 200.0 and r.x1 > land.end.x + 200.0 and r.z0 < land.position.y - 200.0 and r.z1 > land.end.y + 200.0, "%s: there is room to walk round the tables" % r.NAMES[k])
+		ok(not r.wins.is_empty() and r.wins.size() <= r.MOST_WINDOWS and not r.old_floor.visible, "%s: %d windows, and a floor of its own" % [r.NAMES[k], r.wins.size()])
+		var mid := Vector3((r.x0 + r.x1) / 2.0, 60.0, (r.z0 + r.z1) / 2.0)
+		m.cam.global_position = mid
+		r.run(20.0)
+		var shown: int = r.sides.filter(func(s): return s.node.visible).size()
+		ok(shown == r.sides.size(), "%s: all of it is there from the middle" % r.NAMES[k])
+		for d in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD, Vector3.UP]:
+			m.cam.global_position = mid + d * 1400.0
+			r.run(20.0)
+			var clear: bool = r.sides.all(func(s): return not s.node.visible or s.planes.all(func(p): return p.distance_to(m.cam.global_position) > 0.0))
+			if not clear or not r.sides.any(func(s): return not s.node.visible):
+				ok(false, "%s: nothing stands between the camera and the tables from %s" % [r.NAMES[k], d])
+		ok(r.hands.size() == 2, "%s: the clock has its hands" % r.NAMES[k])
+	var long: float = m.room.x1 - m.room.x0
+	m.start_again("bare")
+	ok(m.room.kind == 3 and m.room.x1 - m.room.x0 < long, "the room fits itself to the tables there are")
+	m.room.fit(0)
+	ok(m.room.sides.is_empty() and m.room.old_floor.visible, "and can be done without")
+	m.room.fit(was)
+	await process_frame
 
 
 ## Whatever has come off the rails can be put away where it lies.

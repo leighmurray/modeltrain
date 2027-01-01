@@ -48,6 +48,8 @@ before opening a game window on the player's own computer.
   every line within reach, or the crews never leave the first table. Measure with the whole of `_props` running.
 - Clouds: `clouds.gd` (shells of fibre over the lumps in `cloud0` to `cloud2`); every out-of-doors shader reads their shadows from
   `shaders/clouds.gdshaderinc`.
+- The room the tables stand in (attic, shed, spare room; `room` in `settings.gd`): `room.gd`, `shaders/room.gdshader`, `shaders/window.gdshader`. It is
+  built to fit the tables, its walls go while the camera is behind them, and its light is reckoned in the shader. Its furniture is `room_*` in `tools/`.
 - People and life: `jobs.gd`, `passengers.gd`, `guards.gd`, `life.gd`, `weather.gd`.
 - Props (people, traffic, boats, scenes) run through `_props` in `main.gd`, 15 times a second in stop-motion. The browser renderer
   has no depth of field, so `shaders/tiltshift.gdshader` does the lens.

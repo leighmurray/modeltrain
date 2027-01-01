@@ -6041,6 +6041,415 @@ def m_tree5_far(c):
     tree(c, 21, 8.5, 1.25, .36, "willow", 6)
 
 
+# --- the room the tables stand in: life size, standing on the floor with its back to the wall at y = 0 ------------------
+
+BOOKS = ("BookRed", "BookGreen", "BookBlue", "BookTan", "BookCream", "BookBlack", "BookWine", "BookTeal")
+
+
+def books(p, r, x0, x1, y, z, tall):
+    """A row of books standing on a shelf, some leaning, with gaps."""
+    x = x0
+    while x < x1 - 2:
+        if r.random() < .07:
+            x += r.uniform(4, 11)
+            continue
+        kind = r.choice(BOOKS)
+        h, d = r.uniform(.62, .95) * tall, r.uniform(13, 19)
+        for _ in range(r.choice((1, 1, 2, 3, 6))):            # sets of the same
+            w = r.uniform(1.6, 4.6)
+            if x + w > x1:
+                return
+            p.box(kind, x, x + w - .12, -y - d, -y, z, z + h, .25)
+            if r.random() < .6:
+                p.box("Gilt", x + .25, x + w - .37, -y - d - .05, -y - d + .3, z + h * .78, z + h * .82, 0)
+            x += w
+
+
+def stock_boxes(p, r, x0, x1, y, z):
+    """Boxes that models came in."""
+    x = x0
+    while x < x1 - 20:
+        w = r.uniform(22, 31)
+        if x + w > x1:
+            break
+        for k in range(r.choice((1, 2, 3, 3))):
+            o = r.uniform(-1, 1)
+            m = r.choice(("BoxRed", "BoxBlue", "BoxCream", "Card"))
+            p.box(m, x + o, x + o + w, -y - 15, -y, z + k * 5.2, z + k * 5.2 + 5, .2)
+            p.box("PaperCream", x + o + 3, x + o + w * .5, -y - 15.1, -y - 14.9, z + k * 5.2 + 1.4, z + k * 5.2 + 3.7, 0)
+        x += w + r.uniform(1, 6)
+
+
+def m_room_bookcase(c):
+    """A tall open bookcase of stained pine, with the railway books, the magazines and the boxes the trains came in."""
+    p, r = Part(c, "Bookcase"), random.Random(5)
+    w, d, h = 56, 29, 198
+    for s in (-1, 1):
+        p.box("PineDark", *sorted((s * w, s * (w - 2.4))), -d, 0, 0, h, .3)
+    p.box("PineDark", -w, w, -1, 0, 6, h, 0)
+    p.box("PineDark", -w - 1.5, w + 1.5, -d - 1.5, 0, h, h + 3, .6)
+    p.box("PineDark", -w, w, -d + 1, -d + 3, 0, 8, .2)
+    for i, z in enumerate((8, 46, 82, 116, 148, 176)):
+        p.box("PineDark", -w + 2, w - 2, -d + .5, -1, z - 2.2, z, .2)
+        if i in (0, 3):
+            stock_boxes(p, r, -w + 5, w - 4, 4, z)
+        elif i < 5:
+            books(p, r, -w + 3.5, w - 4, 3, z, 27 if i < 3 else 23)
+    for k in range(7):                                        # old magazines in a heap
+        p.box(r.choice(("PaperCream", "BookCream", "BookTan")), -40 + r.uniform(-1, 1), -18 + r.uniform(-1, 1), -25, -5, 176 + k * 1.1, 177 + k * 1.1, 0)
+    p.cyl("TinGreen", (18, -14, 184), 8, 16, seg=28, bevel=.4)
+    p.cyl("TinRed", (37, -13, 181.5), 6.5, 11, seg=28, bevel=.4)
+    p.done()
+
+
+def m_room_bench(c):
+    """A workbench: a vice, drawers, tools hung on the board behind, a jointed lamp, and a wagon half painted."""
+    p, r = Part(c, "Bench"), random.Random(9)
+    p.box("PineWorn", -92, 92, -62, 0, 84, 89, .5)
+    for x in (-86, 86):
+        for y in (-57, -5):
+            p.box("PineWorn", x - 4, x + 4, y - 4, y + 4, 0, 84, .4)
+    p.box("PineWorn", -86, 86, -58, -55, 72, 84, .2), p.box("PineWorn", -86, 86, -56, -6, 16, 19, .2)
+    for k in range(4):                                        # drawers at the right
+        z = 24 + k * 14.5
+        p.box("PineWorn", 36, 82, -59, -8, z, z + 13.3, .4)
+        p.tube("Brass", [(53, -59, z + 7), (53, -61.5, z + 6.6), (65, -61.5, z + 6.6), (65, -59, z + 7)], .5, 8)
+    p.box("PineWorn", 34, 36, -57, -6, 19, 84, .2)
+    stock_boxes(p, r, -78, 20, 20, 19)
+    # the vice
+    p.box("EnamelBlue", -74, -60, -70, -52, 89, 94, .8), p.box("EnamelBlue", -73, -61, -62, -54, 94, 103, .8)
+    p.box("EnamelBlue", -73, -61, -74, -67, 91, 103, .8)
+    p.cyl("Steel", (-67, -78, 95), 1.3, 16, "y", seg=16), p.cyl("Steel", (-67, -84, 95), .6, 17, "x", seg=10)
+    # a board of tools
+    p.box("PineDark", -88, 88, -2.2, 0, 104, 166, .3)
+    for x, n in ((-74, 0), (-60, 1), (-46, 2), (-33, 3)):     # screwdrivers
+        p.cyl("HandleRed" if n % 2 else "HandleYellow", (x, -4, 152 - n), 1.5, 9 - n, seg=12, bevel=.4)
+        p.cyl("Steel", (x, -4, 139 - n * .4), .35, 18 - n, seg=8)
+    p.box("Ash", -17, -14.6, -5, -2.6, 118, 150, .5), p.box("Steel", -23, -9, -5.6, -2, 148, 153, .7)       # a hammer
+    p.prism("Steel", [(4, 158), (48, 149), (48, 140), (6, 143)], -3.4, -3.1, "y"), p.prism("PineDark", [(-6, 161), (6, 160), (8, 142), (-4, 139), (-8, 150)], -4.6, -2.4, "y", .5)  # a saw
+    p.tube("Steel", [(62, -3.5, 160), (62, -3.5, 126), (74, -3.5, 126)], .9, 8)                            # a square
+    p.lathe("Steel", (80, -3, 148), [(4, -.5), (5, -.5), (5, .5), (4, .5), (4, -.5)], "y", 24)
+    p.box("PineDark", -88, 88, -12, 0, 108, 110, .2)
+    for k in range(17):                                       # tins of paint along the ledge
+        x = -80 + k * 5.6 + r.uniform(-.5, .5)
+        p.cyl("Tin", (x, -6.5, 112.6), 2.1, 5, seg=18, bevel=.2), p.cyl(r.choice(BOOKS), (x, -6.5, 112.4), 2.14, 3.4, seg=18)
+    # the lamp
+    p.cyl("EnamelBlack", (58, -20, 90.5), 9, 3, seg=36, bevel=.8)
+    p.tube("EnamelBlack", [(58, -20, 92), (70, -18, 122)], .8, 8), p.tube("EnamelBlack", [(56.5, -20, 92), (68.5, -18, 122)], .5, 8)
+    p.tube("EnamelBlack", [(70, -18, 122), (40, -28, 141)], .8, 8)
+    p.ball("Brass", (69.5, -18, 122), 1.9), p.ball("Brass", (40, -28, 141), 1.7)
+    p.lathe("EnamelBlack", (34, -30, 126), [(9.5, 0), (9.7, .2), (7.5, 8), (3.4, 12), (2.6, 16), (0, 16.5)], "z", 36)
+    p.lathe("EnamelWhite", (34, -30, 126), [(9.3, .1), (7.2, 7.8), (3, 11.5)], "z", 36)
+    p.ball("Bulb", (34, -30, 129.5), 3)
+    # what is being made: a cutting mat, a wagon, a brush in a jar, a mug of tea
+    p.box("MatGreen", -2, 46, -52, -20, 89, 89.4, 0)
+    p.box("BoxCream", 12, 27, -40, -36.5, 91, 94.2, .1), p.box("EnamelBlack", 11.6, 27.4, -40.1, -36.4, 90.4, 91, 0)
+    for x in (14, 25):
+        for y in (-39.8, -36.8):
+            p.cyl("EnamelBlack", (x, y, 90.1), .7, .25, "y", seg=14)
+    p.lathe("JarGlass", (-22, -22, 89), [(0, 0), (4, 0), (4, 9), (3.4, 10.5), (3.4, 12)], "z", 24)
+    for k in range(7):
+        a = k * .9
+        p.tube("Ash", [(-22 + 1.5 * math.cos(a), -22 + 1.5 * math.sin(a), 90), (-22 + 4 * math.cos(a), -22 + 4 * math.sin(a), 105 + k % 3 * 2)], .28, 6)
+    p.lathe("EnamelWhite", (-38, -40, 89), [(0, .4), (3.9, 0), (4.1, .5), (4.1, 9.5), (3.75, 9.5), (3.7, 8.4)], "z", 32), p.cyl("Tea", (-38, -40, 97.2), 3.72, .1, seg=32)
+    p.tube("EnamelWhite", [(-42, -40, 96.5), (-45, -40, 96), (-45.6, -40, 93.5), (-44.5, -40, 91), (-42, -40, 90.6)], .55, 10)
+    p.box("PaperCream", 52, 80, -50, -30, 89, 89.3, 0), p.box("PaperCream", 49, 76, -53, -34, 89.3, 89.5, 0)
+    p.done()
+
+
+def m_room_chair(c):
+    """A wheelback kitchen chair, which faces away from the bench."""
+    p = Part(c, "Chair")
+    t = [(21 * math.copysign(abs(math.cos(a)) ** .75, math.cos(a)), 20 * math.copysign(abs(math.sin(a)) ** .8, math.sin(a))) for a in (TAU * i / 36 for i in range(36))]
+    p.prism("Elm", t, 43, 46.5, "z", .9)
+    for x in (-1, 1):
+        for y in (-1, 1):
+            a, b = Vector((x * 14, y * 13, 43)), Vector((x * 20, y * 19, 0))
+            for k, q in ((0, 1.3), (.25, 2.0), (.5, 1.5), (.75, 1.9)):
+                p.tube("Elm", [a.lerp(b, k), a.lerp(b, k + .25)], q, 12)
+        p.tube("Elm", [(x * 17.3, -15.6, 20), (x * 17.3, 15.6, 20)], 1.1, 10)
+    p.tube("Elm", [(-17, 0, 20), (17, 0, 20)], 1.1, 10)
+    bow = [(18 * math.cos(a), 15 + 7 * math.sin(a), 46 + 47 * math.sin(a) ** .8) for a in (PI * i / 22 for i in range(23))]
+    p.tube("Elm", bow, 1.3, 10)
+    for x in (-12, -7.5, 7.5, 12):
+        top = 46 + 47 * math.sqrt(1 - (x / 18) ** 2) ** .8
+        p.tube("Elm", [(x * .85, 15, 46), (x, 15 + 7 * (top - 46) / 47, top)], .65, 8)
+    p.box("Elm", -3.5, 3.5, 17, 18.3, 46, 92, .3, Matrix.Rotation(-.14, 3, "X"))
+    p.done()
+
+
+def m_room_armchair(c):
+    """A wing armchair, a little worn, with a folded rug over one arm."""
+    p = Part(c, "Armchair")
+    for x in (-30, 30):
+        for y in (-64, -10):
+            p.lathe("PineDark", (x, y, 0), [(1.6, 0), (2.6, 6), (3, 14)], "z", 16)
+    p.box("Cloth", -36, 36, -68, -8, 13, 32, 3.5, seg=4)
+    p.box("Cloth", -25, 25, -71, -18, 31, 46, 5.5, seg=5)
+    p.box("Cloth", -27, 27, -24, -6, 30, 104, 7, Matrix.Rotation(.13, 3, "X"), 5)
+    for s in (-1, 1):
+        p.box("Cloth", *sorted((s * 25, s * 38)), -68, -8, 28, 57, 5, seg=5)
+        p.cyl("Cloth", (s * 32, -38, 57), 6.8, 60, "y", seg=24, bevel=2)
+        p.prism("Cloth", [(-34, 55), (-8, 55), (-2, 102), (-20, 103), (-31, 86)], *sorted((s * 26, s * 33)), "x", 2.6)
+    p.box("RugRed", 24, 41, -52, -26, 62.5, 64.5, .8), p.box("RugRed", 38.6, 40.8, -52, -26, 34, 64, .8)
+    p.box("RugCream", 24, 41.3, -46, -43, 62.6, 64.8, .5), p.box("RugCream", 38.5, 41.1, -46, -43, 34, 64, .5)
+    p.done()
+
+
+def m_room_door(c):
+    """A four-panelled door in its frame."""
+    p = Part(c, "Door")
+    for s in (-1, 1):
+        p.box("Gloss", *sorted((s * 41, s * 51)), -3, 0, 0, 212, .8)
+    p.box("Gloss", -51, 51, -3, 0, 203, 213, .8)
+    p.box("Gloss", -41, 41, -1.4, 0, .6, 203, 0)
+    for x0, x1 in ((-41, -30), (-5.5, 5.5), (30, 41)):
+        p.box("Gloss", x0, x1, -3, -1, .6, 203, .25)
+    for z0, z1 in ((.6, 22), (84, 104), (190, 203)):
+        p.box("Gloss", -41, 41, -3.04, -1, z0, z1, .25)
+    for x in (-17.7, 17.7):
+        for z0, z1 in ((26, 80), (108, 186)):
+            p.box("Gloss", x - 9, x + 9, -2.4, -1, z0, z1, .9)
+    p.cyl("Brass", (34.5, -3.4, 94), 2.6, 1, "y", seg=24), p.ball("Brass", (34.5, -8, 94), 2.9), p.cyl("Brass", (34.5, -5, 94), 1, 4, "y", seg=14)
+    p.done()
+
+
+def m_room_shed_door(c):
+    """A ledged and braced door of matchboard, with strap hinges and a thumb latch; an old coat hangs on it."""
+    p = Part(c, "Door")
+    for s in (-1, 1):
+        p.box("Deal", *sorted((s * 42, s * 50)), -4, 0, 0, 200, .4)
+    p.box("Deal", -50, 50, -4, 0, 196, 204, .4)
+    for k in range(7):
+        p.box("Deal", -42 + k * 12, -42 + k * 12 + 11.7, -2.4, 0, 1, 196, .35)
+    for z in (22, 98, 172):
+        p.box("Deal", -40, 40, -5, -2.4, z, z + 14, .4)
+    for z in (36, 112):
+        p.prism("Deal", [(-40, z), (-28, z), (40, z + 60), (28, z + 60)], -4.8, -2.4, "y", .3)
+    for z in (29, 179):
+        p.prism("EnamelBlack", [(-44, z - 2.5), (-44, z + 2.5), (8, z + 1), (10, z), (8, z - 1)], -5.5, -5, "y")
+    p.box("EnamelBlack", 33, 36, -5.8, -5, 92, 108, .2), p.tube("EnamelBlack", [(34.5, -5.4, 105), (34.5, -9, 103), (34.5, -9, 97), (34.5, -5.4, 95)], .6, 8)
+    p.tube("Brass", [(-4, -5, 183), (-4, -11, 182), (-4, -12, 185)], .6, 8)
+    for k, x in enumerate((-15, -9, -3.5, 2, 7.5)):           # the coat
+        p.tube("CoatTan", [(-4 + (x + 4) * .2, -9, 182), (x, -11 - k % 2 * 2, 158), (x * 1.25, -11 - k % 2 * 3, 92)], 4.3 - .2 * abs(k - 2), 10)
+    for s in (-1, 1):
+        p.tube("CoatTan", [(-4 + s * 6, -9, 172), (-4 + s * 15, -10, 150), (-4 + s * 17, -11, 116)], 3.6, 10)
+    p.done()
+
+
+def m_room_curtains(c):
+    """A pair of lined curtains on a wooden pole, drawn back. The window goes in the middle, 104 wide."""
+    p = Part(c, "Curtains")
+    p.cyl("PineDark", (0, -9, 205), 1.7, 176, "x", seg=16)
+    for s in (-1, 1):
+        p.ball("PineDark", (s * 90, -9, 205), 3.4)
+        p.box("PineDark", *sorted((s * 84, s * 86)), -10, 0, 203, 207, .4)
+        for k in range(8):
+            p.lathe("PineDark", (s * (56 + k * 3.7), -9, 205), [(2.2, -.4), (2.9, -.4), (2.9, .4), (2.2, .4), (2.2, -.4)], "x", 14)
+        t = bmesh.new()
+        rows = []
+        for i, z in enumerate((202, 190, 160, 128, 112, 104, 96, 76, 40, 9)):
+            tie = math.exp(-((z - 104) / 24) ** 2)            # gathered in by a band
+            row = []
+            for j in range(97):
+                u = j / 96
+                wide = 31 * (1 - .52 * tie)
+                x = s * (84 - wide * u)
+                y = -9 - (3.0 - 1.1 * tie) * math.sin(u * TAU * 7 + .5 * math.sin(i * .8)) * (.55 + .45 * min(1, (205 - z) / 40))
+                row.append(t.verts.new((x, y, z)))
+            rows.append(row)
+        for a, b in zip(rows, rows[1:]):
+            for j in range(96):
+                t.faces.new((a[j], a[j + 1], b[j + 1], b[j]))
+        bmesh.ops.recalc_face_normals(t, faces=t.faces)
+        if sum(f.normal.y for f in t.faces) > 0:
+            bmesh.ops.reverse_faces(t, faces=t.faces[:])
+        p.take(t, "Curtain", True, False, 80)
+        p.tube("RugCream", [(s * 85, -3, 106), (s * 84, -12.5, 104), (s * 70, -13, 102), (s * 67, -6, 105)], 1.5, 10)
+    p.done()
+
+
+def m_room_radiator(c):
+    """A cast-iron column radiator on feet."""
+    p = Part(c, "Radiator")
+    for k in range(15):
+        x = -49 + k * 7
+        for y in (-16, -11.5, -7):
+            p.cyl("Gloss", (x, y, 37), 1.9, 50, seg=12)
+        p.box("Gloss", x - 2.5, x + 2.5, -18.2, -4.8, 60, 66, 2.2, seg=4), p.box("Gloss", x - 2.5, x + 2.5, -18.2, -4.8, 8, 14, 2.2, seg=4)
+    for x in (-49, 49):
+        for y in (-16, -7):
+            p.cyl("Gloss", (x, y, 4.5), 1.6, 9, seg=12)
+    p.cyl("Gloss", (0, -11.5, 63), 1.3, 104, "x", seg=12), p.cyl("Gloss", (0, -11.5, 11), 1.3, 104, "x", seg=12)
+    p.tube("Copper", [(54, -11.5, 11), (57, -11.5, 11), (57, -11.5, 0)], .8, 10), p.cyl("Gloss", (57, -11.5, 13), 2.2, 6, seg=16, bevel=.5)
+    p.done()
+
+
+def picture(p, sky, hills, scene):
+    w, h = 31, 42
+    for a, b, z0, z1 in ((-w - 4, w + 4, h, h + 4), (-w - 4, w + 4, -h - 4, -h), (-w - 4, -w, -h, h), (w, w + 4, -h, h)):
+        p.box("FrameWood", a, b, -3, 0, z0, z1, .6)
+    p.box("PaperCream", -w, w, -1.2, 0, -h, h, 0)
+    f = lambda m, pts, k: p.prism(m, pts, -1.3 - k * .05, -1.2, "y")
+    W, B = w - 4, -h + 15
+    f(sky, [(-W, B), (W, B), (W, h - 4), (-W, h - 4)], 0)
+    scene(f, W, B)
+    p.text("PosterNavy", hills, (0, -1.3, -h + 7.6), 5.2, -1)
+
+
+def m_room_picture0(c):
+    """A framed print in the manner of the old railway posters, of the harbour."""
+    p = Part(c, "Picture")
+
+    def scene(f, W, B):
+        f("PosterSun", [(9 + 5 * math.cos(a), 24 + 5 * math.sin(a)) for a in (TAU * i / 28 for i in range(28))], 1)
+        f("PosterBlue", [(-W, B), (W, B), (W, 0), (-W, 0)], 2)
+        f("PosterGreen", [(-W, 0), (-W, 18), (-20, 15), (-10, 5), (2, 0)], 3)
+        f("PosterSand", [(-W, B), (-W, -6), (-12, -9), (2, -17), (8, B)], 4)
+        f("PosterCream", [(6, -10), (22, -10), (19, -14), (9, -14)], 5), f("PosterCream", [(13, -9), (13, 10), (23, -9)], 5), f("PosterRed", [(12, -9), (12, 7), (5, -9)], 5)
+        for x, z in ((-24, 2), (-18, -1), (-12, -4)):
+            f("PosterCream", [(x, z - 5), (x + 5, z - 5), (x + 5, z), (x, z)], 6), f("PosterRed", [(x - .6, z), (x + 5.6, z), (x + 2.5, z + 3)], 6)
+    picture(p, "PosterSky", "GULL HAVEN", scene)
+    p.done()
+
+
+def m_room_picture1(c):
+    """And one of the mountain line."""
+    p = Part(c, "Picture")
+
+    def scene(f, W, B):
+        f("PosterBlue", [(-W, 2), (-14, 27), (-6, 18), (4, 33), (20, 12), (W, 20), (W, 0), (-W, 0)], 1)
+        f("PosterCream", [(-20.5, 15), (-14, 27), (-9, 21), (-13, 20), (-15, 17)], 2), f("PosterCream", [(-2, 24), (4, 33), (11, 24), (6, 25), (3, 21), (1, 25)], 2)
+        f("PosterGreen", [(-W, 4), (-8, 8), (W, 0), (W, B), (-W, B)], 3)
+        for k in range(5):                                    # a viaduct
+            x = -25 + k * 10.5
+            f("PosterSand", [(x, -18), (x + 2.6, -18), (x + 2.6, -5), (x, -5)], 4)
+        f("PosterSand", [(-W, -5), (W, -5), (W, -1.5), (-W, -1.5)], 4)
+        f("PosterRed", [(-8, -1.5), (12, -1.5), (12, 3.5), (9, 3.5), (9, 5.5), (7.5, 5.5), (7.5, 3.2), (-2, 3.2), (-2, 5), (-8, 5)], 5)
+        f("PosterCream", [(-27, -1), (-10, -1), (-10, 4), (-27, 4)], 5)
+        f("PosterCream", [(8 + 1.5 * math.cos(a) - q * 4, 9 + q * 1.5 + (1.5 + q) * math.sin(a)) for q in (0,) for a in (TAU * i / 16 for i in range(16))], 5)
+    picture(p, "PosterSky", "STORMFELL", scene)
+    p.done()
+
+
+def m_room_clock(c):
+    """A round station clock in a mahogany case. The hands are put on by the game."""
+    p = Part(c, "Clock")
+    p.lathe("Mahogany", (0, -4, 0), [(0, 4), (20, 4), (21.5, 2), (21.5, -1), (19, -3.5), (17, -3.5), (16.4, -1)], "y", 64)
+    p.lathe("Brass", (0, -4, 0), [(16.9, -3), (16.9, -3.9), (15.9, -3.9), (15.9, -1)], "y", 64)
+    p.cyl("Dial", (0, -3.6, 0), 16.4, 1, "y", seg=64)
+    for k in range(60):
+        a = TAU * k / 60
+        big = k % 5 == 0
+        r0 = 14 if big else 14.5
+        t = bmesh.new()
+        bmesh.ops.create_cube(t, size=1)
+        t.transform(Matrix.Translation(((r0 + 15.2) / 2 * math.sin(a), -4.15, (r0 + 15.2) / 2 * math.cos(a))) @ Matrix.Rotation(a, 4, "Y") @ Matrix.Diagonal((.45 if big else .16, .08, 15.2 - r0, 1)))
+        p.take(t, "EnamelBlack", False)
+    for k, w in enumerate(("XII", "I", "II", "III", "IIII", "V", "VI", "VII", "VIII", "IX", "X", "XI")):
+        a = TAU * k / 12
+        p.text("EnamelBlack", w, (11.6 * math.sin(a), -4.15, 11.6 * math.cos(a)), 2.3, -1)
+    p.done()
+
+
+def m_room_bulb(c):
+    """A bare bulb on its flex; the origin is where it hangs from."""
+    p = Part(c, "Bulb")
+    p.cyl("EnamelBlack", (0, 0, -1), 4.5, 2, seg=24, bevel=.5), p.tube("EnamelBlack", [(0, 0, 0), (0, 0, -62)], .35, 8)
+    p.lathe("EnamelBlack", (0, 0, -69), [(1.6, 0), (2, 1), (2, 6), (.6, 8)], "z", 20)
+    p.lathe("Bulb", (0, 0, -80), [(0, 0), (1.8, .5), (3, 2.3), (3.1, 4), (2.4, 7), (1.4, 9.5), (1.4, 11)], "z", 24)
+    p.done()
+
+
+def m_room_pendant(c):
+    """An enamelled workshop shade on a flex."""
+    p = Part(c, "Pendant")
+    p.cyl("EnamelBlack", (0, 0, -1), 5, 2, seg=24, bevel=.5), p.tube("EnamelBlack", [(0, 0, 0), (0, 0, -50)], .4, 8)
+    p.lathe("EnamelGreen", (0, 0, -72), [(20, 0), (20.3, .3), (18, 6), (11, 11), (4.6, 14), (4, 21), (.8, 23)], "z", 48)
+    p.lathe("EnamelWhite", (0, 0, -72), [(19.8, .2), (17.6, 5.6), (10.6, 10.5), (3, 13)], "z", 48)
+    p.ball("Bulb", (0, 0, -68), 3.6)
+    p.done()
+
+
+def m_room_boxes(c):
+    """What ends up in an attic: a trunk, suitcases, tea chests and a rolled rug."""
+    p = Part(c, "Boxes")
+    p.box("TrunkNavy", -50, 42, -52, -4, 2, 46, 1.2), p.box("TrunkNavy", -51, 43, -53, -3, 46, 58, 2.4, seg=4)
+    for x in (-34, -4, 26):
+        p.box("FrameWood", x - 2.4, x + 2.4, -54, -2.6, 1.6, 59, .5)
+    for z in (4, 44, 48):
+        p.box("Brass", -51.4, 43.4, -53.3, -2.8, z, z + 1.2, .2)
+    p.box("Brass", -7, -1, -55, -53, 40, 52, .4)
+    for z, w, m in ((59, 36, "Leather"), (77, 31, "SuitGreen")):
+        p.box(m, -w - 4, w - 4, -46, -10, z, z + 17, 2, seg=4)
+        for s in (-1, 1):
+            p.box("Card", *sorted((-4 + s * w * .55, -4 + s * w * .55 + 3)), -46.4, -9.6, z - .2, z + 17.2, .3)
+        p.tube("Leather", [(-10, -46, z + 9), (-10, -49, z + 10), (2, -49, z + 10), (2, -46, z + 9)], .9, 8)
+    for x, y, h, t in ((74, -30, 52, .12), (76, -28, 44, -.1)):
+        z = 0 if h == 52 else 52
+        p.box("Deal", x - 22, x + 22, y - 22, y + 22, z, z + h, .4, Matrix.Rotation(t, 3, "Z"))
+        for s in (-1, 1):
+            p.box("Tin", x + s * 21.4 - 1, x + s * 21.4 + 1, y - 22.4, y - 20.6, z, z + h, .1, None)
+    p.tube("RugRed", [(104, -12, 0), (110, -7, 150)], 8, 24), p.tube("RugCream", [(106.2, -10, 54), (106.5, -9.8, 62)], 8.2, 24)
+    p.done()
+
+
+def m_room_garden(c):
+    """And in a shed: spade, fork, rake, a watering can, pots and a sack, and a folded deckchair."""
+    p = Part(c, "Garden")
+    p.box("Deal", -70, 70, -3, 0, 128, 136, .4)
+    for x, kind in ((-58, "spade"), (-36, "fork"), (-14, "rake")):
+        p.tube("Ash", [(x, -5, 46), (x, -3.6, 150)], 1.6, 12)
+        if kind == "spade":
+            p.prism("Steel", [(x - 9, 12), (x - 9, 44), (x - 2, 46), (x + 2, 46), (x + 9, 44), (x + 9, 12), (x, 8)], -6.5, -5.5, "y", .2), p.box("Ash", x - 7, x + 7, -5, -2.2, 149, 152, .8)
+        elif kind == "fork":
+            for k in (-7.5, -2.5, 2.5, 7.5):
+                p.tube("Steel", [(x + k, -6, 10), (x + k, -5.5, 38), (x + k * .2, -5, 47)], .7, 8)
+            p.box("Ash", x - 7, x + 7, -5, -2.2, 149, 152, .8)
+        else:
+            p.box("Steel", x - 20, x + 20, -6.5, -4, 44, 46.5, .4)
+            for k in range(13):
+                p.tube("Steel", [(x - 19 + k * 3.17, -5.5, 44), (x - 19 + k * 3.17, -7.5, 36)], .4, 6)
+    # the watering can
+    p.lathe("Zinc", (18, -22, 0), [(0, 1), (13, 0), (13.2, 1), (13, 30), (12.4, 31), (0, 31.5)], "z", 36)
+    p.tube("Zinc", [(5, -22, 6), (-9, -22, 20), (-17, -22, 38)], 1.8, 12), p.lathe("Zinc", (-18, -22, 40), [(1.8, -3), (5.4, 2), (0, 2.6)], "z", 20)
+    p.tube("Zinc", [(18, -22, 31), (18, -22, 41), (28, -22, 43), (35, -22, 34), (31, -22, 16)], 1.1, 10)
+    for x, y, n, r in ((48, -24, 7, 9), (66, -18, 4, 7), (56, -44, 2, 11)):   # pots, one inside another
+        for k in range(n):
+            z = k * r * .55
+            p.lathe("Terracotta", (x + math.sin(k * 2.1) * .5, y, z), [(0, .4), (r * .68, 0), (r * .92, r * 1.25), (r, r * 1.25), (r * 1.03, r * 1.65), (r * .93, r * 1.65), (r * .86, r * 1.3)], "z", 28)
+    p.ball("Sack", (96, -24, 20), 21, (1, .8, 1.05), 4, .025, 4), p.ball("Sack", (97, -24, 43), 7, (1, .8, .8), 3, .05, 2)
+    # the deckchair, folded against the wall
+    for x in (126, 176):
+        p.box("Ash", x - 1.6, x + 1.6, -9, -5, 0, 138, .4, None)
+    for k in range(9):
+        p.box("PosterRed" if k % 2 else "RugCream", 128 + k * 5.1, 133.1 + k * 5.1, -7.4, -6.2, 16, 128, 0)
+    for z in (4, 130):
+        p.cyl("Ash", (151, -7, z), 1.4, 54, "x", seg=12)
+    p.done()
+
+
+def m_room_rug(c):
+    """A worn Turkey rug, 300 by 190."""
+    p = Part(c, "Rug")
+    p.box("RugRed", -150, 150, -95, 95, 0, 1, .2)
+    for w, m in ((141, "RugNavy"), (135, "RugCream"), (133, "RugRed"), (112, "RugNavy"), (110, "RugWine")):
+        d = w - 55
+        p.box(m, -w, w, -d, d, .9, 1.02 + (150 - w) * .004, 0)
+    for k in range(23):
+        x = -121 + k * 11
+        for s in (-1, 1):
+            p.prism("RugCream" if k % 2 else "RugNavy", [(x - 3.6, s * 67), (x, s * 67 + 5), (x + 3.6, s * 67), (x, s * 67 - 5)], 1, 1.13, "z")
+    for x in (-66, 0, 66):
+        for r, m in ((40, "RugNavy"), (35, "RugCream"), (32, "RugRed"), (19, "RugNavy"), (10, "RugCream")):
+            p.prism(m, [(x - r * .85, 0), (x, r), (x + r * .85, 0), (x, -r)], 1, 1.3 + (40 - r) * .004, "z")
+    for s in (-1, 1):
+        for k in range(64):
+            y = -94 + k * 3
+            p.tube("RugCream", [(s * 150, y, .5), (s * 156, y + math.sin(k * 5.), .2)], .5, 4)
+    p.done()
+
+
 def build():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     for name, fn in list(globals().items()):
@@ -6092,7 +6501,7 @@ def export():
     for c in bpy.context.scene.collection.children:
         for o in bpy.data.objects:
             o.select_set(o.name in c.objects)
-        folded = [(o, fold(o, slots)) for o in c.objects if c.name not in WHOLE]
+        folded = [(o, fold(o, slots)) for o in c.objects if c.name not in WHOLE and not c.name.startswith("room_")]       # the room is put together by the game (room.gd)
         bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, c.name + ".glb"), export_format="GLB",
                                   use_selection=True, export_animations=False,
                                   export_vertex_color="ACTIVE" if c.name.startswith(("ballast", "cloud")) else "NONE")

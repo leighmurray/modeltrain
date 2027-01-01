@@ -36,6 +36,7 @@ const Stories = preload("res://scripts/stories.gd")
 const Settings = preload("res://scripts/settings.gd")
 const Upkeep = preload("res://scripts/upkeep.gd")
 const Grinding = preload("res://scripts/grinding.gd")
+const Room = preload("res://scripts/room.gd")
 const Clouds = preload("res://scripts/clouds.gd")
 const Water = preload("res://scripts/water.gd")
 const Tunnels = preload("res://scripts/tunnels.gd")
@@ -81,6 +82,7 @@ var upkeep: Upkeep
 var grinding: Grinding
 var supply: Water
 var clouds: Clouds
+var room: Room
 var alpine: Alpine
 var flying: Flying
 var tide: Tide
@@ -326,6 +328,8 @@ func _lock_hill() -> void:
 ## Everything that has to follow when the tables themselves have changed.
 func _tables_changed() -> void:
 	boards.rebuild()
+	if room.kind >= 0:
+		room.fit(room.kind)
 	spots = SPOTS.duplicate()
 	for b in land.boards:
 		if b != Vector2i.ZERO:
@@ -832,7 +836,7 @@ func _build_light() -> void:
 	attrs.dof_blur_near_enabled = true
 	cam = Camera3D.new()
 	cam.near = 0.4
-	cam.far = 1400.0
+	cam.far = 6000.0
 	cam.fov = 32.0
 	if not web:  # browsers get no depth of field
 		cam.attributes = attrs
@@ -876,6 +880,8 @@ func _apply_evening() -> void:
 	env.fog_sky_affect = 0.6 * haze
 	env.fog_light_color = Color(0.60, 0.64, 0.69).lerp(Color(0.055, 0.065, 0.09), k)
 	surf.set_night(k)
+	if room:
+		room.light()
 	if plume:
 		plume.light(sun, Color(0.34, 0.38, 0.44).lerp(Color(0.045, 0.052, 0.075), k))
 	if web:
@@ -990,6 +996,9 @@ func _build_floor() -> void:
 	m.roughness = 0.55
 	f.material_override = m
 	add_child(f)
+	room = Room.new()
+	add_child(room)
+	room.setup(self, f)
 	var ground := StaticBody3D.new()
 	var c := CollisionShape3D.new()
 	c.shape = WorldBoundaryShape3D.new()
@@ -1429,6 +1438,7 @@ func _take_picture(delta: float) -> void:
 ## Time has been stopped: only looking about goes on.
 func _still(delta: float) -> void:
 	_place_camera(delta)
+	room.run(delta)
 	clouds.hang(delta)
 	_show_way_back(delta)
 	note_time -= delta
@@ -1634,7 +1644,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			MOUSE_BUTTON_WHEEL_UP:
 				distance = maxf(distance * pow(0.9, settings.p.zoom / 100.0), 11.0)
 			MOUSE_BUTTON_WHEEL_DOWN:
-				distance = minf(distance * pow(1.1, settings.p.zoom / 100.0), 260.0 + 130.0 * (land.boards.size() - 1) + (160.0 if builder.open and builder.tool == "table" else 0.0))
+				distance = minf(distance * pow(1.1, settings.p.zoom / 100.0), 420.0 + 130.0 * (land.boards.size() - 1))
 	elif e is InputEventMouseMotion:
 		if not builder.open:
 			_find_hook(e.position)

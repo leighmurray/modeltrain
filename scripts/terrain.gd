@@ -12,7 +12,7 @@ const ACROSS := 325                   # squares along and across one table
 const DEEP := 169
 const TABLE := Vector2(ACROSS * STEP, DEEP * STEP)
 const HOME := Vector2(-122.0, -61.0)  # corner of the first table
-const MOST := 9                       # tables, counting any gaps in the rectangle they fill
+const MOST := 20                      # tables, counting any gaps in the rectangle they fill
 const WATER := -0.75
 const FLOOR := -3.2                   # as deep as an ordinary table can be dug
 
