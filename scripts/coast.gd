@@ -7,6 +7,8 @@ const TrackPlan = preload("res://scripts/track.gd")
 const Bridges = preload("res://scripts/bridges.gd")
 const Tunnels = preload("res://scripts/tunnels.gd")
 const Harbour = preload("res://scripts/harbour.gd")
+const PIER := Vector3(6.3, 121.9, 0.67)          # where, and which way it is turned
+const BERTH := Vector3(5.6, 116.6, 0.72)         # the fishing boat that lies at it
 const PLACE := Vector2i(0, 1)
 const NAME := "SEALHOLM"
 const LOW := -8.7             # the sea at its lowest and highest
@@ -146,14 +148,8 @@ static func _furnish(game, way: Array) -> void:
 	for q in [["castle", CASTLE.x, CASTLE.y, 0.0], ["house_white", -24, 146, -0.25], ["house_white", -33.5, 150, -0.12], ["inn", -82, 150, 0.2], ["net_loft", -18, 137, -0.9], ["refuge_box", 38, 160.4, 0.0]]:
 		Harbour._put(game, q[0], q[1], q[2], q[3])
 	# a pier, curving out to shelter the boats
-	var at := Vector2(-9, 134)
-	var turn := -0.35
-	for k in 5:
-		var along := Vector2.from_angle(turn)
-		game.scenery.add("quay_wall", at.x + along.x * 4.0, at.y + along.y * 4.0, -turn + PI)
-		at += along * 8.0
-		turn -= 0.16
-	for q in [["fishing_boat", 9, 123, 2.6], ["rowing_boat", -2, 124, 0.7], ["rowing_boat", -6.5, 120.5, 1.1], ["fishing_boat", 66, 108, 0.5], ["rowing_boat", 83, 122, 2.1], ["buoy", 50, 135, 0.0], ["buoy", -108, 176, 0.0]]:
+	game.scenery.add("pier", PIER.x, PIER.y, PIER.z)
+	for q in [["fishing_boat", BERTH.x, BERTH.y, BERTH.z], ["rowing_boat", -2, 124, 0.7], ["rowing_boat", -6.5, 120.5, 1.1], ["fishing_boat", 66, 108, 0.5], ["rowing_boat", 83, 122, 2.1], ["buoy", 50, 135, 0.0], ["buoy", -108, 176, 0.0]]:
 		game.scenery.add(q[0], q[1], q[2], q[3])
 	for q in [[-2, 180, 0.4], [4, 183, 2.6], [10, 178.5, 1.2], [-5, 185, 3.6]]:
 		game.scenery.add("seal", q[0], q[1], q[2])
@@ -180,6 +176,24 @@ static func _furnish(game, way: Array) -> void:
 			_plant(game, r, "bush" if k % 3 else "weeds", p, 0.7)
 	land.push()
 	land.solidify()
+
+
+## The pier was five lengths of quay wall with gaps between them, and ran through a boat. Put that right in an older layout.
+static func mend(items: Array) -> void:
+	var old: Array = items.filter(func(i): return i.kind == "quay_wall" and i.x > -9.0 and i.x < 30.0 and i.z > 104.0 and i.z < 134.0)
+	if old.size() != 5:
+		return
+	for i in items:
+		if i.kind == "fishing_boat" and Vector2(i.x, i.z).distance_to(Vector2(9, 123)) < 0.1:
+			i.x = BERTH.x
+			i.z = BERTH.y
+			i.turn = BERTH.z
+	for i in old.slice(1):
+		items.erase(i)
+	old[0].kind = "pier"
+	old[0].x = PIER.x
+	old[0].z = PIER.y
+	old[0].turn = PIER.z
 
 
 static func _plant(game, r: RandomNumberGenerator, kind: String, p: Vector2, scale: float) -> void:

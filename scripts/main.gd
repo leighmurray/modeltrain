@@ -604,6 +604,8 @@ func _lay_out(which: String) -> void:
 ## What was set out quietly, all shown at once.
 func _show_all() -> void:
 	land.quiet(false)
+	for m in land.fitted:                    # which tables have sand or rock is settled while they are built
+		land.fit(m)
 	_tables_changed()
 	works.rebuild()
 	scenery.settle()
@@ -657,6 +659,7 @@ func from_dict(d: Dictionary) -> void:
 	_lock_hill()
 	_tables_changed()
 	works.rebuild()
+	Coast.mend(d.scenery.items)
 	scenery.from_dict(d.scenery)
 	if land.boards.size() > 1 or not d.hill:      # the first table stays as it was first built
 		scenery.clear_trees()

@@ -1811,6 +1811,21 @@ func _coast(m) -> void:
 	var c = m.tide.Coast
 	var s = m.tide
 	ok(m.land.boards.size() == 4 and s.here(), "the coast joins on to the quay")
+	ok(m.land.fitted.all(func(f): return f.get_shader_parameter("sands").z > f.get_shader_parameter("sands").x), "and its sands look like sand at once")
+	var old := [{"kind": "fishing_boat", "x": 9.0, "z": 123.0, "turn": 2.6}]
+	for q in [[-5.2, 132.6], [2.2, 129.0], [8.8, 124.0], [14.3, 118.0], [18.8, 111.0]]:
+		old.append({"kind": "quay_wall", "x": q[0], "z": q[1], "turn": 3.5})
+	var chapel: Dictionary = m.scenery.of("castle")[0]
+	m.stories.run(0.05)
+	m.stories.click(chapel.id)
+	var swing := [0.0, 0.0]
+	for i in 15 * 20:
+		m.stories.run(1.0 / 15.0)
+		swing = [minf(swing[0], m.stories.acts[chapel.id].bell.rotation.x), maxf(swing[1], m.stories.acts[chapel.id].bell.rotation.x)]
+	var bell: Dictionary = m.stories.acts[chapel.id]
+	ok(swing[0] < -0.6 and swing[1] > 0.6 and absf(bell.bell.rotation.x) < 0.01 and not bell.lit.visible and bell.t < 0.0, "the chapel bell rings, hangs still again, and can be rung once more")
+	c.mend(old)
+	ok(old.size() == 2 and old[1].kind == "pier" and Vector2(old[0].x, old[0].z).distance_to(Vector2(9, 123)) > 3.0, "a pier of loose lengths in an older layout is made whole")
 	var halt: Dictionary = m.scenery.items.values().filter(func(i): return i.name == c.NAME)[0]
 	var out: Array = m.plan.nearest(Vector2(halt.x, halt.z), 6.0, 1 << 30, -1, c.HALT)
 	var e: Dictionary = m.plan.edges[out[1]]
@@ -1912,6 +1927,7 @@ func _airfield(m) -> void:
 			if not p.away:
 				break
 			m.flying.run(1.0 / 15.0)
+		p.rest = 9999.0                      # and it stays down, or it might be up again when the next one is wanted
 		ok(not p.away and p.node.transform.is_equal_approx(was), "and is put back where it stood (%d of %d)" % [p.d, p.path.size()])
 	m.evening = 1.0
 	ok(not m.flying.go(m.scenery.of("rapide")[0].id), "nobody flies at night")

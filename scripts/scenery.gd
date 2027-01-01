@@ -71,6 +71,7 @@ const KINDS := {
 	"bicycle": {"label": "Bicycle", "group": "Village", "box": [1.0, -0.3, 0.3]},
 	"hoarding": {"label": "Hoarding", "group": "Village", "box": [2.6, -1.3, 0.2]},
 	"quay_wall": {"label": "Quay wall", "group": "Harbour", "box": [4.0, -2.3, 0.3], "above": 1.55},
+	"pier": {"label": "Pier", "group": "Harbour", "box": [21.5, -4.5, 7.5], "above": 1.55, "lamps": [[19.5, 3.0, 0, 9.0, 2.0]]},
 	"lighthouse": {"label": "Lighthouse", "group": "Harbour", "box": [6.6, -3.3, 3.3], "flat": true, "lamps": [[0, 13.7, 0, 16.0, 8.0], [4.2, 2.4, 2.6, 7.0, 1.6]]},
 	"harbour_crane": {"label": "Harbour crane", "group": "Harbour", "box": [1.9, -1.9, 1.9]},
 	"net_loft": {"label": "Net loft", "group": "Harbour", "box": [2.4, -2.3, 3.4], "flat": true},

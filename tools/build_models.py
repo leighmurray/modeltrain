@@ -2745,8 +2745,18 @@ def m_castle(c):
     for x in (3.5, 5.1):
         lancet(p, x, -2.4, 2.0, .25, 1.5)
     door(p, 4.3, -2.4, .5, .36, 1.5, mat="BoatBlue")
-    p.tube("Flag", [(4.3, -2.3, 6.6), (4.3, -2.3, 7.3)], .05, 6)
-    p.tube("Flag", [(4.05, -2.3, 7.05), (4.55, -2.3, 7.05)], .05, 6)
+    # a stone bellcote on the gable, its bell hung in an arch, as on many a Cornish chapel
+    p.box(S, 3.62, 4.98, -2.56, -1.9, 5.8, 6.75, .04)
+    p.box("Flag", 3.55, 5.05, -2.62, -1.84, 6.7, 6.82, .02)
+    for x in (3.68, 4.64):
+        p.box(S, x, x + .28, -2.5, -1.96, 6.8, 8.0, .03)
+    curve = [(4.3 + .36 * math.cos(t), 7.9 + .36 * math.sin(t)) for t in span(0, PI, PI / 12)]
+    p.prism(S, [(4.92, 7.9), (4.92, 8.2), (4.3, 9.0), (3.68, 8.2), (3.68, 7.9)] + curve[::-1], -2.5, -1.96, "y")
+    for s in (-1, 1):
+        q = [(4.3, 9.1), (4.3 + s * .74, 8.16), (4.3 + s * .74, 8.06), (4.3, 9.0)]
+        p.prism("Flag", q if s > 0 else q[::-1], -2.56, -1.9, "y")
+    p.tube("Flag", [(4.3, -2.23, 9.0), (4.3, -2.23, 9.85)], .05, 6)
+    p.tube("Flag", [(4.05, -2.23, 9.55), (4.55, -2.23, 9.55)], .05, 6)
     for x in (2.25, 6.35):                                         # buttresses
         p.box(S, x - .22, x + .22, -2.75, -2.3, .2, 3.4, .03)
     # the lower wing, and two chimneys
@@ -2767,6 +2777,16 @@ def m_castle(c):
     for mat, z0, z1 in (("BoatBlue", -.6, -.16), ("FlowerYellow", -.16, .16), ("BoatBlue", .16, .6)):
         f.prism(mat, [(x, y - .012) for x, y in cloth] + [(x, y + .012) for x, y in reversed(cloth)], z0, z1, "z")
     f.done()
+    b = Part(c, "Bell", (4.3, -2.23, 7.92), p.obj)
+    b.box("Wood", -.34, .34, -.06, .06, -.05, .07, .01)
+    b.lathe("Brass", (0, 0, -.72), [(.3, 0), (.31, .03), (.22, .2), (.18, .5), (.12, .62), (0, .66)], "z", 24, 60)
+    b.ball("Iron", (0, 0, -.74), .06, sub=1)
+    b.done()
+    g = Part(c, "Lit", (0, 0, 0), p.obj)  # candlelight in the chapel, shown while the bell rings
+    g.cyl("Candle", (4.3, -2.465, 4.75), .48, .1, "y", seg=28)
+    for x in (3.5, 5.1):
+        g.prism("Candle", [(x - .25, 2.0), (x + .25, 2.0), (x + .25, 2.9), (x + .14, 3.29), (x, 3.56), (x - .14, 3.29), (x - .25, 2.9)], -2.51, -2.45, "y")
+    g.done()
 
 
 def m_refuge_box(c):
@@ -4386,6 +4406,89 @@ def m_quay_wall(c):  # eight centimetres of harbour wall; the water is towards -
         p.tube("Iron", [(x, -.1, -3.5), (x, -.1, -.05), (x, .25, .1)], .035, 6)
     for i in range(9):
         p.tube("Iron", [(-1.85, -.1, -3.3 + i * .36), (-1.35, -.1, -3.3 + i * .36)], .025, 6)
+    p.done()
+
+
+def m_pier(c):
+    """An old stone pier, curved to shelter the boats, after the one at Mousehole: a broad paved top, a parapet on the side towards
+    the sea, sloping walls, steps down to the sand on the sheltered side (+Y), and a blunt end with a light. The top is at z = 0."""
+    p = Part(c, "Pier")
+    R, E = 50.0, .4
+    low = -6.4
+
+    def at(a, off, z=0.0):  # a along the curve, off towards its middle
+        return ((R - off) * math.sin(a), R * math.cos(E) - (R - off) * math.cos(a), z)
+
+    def sweep(mat, a0, a1, section, n=40, sharp=38):
+        t = bmesh.new()
+        rings = [[t.verts.new(at(a0 + (a1 - a0) * i / n, o, z)) for o, z in section] for i in range(n + 1)]
+        k = len(section)
+        for q, r in zip(rings, rings[1:]):
+            for i in range(k):
+                t.faces.new((q[i], q[(i + 1) % k], r[(i + 1) % k], r[i]))
+        t.faces.new(rings[0]), t.faces.new(rings[-1])
+        p.take(t, mat, True, True, sharp)
+
+    sweep("Stone", -E - .06, E, [(-3.0, low), (3.0, low), (2.3, -.3), (-2.3, -.3)])
+    # coping: long stones, each a little different, and setts between them
+    r = random.Random(4)
+    for s in (-1, 1):
+        a = -E - .06
+        while a < E - .004:
+            b = min(a + r.uniform(1.3, 1.9) / R, E)
+            h = r.uniform(-.015, .02)
+            lo, hi = sorted((s * 1.45, s * 2.42))
+            sweep("Flag", a + .0006, b - .0006, [(lo, -.36), (hi, -.36), (hi, -.03 + h), (hi - .04, h), (lo + .04, h), (lo, -.03 + h)], 3)
+            a = b
+    a = -E - .06
+    row = 0
+    while a < E - .004:
+        b = min(a + .72 / R, E)
+        cuts = [-1.44, -.72, 0, .72, 1.44] if row % 2 else [-1.44, -1.08, -.36, .36, 1.08, 1.44]
+        for lo, hi in zip(cuts, cuts[1:]):
+            h = r.uniform(-.06, -.03)
+            sweep("Flag", a + .0006, b - .0006, [(lo + .02, -.3), (hi - .02, -.3), (hi - .02, h), (lo + .02, h)], 1)
+        a, row = b, row + 1
+    sweep("Stone", -E - .06, E - .05, [(-2.3, -.05), (-1.72, -.05), (-1.76, 1.15), (-2.26, 1.15)])  # the parapet
+    a = -E - .06
+    while a < E - .054:
+        b = min(a + 1.5 / R, E - .05)
+        sweep("Flag", a + .0005, b - .0005, [(-2.36, 1.14), (-1.66, 1.14), (-1.66, 1.24), (-1.9, 1.3), (-2.12, 1.3), (-2.36, 1.24)], 3)
+        a = b
+    # the end: a blunt round head, a step higher, with its light
+    e = at(E, 0)
+    p.lathe("Stone", (e[0], e[1], 0), [(0, low), (4.0, low), (3.15, -.2), (3.15, -.02), (0, -.02)], "z", 40, 30)
+    for k in range(16):
+        t0, t1 = TAU * k / 16 + .006, TAU * (k + 1) / 16 - .006
+        ring = [(e[0] + q * math.cos(t), e[1] + q * math.sin(t)) for q, ts in ((3.27, (t0, (t0 + t1) / 2, t1)), (2.3, (t1, (t0 + t1) / 2, t0))) for t in ts]
+        p.prism("Flag", ring, -.3, .05, "z", .02)
+    p.lathe("Flag", (e[0], e[1], 0), [(0, -.1), (2.28, -.1), (2.28, .03), (0, .03)], "z", 32)
+    p.lathe("White", (e[0], e[1], .03), [(.62, 0), (.62, .2), (.5, .25), (.4, 2.5), (.56, 2.58), (.56, 2.68), (0, 2.68)], "z", 24, 40)
+    p.cyl("Lamp", (e[0], e[1], 2.95), .2, .5, seg=16)
+    for k in range(6):
+        x, y = e[0] + .25 * math.cos(TAU * k / 6), e[1] + .25 * math.sin(TAU * k / 6)
+        p.tube("Iron", [(x, y, 2.66), (x, y, 3.24)], .018, 5)
+    p.lathe("Iron", (e[0], e[1], 3.2), [(.34, 0), (.34, .05), (.1, .25), (.05, .4), (0, .42)], "z", 16)
+    # steps down the sheltered side, cut in solid stone
+    a0, n = -.2, 16
+    for k in range(n):
+        a = a0 + k * .42 / R
+        z = -.05 - (k + 1) * .33
+        sweep("Flag", a, a + .425 / R, [(2.2, low), (3.75, low), (3.75, z), (2.2, z)], 1)
+    # bollards, mooring rings and ladders
+    for a in (-.3, -.05, .12, .28):
+        x, y, _ = at(a, 1.9)
+        p.lathe("Iron", (x, y, .0), [(.3, 0), (.3, .05), (.2, .1), (.17, .5), (.3, .6), (.28, .74), (0, .8)], "z", 16)
+    for a in (.04, .2, .33):
+        x, y, _ = at(a, 2.42, -1.1)
+        p.tube("Iron", [(x + .14 * math.cos(t), y + .05, -1.25 + .14 * math.sin(t)) for t in span(0, TAU, TAU / 14)], .025, 5)
+    for a in (.0, .25):
+        for d in (-.2, .2):
+            p.tube("Iron", [at(a + d / R, 1.9, .03), at(a + d / R, 2.1, .5), at(a + d / R, 2.55, .45), at(a + d / R, 2.55, -.3), at(a + d / R, 3.05, -5.6)], .035, 6)
+        for k in range(15):
+            z = -.3 - k * .36
+            o = 2.55 + (-.3 - z) * .5 / 5.3
+            p.tube("Iron", [at(a - .2 / R, o, z), at(a + .2 / R, o, z)], .025, 5)
     p.done()
 
 

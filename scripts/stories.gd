@@ -185,20 +185,24 @@ func _click_mountain_hut(a: Dictionary) -> void:
 	_after(a, 9.0, func(): a.t = -1.0)
 
 
-## A salute from the castle: a gun on the terrace, and the gulls go up.
+## The chapel bell at the castle: it swings in its bellcote and rings, there is candlelight in the windows, and the gulls go up.
+const TOLL := 1.55            # from one stroke to the next
+const STROKES := 7
+
 func _click_castle(a: Dictionary) -> void:
-	for k in 3:
-		_after(a, 0.2 + k * 2.2, func():
-			var at := Vector3([-6.0, 0.0, 7.0][k], 1.0, 4.9)
-			_sound(a, "crash", 2.0, 0.55, at)
-			for n in 9:
-				game.plume.puff(a.node.to_global(at + Vector3(randf_range(-0.2, 0.2), 0, randf_range(0, 1.2))), Vector3(randf_range(-0.4, 0.4), 0.7, randf_range(1.0, 3.4)), 3.0, 0.3, 1.5, 0.2, 0.5, 0.3))
+	for k in STROKES:
+		_after(a, 0.35 + k * TOLL, func(): _sound(a, "chime", 3.0, 0.56, Vector3(4.3, 7.5, 2.2)))
 
 
 func _run_castle(a: Dictionary, _delta: float) -> void:
 	if not a.has("doves"):
 		_flock(a, "gull", 9, Vector3(0, 9.0, 0))
 		a.flag = a.node.find_child("Flag*", true, false)
+		a.bell = a.node.find_child("Bell*", true, false)
+		a.lit = a.node.find_child("Lit*", true, false)
+	var ringing: float = 0.0 if a.t < 0.0 else smoothstep(0.0, 0.35, a.t) * (1.0 - smoothstep(STROKES * TOLL - 1.0, STROKES * TOLL + 1.4, a.t))
+	a.bell.rotation.x = 0.75 * ringing * cos((a.t - 0.35) * PI / TOLL)      # at the end of each swing the clapper strikes
+	a.lit.visible = ringing > 0.05
 	_wheel_about(a, Vector3(0, 9.0, 0), 1.7)
 	if a.flag:
 		a.flag.rotation = Vector3(0.05 * sin(a.time * 2.3), 0.25 * sin(a.time * 0.9) + 0.12 * sin(a.time * 3.1), 0)

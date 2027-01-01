@@ -86,6 +86,7 @@ const TABLE := {
 	"Hedge": ["3c5426", 0.95, 0.0, {"grime": 0.3}], "FlowerPink": ["c9738f", 0.9, 0.0, {}], "FlowerYellow": ["e2b93b", 0.9, 0.0, {}], "FruitOrange": ["d9832b", 0.7, 0.0, {}],
 	"PaperCream": ["ddd2b4", 0.9, 0.0, {"grime": 0.3}], "GullGrey": ["a3abb2", 0.9, 0.0, {}], "BirchBark": ["cfcac0", 0.9, 0.0, {"grime": 0.75}],
 	"Bark": ["6d5a49", 0.95, 0.0, {"map": "wood", "tile": 3.0}],
+	"Candle": ["f2a545", 0.9, 0.0, {"glow": Color("ff9a3c"), "night": 1.5}],
 	"Interior": ["14110e", 0.9, 0.0, {"glow": Color("ffb765"), "night": 1.6}],
 	"Lamp": ["f3e6c4", 0.3, 0.0, {"glow": Color("ffc67d"), "night": 7.0}],
 	"LampRed": ["6e0f0a", 0.2, 0.0, {"glow": Color("ff2a12"), "night": 5.0}],
