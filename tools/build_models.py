@@ -6435,14 +6435,14 @@ def m_room_rug(c):
     p.box("RugRed", -150, 150, -95, 95, 0, 1, .2)
     for w, m in ((141, "RugNavy"), (135, "RugCream"), (133, "RugRed"), (112, "RugNavy"), (110, "RugWine")):
         d = w - 55
-        p.box(m, -w, w, -d, d, .9, 1.02 + (150 - w) * .004, 0)
+        p.box(m, -w, w, -d, d, .5, 1.2 + (150 - w) * .008, 0)
     for k in range(23):
         x = -121 + k * 11
         for s in (-1, 1):
-            p.prism("RugCream" if k % 2 else "RugNavy", [(x - 3.6, s * 67), (x, s * 67 + 5), (x + 3.6, s * 67), (x, s * 67 - 5)], 1, 1.13, "z")
+            p.prism("RugCream" if k % 2 else "RugNavy", [(x - 3.6, s * 67), (x, s * 67 + 5), (x + 3.6, s * 67), (x, s * 67 - 5)], 1, 1.75, "z")
     for x in (-66, 0, 66):
         for r, m in ((40, "RugNavy"), (35, "RugCream"), (32, "RugRed"), (19, "RugNavy"), (10, "RugCream")):
-            p.prism(m, [(x - r * .85, 0), (x, r), (x + r * .85, 0), (x, -r)], 1, 1.3 + (40 - r) * .004, "z")
+            p.prism(m, [(x - r * .85, 0), (x, r), (x + r * .85, 0), (x, -r)], 1, 1.75 + (40 - r) * .02, "z")
     for s in (-1, 1):
         for k in range(64):
             y = -94 + k * 3

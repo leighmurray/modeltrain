@@ -2,7 +2,7 @@ shader_type spatial;
 // The room the tables stand in. One material to a wall: each corner says what it is made of, in COLOR (paint, and roughness)
 // and UV2 (the width of the boards, and which map). Daylight only comes in where there is a window for it, and the lamps
 // are reckoned here too, so that they cost the rest of the picture nothing.
-render_mode cull_disabled;
+render_mode cull_back;
 
 uniform sampler2D wood_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D wood_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;

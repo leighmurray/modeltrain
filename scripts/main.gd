@@ -1438,7 +1438,6 @@ func _take_picture(delta: float) -> void:
 ## Time has been stopped: only looking about goes on.
 func _still(delta: float) -> void:
 	_place_camera(delta)
-	room.run(delta)
 	clouds.hang(delta)
 	_show_way_back(delta)
 	note_time -= delta
@@ -1544,8 +1543,9 @@ func _place_camera(delta: float) -> void:
 		shake = maxf(0.0, shake - delta * 1.1)
 		var j := shake * shake * eye.distance_to(target) * 0.012
 		eye += Vector3(randf_range(-j, j), randf_range(-j, j), randf_range(-j, j))
-	cam.near = 0.1 if VIEWS[view] == "Footplate" else 0.4   # the tunnel wall passes very close
+	cam.near = 0.1 if VIEWS[view] == "Footplate" else clampf(eye.distance_to(target) * 0.006, 0.4, 5.0)   # the tunnel wall passes very close
 	cam.look_at_from_position(eye, target)
+	room.run(delta)                  # a wall that is now in the way goes
 	cam.fov = lerpf(cam.fov, fov, 1.0 - exp(-delta * 6.0)) if VIEWS[view] != "Lineside" else fov
 	# Close work with a real lens throws the rest of the layout out of focus.
 	var d := eye.distance_to(target)

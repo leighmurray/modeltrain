@@ -1240,6 +1240,7 @@ func _initialize() -> void:
 		await _tools(m)
 		_clouds(m)
 		await _rooms(m)
+		_parting(m)
 	if half.is_empty() or half.has("city"):
 		await _city(m)
 	if half.is_empty() or half.has("coast"):
@@ -2584,6 +2585,41 @@ func _callout(m) -> void:
 	ok(m.engines.filter(func(e): return e.duty != "" and e.home != Vector2.INF).size() == 4, "and all of them are saved")
 
 
+## Two lines part on a viaduct: no wall of either may stand across the other.
+func _parting(m) -> void:
+	m.start_again("bare")
+	m.add_table(Vector2i(1, 0), "fields")
+	for bend in [0.0, 0.0085]:
+		var pts := PackedVector2Array()
+		var at := Vector2(140, 0)
+		for i in 130:
+			pts.append(at)
+			at += Vector2.from_angle(bend * 0.6 * i) * 0.6
+		var ups := PackedFloat32Array()
+		ups.resize(pts.size())
+		ups.fill(9.0)
+		var span := PackedByteArray()
+		span.resize(pts.size())
+		span.fill(1)
+		for i in 12:
+			span[i] = 0
+		m.builder.lay(pts, {}, {}, ups, span)
+	m.works.rebuild()
+	var walls := 0
+	var across := 0
+	for e in m.works.made:
+		for n in m.works.made[e].find_children("*", "MeshInstance3D", true, false):
+			for s in n.mesh.get_surface_count():
+				if n.mesh.surface_get_material(s) != m.surf.get_material("Flag"):
+					continue
+				for p in n.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]:
+					if p.y > 9.9:
+						walls += 1
+						if not m.plan.nearest(Vector2(p.x, p.z), 1.7, 1 << 30, -1, 9.0).is_empty():
+							across += 1
+	ok(walls > 200 and across == 0, "where lines part on a viaduct, no wall stands on the rails (%d of %d)" % [across, walls])
+
+
 ## The attic, the shed and the spare room: each goes round the tables, and never stands in the way.
 func _rooms(m) -> void:
 	m.start_again("harbour")
@@ -2606,6 +2642,26 @@ func _rooms(m) -> void:
 			if not clear or not r.sides.any(func(s): return not s.node.visible):
 				ok(false, "%s: nothing stands between the camera and the tables from %s" % [r.NAMES[k], d])
 		ok(r.hands.size() == 2, "%s: the clock has its hands" % r.NAMES[k])
+	# and so it is in the game itself, as it runs, wherever the camera is taken
+	var was_at := [m.yaw, m.pitch, m.distance, m.view]
+	m.set_view(0)
+	for k in [1, 2, 3]:
+		m.room.fit(k)
+		for look in [[0.0, 0.5, 900.0], [2.2, 0.9, 1000.0], [-1.6, 0.35, 1000.0], [3.1, 1.2, 800.0]]:
+			m.yaw = look[0]
+			m.pitch = look[1]
+			m.distance = look[2]
+			for i in 40:
+				m._process(1.0 / 30.0)
+			var eye: Vector3 = m.cam.global_position
+			var hidden: bool = m.room.sides.any(func(s): return s.node.visible and s.planes.any(func(p): return p.distance_to(eye) < 0.0))
+			if hidden or eye.distance_to(m.focus) < 500.0:
+				ok(false, "%s: a wall is in the way while the game runs, seen from %s" % [m.room.NAMES[k], look])
+	ok(true, "no wall stays in the way while the game runs")
+	m.yaw = was_at[0]
+	m.pitch = was_at[1]
+	m.distance = was_at[2]
+	m.set_view(was_at[3])
 	var long: float = m.room.x1 - m.room.x0
 	m.start_again("bare")
 	ok(m.room.kind == 3 and m.room.x1 - m.room.x0 < long, "the room fits itself to the tables there are")

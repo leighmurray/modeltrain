@@ -111,6 +111,31 @@ func _fouls(d: float) -> bool:
 	return false
 
 
+## Is this spot by the track clear of every other line at the same height? Where two part on a bridge, neither has a wall over the other.
+func _open(d: float, side: float) -> bool:
+	var p := _at(d, side, 0.0)
+	return plan.nearest(Vector2(p.x, p.z), WIDE - 0.2, 1 << 30, id, plan.up(id, d), 3.0).is_empty()
+
+
+## The stretches between two places where a wall can stand at this side: [from, to].
+func _walls(d0: float, d1: float, side: float) -> Array:
+	var out := []
+	var n := maxi(2, roundi((d1 - d0) / 0.3))
+	var from := -1.0
+	for i in n + 1:
+		var d := lerpf(d0, d1, float(i) / n)
+		if _open(d, side):
+			if from < 0.0:
+				from = d
+			if i == n and d - from > 0.5:
+				out.append([from, d])
+		else:
+			if from >= 0.0 and d - from > 0.5:
+				out.append([from, d])
+			from = -1.0
+	return out
+
+
 func _add(m: String, part: Array) -> void:
 	if not parts.has(m):
 		parts[m] = []
@@ -223,7 +248,7 @@ func _viaduct(d0: float, d1: float) -> void:
 		foot -= 0.6
 		if end:
 			_block("Stone", d - big, d + big, -WIDE - 0.22, WIDE + 0.22, foot, plan.up(id, d) - 0.2)
-			for s in [-1.0, 1.0]:             # and a pillar at each corner, with a cap on it
+			for s in [-1.0, 1.0].filter(func(q): return _open(d, q * WIDE)):             # and a pillar at each corner, with a cap on it
 				_block("Stone", d - 0.75, d + 0.75, s * (WIDE + 0.02) - 0.42, s * (WIDE + 0.02) + 0.42, plan.up(id, d) - 0.4, plan.up(id, d) + 1.75)
 				_block("Flag", d - 0.9, d + 0.9, s * (WIDE + 0.02) - 0.56, s * (WIDE + 0.02) + 0.56, plan.up(id, d) + 1.75, plan.up(id, d) + 1.98)
 			continue
@@ -232,14 +257,14 @@ func _viaduct(d0: float, d1: float) -> void:
 			_block("Flag", d - PIER - 0.13, d + PIER + 0.13, -WIDE - 0.13, WIDE + 0.13, top - 0.12, top + 0.14)
 			_block("Stone", d - PIER - 0.2, d + PIER + 0.2, -WIDE - 0.2, WIDE + 0.2, foot, foot + 1.3)
 		if i % 4 == 0:                        # every fourth pier is carried up to the parapet
-			for s in [-1.0, 1.0]:
+			for s in [-1.0, 1.0].filter(func(q): return _open(d, q * WIDE)):
 				_block("Stone", d - 0.5, d + 0.5, s * WIDE - 0.2, s * WIDE + 0.2, maxf(foot, top - 0.1), plan.up(id, d) + 1.0)
-	var run := _path(d0, d1)
-	_parapets(run, "Stone", "Flag")
+	_parapets(d0, d1, "Stone", "Flag")
 
 
-func _parapets(run: Array, wall: String, cap: String) -> void:
-	_add(wall, Trackwork.sweep(run[0], 0.0, [Vector2(-WIDE, -0.16), Vector2(WIDE, -0.16)], run[1]))
+func _parapets(d0: float, d1: float, wall: String, cap: String) -> void:
+	var deck := _path(d0, d1)
+	_add(wall, Trackwork.sweep(deck[0], 0.0, [Vector2(-WIDE, -0.16), Vector2(WIDE, -0.16)], deck[1]))
 	for s in [-1.0, 1.0]:
 		var wallside := [Vector2(-0.16, -0.2), Vector2(-0.16, 1.0), Vector2(0.16, 1.0), Vector2(0.16, -0.5)]
 		var coping := [Vector2(-0.24, 1.0), Vector2(-0.24, 1.15), Vector2(0.24, 1.15), Vector2(0.24, 1.0), Vector2(-0.24, 1.0)]
@@ -247,9 +272,16 @@ func _parapets(run: Array, wall: String, cap: String) -> void:
 		if s < 0.0:
 			course = [Vector2(0.0, -0.48), Vector2(-0.3, -0.42), Vector2(-0.3, -0.18), Vector2(0.0, -0.18)]
 			wallside = [Vector2(-0.16, -0.5), Vector2(-0.16, 1.0), Vector2(0.16, 1.0), Vector2(0.16, -0.2)]
-		_add(wall, Trackwork.sweep(run[0], s * (WIDE - 0.16), wallside, run[1]))
-		_add(cap, Trackwork.sweep(run[0], s * (WIDE - 0.16), coping, run[1]))
-		_add(cap, Trackwork.sweep(run[0], s * WIDE, course, run[1]))
+		for q in _walls(d0, d1, s * (WIDE - 0.16)):
+			var run := _path(q[0], q[1])
+			_add(wall, Trackwork.sweep(run[0], s * (WIDE - 0.16), wallside, run[1]))
+			_add(cap, Trackwork.sweep(run[0], s * (WIDE - 0.16), coping, run[1]))
+			_add(cap, Trackwork.sweep(run[0], s * WIDE, course, run[1]))
+			for d in q:                       # where it stops short at another line, it is finished with a block
+				if d > d0 + 0.1 and d < d1 - 0.1:
+					var side: float = s * (WIDE - 0.16)
+					_block(wall, d - 0.3, d + 0.3, side - 0.26, side + 0.26, plan.up(id, d) - 0.2, plan.up(id, d) + 1.1)
+					_block(cap, d - 0.42, d + 0.42, side - 0.36, side + 0.36, plan.up(id, d) + 1.1, plan.up(id, d) + 1.3)
 
 
 func _arch(from: float, w: float, half: float) -> void:
@@ -345,12 +377,15 @@ func _trestle(d0: float, d1: float) -> void:
 		_add("Sleeper", Trackwork.sweep(run[0], s, [Vector2(-0.18, -0.42), Vector2(-0.18, -0.1), Vector2(0.18, -0.1), Vector2(0.18, -0.42), Vector2(-0.18, -0.42)], run[1]))
 	_add("Sleeper", Trackwork.sweep(run[0], 0.0, [Vector2(-2.85, -0.2), Vector2(-2.85, 0.02), Vector2(2.85, 0.02), Vector2(2.85, -0.2), Vector2(-2.85, -0.2)], run[1]))
 	for s in [-2.72, 2.72]:                   # a plain handrail
-		for y in [0.75, 1.3]:
-			_add("WoodGrey", Trackwork.sweep(run[0], s, [Vector2(-0.05, y), Vector2(-0.05, y + 0.12), Vector2(0.05, y + 0.12), Vector2(0.05, y), Vector2(-0.05, y)], run[1]))
+		for q in _walls(d0, d1, s):
+			var rail := _path(q[0], q[1])
+			for y in [0.75, 1.3]:
+				_add("WoodGrey", Trackwork.sweep(rail[0], s, [Vector2(-0.05, y), Vector2(-0.05, y + 0.12), Vector2(0.05, y + 0.12), Vector2(0.05, y), Vector2(-0.05, y)], rail[1]))
 		var posts := maxi(2, roundi((d1 - d0) / 2.3))
 		for i in posts + 1:
 			var d := lerpf(d0, d1, float(i) / posts)
-			_block("WoodGrey", d - 0.07, d + 0.07, s - 0.07, s + 0.07, plan.up(id, d), plan.up(id, d) + 1.45)
+			if _open(d, s):
+				_block("WoodGrey", d - 0.07, d + 0.07, s - 0.07, s + 0.07, plan.up(id, d), plan.up(id, d) + 1.45)
 
 
 func _girder(d0: float, d1: float) -> void:
@@ -359,10 +394,13 @@ func _girder(d0: float, d1: float) -> void:
 	var run := _path(d0, d1)
 	_add("IronPaint", Trackwork.sweep(run[0], 0.0, [Vector2(-2.6, -0.4), Vector2(-2.6, -0.1), Vector2(2.6, -0.1), Vector2(2.6, -0.4), Vector2(-2.6, -0.4)], run[1]))
 	for s in [-2.6, 2.6]:
-		_add("IronPaint", Trackwork.sweep(run[0], s, [Vector2(-0.06, -0.7), Vector2(-0.06, 1.0), Vector2(0.06, 1.0), Vector2(0.06, -0.7)], run[1]))
-		for y in [-0.75, 0.98]:
-			_add("IronPaint", Trackwork.sweep(run[0], s, [Vector2(-0.26, y), Vector2(-0.26, y + 0.09), Vector2(0.26, y + 0.09), Vector2(0.26, y), Vector2(-0.26, y)], run[1]))
+		for q in _walls(d0, d1, s):
+			var part := _path(q[0], q[1])
+			_add("IronPaint", Trackwork.sweep(part[0], s, [Vector2(-0.06, -0.7), Vector2(-0.06, 1.0), Vector2(0.06, 1.0), Vector2(0.06, -0.7)], part[1]))
+			for y in [-0.75, 0.98]:
+				_add("IronPaint", Trackwork.sweep(part[0], s, [Vector2(-0.26, y), Vector2(-0.26, y + 0.09), Vector2(0.26, y + 0.09), Vector2(0.26, y), Vector2(-0.26, y)], part[1]))
 		var ribs := maxi(3, roundi((d1 - d0) / 1.5))
 		for i in ribs + 1:
 			var d := lerpf(d0, d1, float(i) / ribs)
-			_block("IronPaint", d - 0.05, d + 0.05, s - 0.2, s + 0.2, plan.up(id, d) - 0.7, plan.up(id, d) + 1.0)
+			if _open(d, s):
+				_block("IronPaint", d - 0.05, d + 0.05, s - 0.2, s + 0.2, plan.up(id, d) - 0.7, plan.up(id, d) + 1.0)
