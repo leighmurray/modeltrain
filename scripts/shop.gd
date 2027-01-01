@@ -3,7 +3,7 @@ extends Node
 ## already, to paint, number or put away. Everything in it is free to use.
 
 const Vehicle = preload("res://scripts/vehicle.gd")
-const PAINTS := {"1c3d2a": "Dark green", "2f6b3f": "Leaf green", "6b1f1a": "Maroon", "a3301f": "Bright red", "1d3557": "Navy blue", "3f6f9f": "Sky blue",
+const PAINTS := {"1c3d2a": "Dark green", "1d3318": "Chrome green", "2f6b3f": "Leaf green", "6b1f1a": "Maroon", "a3301f": "Bright red", "1d3557": "Navy blue", "3f6f9f": "Sky blue",
 	"650e19": "Crimson", "26272b": "Black", "8a6a2a": "Mustard", "5a2f52": "Plum", "d8cdb0": "Cream", "8a4a36": "Brown", "6f7376": "Grey"}
 
 var game
@@ -113,7 +113,7 @@ func _card(kind: String, colour: String, text: String, action: Callable, v = nul
 func _photograph(b: Button, kind: String, colour: String) -> void:
 	var p := {Vehicle.KINDS[kind].skin: colour}
 	if Vehicle.KINDS[kind].skin == "Paint":
-		p["WheelPaint"] = Color(colour).darkened(0.12).to_html(false)
+		p["WheelPaint"] = Vehicle.KINDS[kind].get("wheels", Color(colour).darkened(0.12).to_html(false))
 	game.studio.shoot(kind, p, func(t): if is_instance_valid(b): b.icon = t)
 
 

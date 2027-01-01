@@ -135,8 +135,10 @@ Edit `tools/models.blend` by hand and re-export it with
 
 The workshop lighting images come from the CC0 `@pmndrs/assets` package.
 
-The snowplough is modelled after North Eastern Railway No. 12 of 1891, from photographs of it in the
-[Science Museum Group Collection](https://collection.sciencemuseumgroup.org.uk/objects/co206033/snow-plough-north-eastern-railway).
+The rolling stock is modelled from photographs of real engines and wagons:
+
+- Snowplough: North Eastern Railway No. 12 of 1891, in the [Science Museum Group Collection](https://collection.sciencemuseumgroup.org.uk/objects/co206033/snow-plough-north-eastern-railway).
+- Tank engine: the Great Western 4500 class of 1906, Nos. 4555 and 4566, on [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:GWR_4500_Class).
 
 Sound sources and licences are in `tools/recordings/CREDITS.md`. The steam in the drain cocks and safety valves is adapted from
 a [Work With Sounds](https://commons.wikimedia.org/wiki/File:WWS_PrussianpassengersteamlocomotiveP-8.ogg) recording, CC BY 4.0, and

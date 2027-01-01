@@ -933,7 +933,7 @@ func make_vehicle(kind: String, number := 0, colour := ""):
 		elif id.begins_with("Drv"):
 			v.wheels.append([m, v.spec.driver])
 		elif id.begins_with("Pony"):
-			v.wheels.append([m, 0.5])
+			v.wheels.append([m, v.spec.get("pony", 0.5)])
 		elif id.begins_with("Axle"):
 			v.wheels.append([m, 0.53])
 		elif id.begins_with("Coupling") or id.begins_with("Connecting") or id.begins_with("Crosshead"):
@@ -985,7 +985,7 @@ func _nameplates(n: Node3D, words: String) -> void:
 func paints(v) -> Dictionary:
 	var p := {v.spec.skin: v.colour}
 	if v.spec.skin == "Paint":
-		p["WheelPaint"] = Color(v.colour).darkened(0.12).to_html(false)
+		p["WheelPaint"] = v.spec.get("wheels", Color(v.colour).darkened(0.12).to_html(false))
 	return p
 
 

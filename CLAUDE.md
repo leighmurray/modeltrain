@@ -6,7 +6,8 @@ Pushing to `master` runs the checks and publishes the site. One unit is one cent
 # Keep the beginning
 
 "Elderwick, as first built" stays exactly as it was: the player wants to remember where the project began. The `harbour` check
-adds it up and fails if anything has changed it. New things go in the harbour layout or the building tray.
+adds it up and fails if anything has changed it. New things go in the harbour layout or the building tray. The trains on it may be
+remodelled, as everywhere else: the old models are in the git history.
 
 # Design rules
 

@@ -5,10 +5,10 @@ extends RefCounted
 # Overhang from the origin to the buffer faces, pivots, axles, half-length and mass. "solid" is
 # the shape used in a wreck: boxes as [x0, x1, half width, y0, y1].
 const KINDS := {
-	"loco": {"label": "Tank engine", "filler": Vector3(1.9, 3.5, 1.15), "front": 6.12, "rear": 6.32, "pivots": [2.6, -2.6], "axles": [2.15, 0.0, -2.15], "half": 5.75, "mass": 62.0,
-		"driver": 0.88, "crank": 0.34, "rod": 2.6, "main": 0.0, "slide": 1.12, "pull": 640.0, "skin": "Paint", "colour": "1c3d2a",
-		"chimney": Vector3(4.05, 4.8, 0), "whistle": Vector3(-1.62, 4.62, 0), "lamps": [Vector3(4.765, 4.26, 0), Vector3(-5.985, 3.68, 0)], "plate": Vector3(0.2, 2.69, 1.434), "eye": Vector3(-2.2, 3.7, 1.75), "cab": Vector3(-2.6, 2.6, 0),
-		"solid": [[-5.7, 5.5, 1.40, 0.45, 1.95], [-5.6, 2.5, 1.38, 1.95, 3.45], [2.5, 4.8, 0.88, 1.95, 4.0], [-3.9, -1.9, 1.45, 3.45, 4.45], [3.8, 4.3, 0.3, 4.0, 4.75], [-5.0, 5.0, 0.95, 0.02, 0.45]]},
+	"loco": {"label": "Tank engine", "filler": Vector3(2.05, 3.5, 1.14), "front": 6.63, "rear": 6.11, "pivots": [2.015, -2.015], "axles": [2.015, 0.0, -2.015], "half": 6.0, "mass": 57.0, "pony": 0.555,
+		"driver": 0.81, "crank": 0.35, "rod": 2.6, "main": 0.0, "slide": 0.9, "pull": 640.0, "skin": "Paint", "colour": "1d3318", "wheels": "1b1c1d",
+		"chimney": Vector3(4.15, 4.35, 0), "whistle": Vector3(-1.98, 4.05, 0), "valves": Vector3(-0.42, 4.12, 0), "lamps": [Vector3(5.07, 3.78, 0), Vector3(-6.1, 3.72, 0)], "plate": Vector3(-4.8, 2.59, 1.462), "eye": Vector3(-2.9, 3.55, 1.75), "cab": Vector3(-3.1, 2.5, 0),
+		"solid": [[-5.6, 6.0, 1.42, 0.5, 1.85], [-5.85, 2.5, 1.40, 1.85, 3.5], [2.5, 4.95, 0.82, 1.85, 3.5], [-4.3, -2.2, 1.45, 3.5, 4.3], [3.9, 4.4, 0.3, 3.5, 4.3], [-5.2, 5.6, 0.95, 0.02, 0.5]]},
 	"saddle": {"label": "Saddle tank", "filler": Vector3(1.2, 3.85, 0), "tank": 0.7, "front": 4.37, "rear": 4.32, "pivots": [1.5, -1.5], "axles": [1.7, 0.0, -1.7], "half": 3.8, "mass": 30.0,
 		"driver": 0.70, "crank": 0.27, "rod": 1.75, "main": 0.0, "slide": 0.95, "pull": 360.0, "skin": "Paint", "colour": "6b1f1a",
 		"chimney": Vector3(2.75, 4.6, 0), "whistle": Vector3(-1.12, 4.25, 0), "lamps": [Vector3(3.255, 3.46, 0), Vector3(-3.925, 2.98, 0)], "plate": Vector3(0.4, 2.62, 1.176), "eye": Vector3(-1.5, 3.35, 1.55), "cab": Vector3(-2.3, 2.4, 0),

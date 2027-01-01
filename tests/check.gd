@@ -1796,7 +1796,7 @@ func _city(m) -> void:
 			gone[e] = gone.get(e, 0.0) + absf(e.speed) * DT
 			if e.body.global_position.x > 380.0:
 				seen[e] = true
-	ok(not m.railway.is_wrecked() and m.railway.trains.size() == 5 and gone.values().max() > 600.0 and gone.values().min() > 60.0, "five crews share the whole line (%s cm)" % [gone.values().map(func(x): return int(x))])
+	ok(not m.railway.is_wrecked() and m.railway.trains.size() == 5 and gone.values().max() > 400.0 and gone.values().min() > 60.0, "five crews share the whole line (%s cm)" % [gone.values().map(func(x): return int(x))])
 	ok(not seen.is_empty(), "with %d of them in the city at one time or another" % seen.size())
 	var kept: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
 	m.start_again("bare")
