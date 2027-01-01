@@ -1765,7 +1765,9 @@ def m_tender(c):
             wheelset(c, f"Axle{i}{j}", q, .6, 10, "WheelPaint", parent=o)
 
 
-def m_hall(c):  # a 4-6-0 after the Great Western "Hall" class; its tender is a separate vehicle
+def m_hall(c):
+    """After the Great Western's Hall class of 1928, from photographs of No. 4930 "Hagley Hall" and No. 4953 "Pitchford Hall".
+    Driving wheels of 6 ft, 63 ft over the buffers with the tender, and 13 ft 3 in high. The tender is a separate vehicle."""
     p = Part(c, "Body")
     r, xs, z = 1.05, (-3.6, -.9, 1.55), 3.0
     for y in (-.56, .56):
@@ -1786,7 +1788,15 @@ def m_hall(c):  # a 4-6-0 after the Great Western "Hall" class; its tender is a 
         p.prism("Brass", o, s * 1.13, s * 1.165, "y", 0)  # the nameplate, curved over the middle wheel
         o = [(-.9 + q * math.cos(t), r + q * math.sin(t)) for q, ts in ((1.415, span(.75, PI - .75, .08)), (1.215, span(PI - .75, .75, -.08))) for t in ts]
         p.prism("PlateRed", o, s * 1.16, s * 1.17, "y", 0)
-    buffers(p, 7.15, 1, 1.3)
+    buffers(p, 7.15, 1, 1.3, "Red", 1.42)
+    p.box("Red", 7.15, 7.265, -1.42, 1.42, .95, 1.6, .012)
+    p.rivets("Red", [(7.27, y, z) for y in span(-1.34, 1.34, .134) for z in (1.02, 1.5)], (1, 0, 0), .017)
+    p.prism("Black", [(6.46, 1.98), (6.52, 1.98), (6.66, 1.84), (6.78, 1.6), (6.72, 1.58), (6.6, 1.8)], -1.38, 1.38, "y", 0)
+    p.rivets("Black", [(x, y, z) for x, z in ((6.58, 1.93), (6.74, 1.69)) for y in span(-1.3, 1.3, .13)], (.8, 0, .6), .016)
+    for s in (-1, 1):
+        p.rivets("Black", [(x, s * 1.39, 1.85) for x in span(-5.4, 6.4, .2)], (0, s, 0), .016)
+        for y in (.5, 1.2):
+            p.tube("Black", [(6.95, s * y, 1.58), (6.95, s * y, 1.78)], .025, 6)  # lamp irons
     # the taper boiler, and the square-shouldered firebox
     p.lathe("Paint", (0, 0, z), [(.0, -.6), (.97, -.6), (.97, .5), (.865, 3.5), (.0, 3.5)], "x", 56)
     top = [(.93, 1.98), (.99, 2.9)] + [(.99 - .2 * (1 - math.cos(t)), 3.72 + .2 * math.sin(t)) for t in span(0, PI / 2, PI / 10)] + [(.4, 3.99), (-.4, 3.99)] + [(-.79 - .2 * math.sin(t), 3.72 + .2 * math.cos(t)) for t in span(0, PI / 2, PI / 10)] + [(-.99, 2.9), (-.93, 1.98)]
@@ -1799,41 +1809,76 @@ def m_hall(c):  # a 4-6-0 after the Great Western "Hall" class; its tender is a 
         p.lathe("Lining", (x, 0, z), [(q, -.045), (q + .016, -.045), (q + .016, .045), (q, .045)], "x", 56)
         p.lathe("Black", (x, 0, z), [(q + .01, -.022), (q + .021, -.022), (q + .021, .022), (q + .01, .022)], "x", 56)
     p.cyl("SmokeboxBlack", (4.5, 0, z), .9, 2.0, "x", seg=56, bevel=.02)
-    p.prism("SmokeboxBlack", [(-.72, 1.9), (.72, 1.9), (.6, 2.4), (-.6, 2.4)], 3.7, 5.4, "x", .02)
+    p.rivets("SmokeboxBlack", [(x, .9 * math.sin(a), z + .9 * math.cos(a)) for x in (3.56, 3.64, 5.36, 5.44) for a in span(-2.3, 2.3, .11)], (0, 0, 1), .015)
+    p.prism("SmokeboxBlack", [(-.78, 1.95), (.78, 1.95), (.62, 2.4), (-.62, 2.4)], 3.7, 5.4, "x", .02)
+    p.box("Black", 4.1, 4.5, -.14, .14, z + .86, z + .98, .03)
     p.lathe("SmokeboxBlack", (5.5, 0, z), [(.86, 0), (.86, .03), (.74, .05), (.58, .11), (.34, .17), (0, .19)], "x", 44)
     for t in span(0, TAU, TAU / 24):
         p.rivets("SmokeboxBlack", [(5.5, .82 * math.cos(t), z + .82 * math.sin(t))], (1, 0, 0), .018)
     p.cyl("Steel", (5.72, 0, z), .07, .1, "x", seg=14, bevel=.02)
     for a, k in ((-2.0, .3), (-1.3, .26)):
         p.tube("Steel", [(5.75, 0, z), (5.77, k * math.cos(a), z + k * math.sin(a))], .018)
-    for q in (.28, -.28):
-        p.box("Black", 5.52, 5.68, .2, .84, z + q - .03, z + q + .03, .012)
-    p.tube("Steel", [(5.56, .84 * math.cos(t), z + .84 * math.sin(t)) for t in span(.5, PI - .5, .15)], .018, 6)
+    for q in (.26, -.26):
+        p.box("Black", 5.53, 5.7, -.82, .12, z + q - .035, z + q + .035, .012)
+    p.tube("Black", [(5.56, -.84, z - .36), (5.56, -.84, z + .36)], .03, 8)
+    p.tube("Steel", [(5.3, 1.0, 3.3), (5.48, .98, 3.32), (5.56, .84, 3.48), (5.58, .6, 3.74), (5.58, .3, 3.88), (5.58, 0, 3.92), (5.58, -.3, 3.88), (5.58, -.6, 3.74), (5.56, -.84, 3.48), (5.48, -.98, 3.32), (5.3, -1.0, 3.3)], .022, 8)
     # a chimney with a copper cap, and the brass bonnet over the safety valves
     b = z + .88
-    p.lathe("SmokeboxBlack", (4.55, 0, b), [(.5, -.1), (.42, .04), (.32, .12), (.285, .26), (.3, .66), (0, .66)], "z", 40, 50)
-    p.lathe("Copper", (4.55, 0, b), [(.302, .6), (.315, .68), (.37, .76), (.385, .83), (.36, .9), (.3, .93), (.24, .92), (.22, .6), (0, .6)], "z", 40, 60)
+    p.lathe("SmokeboxBlack", (4.55, 0, b), [(.5, -.1), (.42, .04), (.32, .12), (.29, .24), (.3, .5), (0, .5)], "z", 40, 50)
+    p.lathe("Copper", (4.55, 0, b), [(.302, .44), (.318, .52), (.38, .6), (.395, .67), (.37, .74), (.3, .77), (.24, .76), (.22, .4), (0, .4)], "z", 40, 60)
     b = z + .93
     p.lathe("Brass", (1.1, 0, b), [(.44, -.08), (.35, .03), (.27, .14), (.235, .34), (.235, .52), (.265, .58), (.265, .63), (.2, .65), (.18, .5), (0, .5)], "z", 40, 60)
     for s in (-1, 1):  # feed pipes down from it, steam pipes to the cylinders, handrails and ejector pipe
-        p.tube("Paint", [(1.1, s * .22, z + .99), (1.1, s * .66, z + .74), (1.1, s * .97, z + .1), (1.1, s * 1.0, 2.0)], .055, 10)
+        p.prism("Paint", [(s * .2, z + .86), (s * .2, z + 1.16), (s * .34, z + 1.2), (s * .5, z + 1.1), (s * .66, z + .84), (s * .76, z + .55), (s * .6, z + .6)], .94, 1.26, "x", .03)
+        p.tube("Paint", [(1.1, s * .68, z + .68), (1.1, s * .88, z + .4), (1.1, s * .96, z + .05), (1.1, s * .99, 2.0)], .05, 10)
         p.tube("SmokeboxBlack", [(4.6, s * .82, z + .2), (4.62, s * 1.08, z - .25), (4.65, s * 1.14, z - .8), (4.65, s * 1.12, 1.9)], .15, 14)
         p.tube("Steel", [(-3.4, s * 1.05, 3.3), (-.5, s * 1.06, 3.3), (5.3, s * .97, 3.3)], .02, 6)
         for x in (-2.0, .6, 2.6, 4.2, 5.2):
             p.tube("Steel", [(x, s * .8, 3.3), (x, s * 1.02, 3.3)], .016, 5)
-        p.cyl("Black", (4.65, s * 1.02, 1.05), .44, 1.5, "x", seg=32, bevel=.02)
-        for x in (3.88, 5.42):
-            p.cyl("Steel", (x, s * 1.02, 1.05), .36, .05, "x", seg=28, bevel=.012)
-        p.cyl("Black", (4.65, s * .82, 1.62), .22, 1.7, "x", seg=22, bevel=.02)
+        p.prism("Black", [(s * .7, 1.9), (s * 1.16, 1.9), (s * 1.44, 1.52), (s * 1.47, 1.0), (s * 1.36, .72), (s * 1.12, .58), (s * .84, .62), (s * .7, .8)], 3.95, 5.35, "x", .03)
+        lined(p, 4.05, 5.25, 1.02, 1.5, s * 1.472, s)
+        for x in (3.9, 5.4):
+            p.cyl("Steel", (x, s * 1.06, 1.05), .37, .08, "x", seg=32, bevel=.015)
+            p.cyl("Black", (x, s * .98, 1.66), .2, .12, "x", seg=22, bevel=.015)
+            for t in span(0, TAU - .1, TAU / 10):
+                p.cyl("Steel", (x + (.05 if x > 5 else -.05), s * 1.06 + .3 * math.cos(t), 1.05 + .3 * math.sin(t)), .028, .03, "x", seg=6)
+        for x in (4.3, 5.1):  # drain cocks
+            p.tube("Copper", [(x, s * 1.1, .6), (x + .02, s * 1.12, .42), (x + .16, s * 1.12, .36)], .02, 6)
         for q in (.9, 1.2):
             p.box("Steel", 1.95, 3.85, s * 1.14 - .04, s * 1.14 + .04, q - .025, q + .025, .008)
         p.box("Black", 1.9, 2.0, s * .6, s * 1.22, .85, 1.85, .01)
         p.box("Black", -5.2, -4.6, s * 1.2 - .14, s * 1.2 + .14, .72, .77, .01)
         p.box("Black", -5.1, -4.7, s * 1.2 - .14, s * 1.2 + .14, 1.25, 1.3, .01)
     p.tube("Paint", [(-3.5, 1.02, 3.55), (-.5, 1.03, 3.55), (3.6, .95, 3.5)], .045, 8)
-    cab(p, -5.4, -3.5, 1.3, 1.98, 4.05, .4)
-    for s in (-1, 1):  # the side window in front of the cab opening
-        p.box("Glass", -3.84, -3.56, *sorted((s * 1.24, s * 1.245)), 3.05, 3.75, 0)
+    for s in (-1, 1):  # Collett's cab: a glazed window, then the opening, and a door to the tender
+        y = sorted((s * 1.25, s * 1.3))
+        p.box("Paint", -5.4, -3.5, *y, 1.98, 3.02, .008)
+        p.box("Paint", -3.6, -3.5, *y, 3.0, 4.05, .006)
+        p.prism("Paint", [(-3.55, 4.05), (-3.55, 3.84), (-4.36, 3.84), (-4.52, 3.8), (-4.58, 3.72), (-4.6, 4.05)], *y, "y", 0)
+        p.box("Paint", -4.3, -4.18, *y, 3.0, 3.86, .006)
+        frame(p, "Teak", -4.2, -3.58, 3.0, 3.86, *sorted((s * 1.255, s * 1.305)), .08, .05)
+        p.box("Glass", -4.16, -3.62, *sorted((s * 1.27, s * 1.275)), 3.04, 3.82, 0)
+        p.prism("Paint", [(-5.4, 3.0), (-5.4, 3.12), (-5.3, 3.16), (-5.2, 3.12), (-5.1, 3.02)], *y, "y", 0)
+        lined(p, -5.28, -3.62, 2.12, 2.88, s * 1.3, s)
+        p.rivets("Paint", [(x, s * 1.3, 2.03) for x in span(-5.34, -3.56, .15)] + [(x, s * 1.3, z) for x in (-5.36, -3.54) for z in span(2.1, 2.96, .14)], (0, s, 0), .012)
+        for x, z1 in ((-5.44, 3.9),):
+            p.tube("Steel", [(x, s * 1.33, 2.1), (x, s * 1.33, z1)], .022, 6)
+        p.box("Glass", -3.49, -3.48, *sorted((s * .98, s * 1.24)), 2.9, 3.9, 0)
+        p.tube("Brass", [(-3.48, s * .97, 2.9), (-3.48, s * 1.0, 3.6), (-3.48, s * .8, 3.95), (-3.48, s * 1.0, 4.02), (-3.48, s * 1.24, 3.92), (-3.48, s * 1.24, 2.9), (-3.48, s * .97, 2.9)], .018, 6)
+        p.tube("RoofBlack", [(-5.35, s * 1.42, 4.06), (-3.36, s * 1.42, 4.06)], .025, 6)
+    p.box("Paint", -3.55, -3.5, -1.28, 1.28, 1.98, 3.6, .008)
+    p.prism("Paint", under_roof(1.28, 1.42, 4.05, .4, 3.5), -3.55, -3.5)
+    p.prism("RoofBlack", arch(1.42, 4.05, .4, .045, 26), -5.35, -3.36, sharp=30)
+    for x in (-5.33, -4.7, -4.05, -3.38):
+        p.prism("RoofBlack", arch(1.43, 4.065, .4, .045, 26), x - .02, x + .02, sharp=30)
+    p.box("RoofBlack", -4.65, -4.15, -.42, .42, 4.44, 4.52, .02)  # the sliding ventilator
+    p.box("Black", -3.72, -3.55, -.9, .9, 1.98, 3.75, .05)
+    for y, q in ((-.4, 3.5), (.05, 3.58), (.45, 3.42)):
+        p.cyl("Brass", (-3.75, y, q), .1, .05, "x", seg=16, bevel=.01)
+        p.cyl("White", (-3.78, y, q), .08, .01, "x", seg=16)
+    p.tube("Red", [(-3.77, 0, 3.15), (-4.0, .4, 3.0)], .03)
+    p.tube("Copper", [(-3.74, -.65, 2.3), (-3.82, -.68, 3.1), (-3.74, -.45, 3.6)], .03)
+    p.box("Wood", -5.4, -3.55, -1.25, 1.25, 1.98, 2.03, .004)
     whistle_pair(p, -3.35, 4.0)
     plate(p, -4.45, 2.5, 1.31)
     headlamp(p, 5.3, 3.9, 1)
@@ -1852,17 +1897,24 @@ def m_hall(c):  # a 4-6-0 after the Great Western "Hall" class; its tender is a 
     coupled_rods(c, xs, r, .43, 4.65, 3.3, 1.05)
 
 
-def m_hall_tender(c):  # flush sides, curling out at the top
+def m_hall_tender(c):
+    """Collett's 4,000 gallon tender, as behind No. 4930: high flat sides, riveted along the top, and lettered in the panel."""
     p = Part(c, "Body")
     p.box("Black", -3.85, 3.85, -1.38, 1.38, 1.55, 1.7, .012)
     buffers(p, -3.85, -1, 1.3)
     for s in (-1, 1):
         a, b = sorted((s * 1.3, s * 1.36))
-        p.box("Paint", -3.75, 3.5, a, b, 1.7, 3.35, .02)
-        lip = [(1.3, 3.33), (1.36, 3.33)] + [(1.36 + .2 * (1 - math.cos(t)), 3.33 + .24 * math.sin(t)) for t in span(0, PI / 2, PI / 8)] + [(1.54, 3.53)] + [(1.5 - .2 * math.sin(t), 3.34 + .19 * math.cos(t)) for t in span(0, PI / 2, PI / 8)]
-        p.prism("Paint", [(s * y, v) for y, v in lip], -3.75, 2.6)
-        for x0, x1, z0, z1 in ((-3.5, 3.25, 1.88, 1.91), (-3.5, 3.25, 3.1, 3.13), (-3.5, -3.47, 1.88, 3.13), (3.22, 3.25, 1.88, 3.13)):
-            p.box("Lining", x0, x1, s * 1.36 - .003, s * 1.36 + .004, z0, z1, 0)
+        o = s * 1.36
+        p.prism("Paint", [(-3.78, 1.7), (-3.78, 3.66), (2.7, 3.66), (2.86, 3.62), (2.96, 3.5), (3.02, 3.34), (3.14, 3.24), (3.5, 3.2), (3.5, 1.7)], a, b, "y", .006)
+        p.tube("Paint", [(-3.78, s * 1.335, 3.67), (2.7, s * 1.335, 3.67), (2.88, s * 1.335, 3.62), (2.98, s * 1.335, 3.5), (3.04, s * 1.335, 3.34), (3.16, s * 1.335, 3.25), (3.5, s * 1.335, 3.21)], .035, 8)
+        p.box("Paint", -3.78, 2.96, *sorted((o - s * .01, o + s * .018)), 3.18, 3.24, .004)
+        p.rivets("Paint", [(x, o, q) for x in span(-3.68, 2.6, .17) for q in (3.3, 3.58)] + [(x, o, 1.76) for x in span(-3.68, 3.4, .17)], (0, s, 0), .013)
+        for x in span(-3.6, 2.5, 1.2):
+            p.rivets("Paint", [(x, o, q) for q in span(3.36, 3.54, .09)], (0, s, 0), .013)
+        frame(p, "Lining", -3.6, 3.32, 1.86, 3.1, *sorted((o - s * .001, o + s * .006)), .1, .04)
+        frame(p, "Black", -3.582, 3.302, 1.878, 3.082, *sorted((o - s * .001, o + s * .0075)), .1, .018)
+        for m, e, g in (("Black", .005, .016), ("Lining", .009, 0)):
+            p.text(m, "ELDERWICK  &  GULL HAVEN", (-.14 - s * g, s * (1.36 + e), 2.5 - g), .21, s)
         p.box("Black", -3.5, 3.5, s * 1.14 - .05, s * 1.14 + .05, .72, 1.55, .012)
         for x in (-1.31, 1.31):  # openings in the frames
             p.box("Groove", x - .75, x + .75, s * 1.195 - .002, s * 1.195 + .002, .95, 1.3, 0)
@@ -1872,10 +1924,10 @@ def m_hall_tender(c):  # flush sides, curling out at the top
                 p.box("Black", x - .68 + k * .11, x + .68 - k * .11, s * 1.24 - .05, s * 1.24 + .05, 1.5 - k * .04, 1.535 - k * .04, .004)
         p.tube("Steel", [(3.55, s * 1.3, 1.8), (3.6, s * 1.3, 3.1)], .022)
         p.box("Black", 3.1, 3.6, s * 1.2 - .14, s * 1.2 + .14, .72, .77, .01)
-    p.box("Paint", -3.8, -3.72, -1.34, 1.34, 1.7, 3.5, .012)
+    p.box("Paint", -3.8, -3.74, -1.34, 1.34, 1.7, 3.66, .012)
     p.box("Paint", 3.4, 3.46, -1.3, 1.3, 1.7, 2.7, .012)
     p.box("CoalHeap", -1.3, 3.35, -1.28, 1.28, 1.75, 3.1, .1)
-    p.box("Paint", -3.74, -1.3, -1.3, 1.3, 1.7, 3.3, .02)
+    p.box("Paint", -3.74, -1.3, -1.3, 1.3, 1.7, 3.34, .02)
     p.box("Paint", -1.36, -1.28, -1.3, 1.3, 3.2, 3.75, .012)
     p.lathe("Paint", (-3.1, 0, 3.3), [(.32, 0), (.32, .1), (.27, .15), (0, .15)], "z", 24)
     for s in (-1, 1):
