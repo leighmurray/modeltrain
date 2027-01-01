@@ -35,6 +35,7 @@ const City = preload("res://scripts/city.gd")
 const Stories = preload("res://scripts/stories.gd")
 const Settings = preload("res://scripts/settings.gd")
 const Upkeep = preload("res://scripts/upkeep.gd")
+const Clouds = preload("res://scripts/clouds.gd")
 const Water = preload("res://scripts/water.gd")
 const Tunnels = preload("res://scripts/tunnels.gd")
 
@@ -77,6 +78,7 @@ var water: ShaderMaterial
 var stories: Stories
 var upkeep: Upkeep
 var supply: Water
+var clouds: Clouds
 var alpine: Alpine
 var flying: Flying
 var tide: Tide
@@ -232,6 +234,9 @@ func _ready() -> void:
 	weather = Weather.new()
 	add_child(weather)
 	weather.setup(self)
+	clouds = Clouds.new()
+	add_child(clouds)
+	clouds.setup(self)
 	shop = Shop.new()
 	add_child(shop)
 	shop.setup(self)
@@ -1400,6 +1405,7 @@ func _take_picture(delta: float) -> void:
 ## Time has been stopped: only looking about goes on.
 func _still(delta: float) -> void:
 	_place_camera(delta)
+	clouds.hang(delta)
 	_show_way_back(delta)
 	note_time -= delta
 	note.visible = note_time > 0.0
@@ -1458,6 +1464,7 @@ func _process(delta: float) -> void:
 	elif sun.light_color == Color.WHITE:
 		_apply_evening()
 	_place_camera(delta)
+	clouds.run(delta)
 	if save_in > 0.0:
 		save_in -= delta
 		if save_in <= 0.0:

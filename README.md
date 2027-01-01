@@ -91,6 +91,9 @@ tank. Crews see to it themselves. If you are driving and let it run dry, the ste
 
 ## Seasons and weather
 
+Cotton-wool clouds drift over the tables with their shadows below them, thin out when they come between you and what you are looking
+at, and turn grey for rain. **Options > World > Clouds** shows them, keeps only the shadows, or puts them away.
+
 Under **Options** the season can be spring, summer, autumn or winter, or left to turn (about six minutes each), and the weather
 fine, misty, wet or stormy, or left to change (mist only comes when it is asked for). Wet or snowy rails are slippery, so start gently.
 

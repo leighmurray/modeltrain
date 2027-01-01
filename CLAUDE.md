@@ -46,6 +46,8 @@ before opening a game window on the player's own computer.
   (`duty`, `home` and `called` in `vehicle.gd`; `_standing_by` in `crew.gd`).
 - Where passenger trains go: `_bound` in `crew.gd` picks the station longest without a train; `roads_to` finds the way. `_ways` must see
   every line within reach, or the crews never leave the first table. Measure with the whole of `_props` running.
+- Clouds: `clouds.gd` (shells of fibre over the lumps in `cloud0` to `cloud2`); every out-of-doors shader reads their shadows from
+  `shaders/clouds.gdshaderinc`.
 - People and life: `jobs.gd`, `passengers.gd`, `guards.gd`, `life.gd`, `weather.gd`.
 - Props (people, traffic, boats, scenes) run through `_props` in `main.gd`, 15 times a second in stop-motion. The browser renderer
   has no depth of field, so `shaders/tiltshift.gdshader` does the lens.

@@ -64,7 +64,9 @@ uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable; // cloud, spe
 // radius, angle where the tunnel starts, and its length. Zero length switches this off.
 uniform vec4 tunnel = vec4(0.0);
 
+#include "res://shaders/clouds.gdshaderinc"
 varying vec3 wpos;
+varying vec3 shade;
 varying vec3 opos;
 varying vec3 onrm;
 varying vec3 wnrm;
@@ -94,6 +96,7 @@ void vertex() {
 #endif
 	opos = VERTEX;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	shade = outdoors > 0.5 ? under_cloud(wpos) : vec3(1.0);
 	onrm = NORMAL;
 	wnrm = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 }
@@ -176,10 +179,10 @@ void fragment() {
 	c = mix(c, vec3(0.80, 0.85, 0.92) * (0.9 + 0.15 * fine.g), lying);
 	r = mix(r, 0.82, lying);
 	m *= 1.0 - lying;
-	ALBEDO = c * day;
+	ALBEDO = c * day * shade;
 	ROUGHNESS = r;
 	METALLIC = m;
-	SPECULAR = specular * day;
+	SPECULAR = specular * day * shade.g;
 	CLEARCOAT = clearcoat * day * (1.0 - clamp(dirt + d, 0.0, 1.0)) * (1.0 - lying);
 	CLEARCOAT_ROUGHNESS = 0.12;
 	EMISSION = glow.rgb * glow_energy;

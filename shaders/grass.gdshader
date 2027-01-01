@@ -16,7 +16,9 @@ uniform ivec2 size = ivec2(326, 170);
 uniform int pools = 0;              // tables cut low, and the level of the water on each
 uniform vec4 pool_at[9];
 uniform float pool_y[9];
+#include "res://shaders/clouds.gdshaderinc"
 varying float up;
+varying vec3 shade;
 varying vec3 world;
 varying flat float who;
 
@@ -51,6 +53,7 @@ void vertex() {
 		VERTEX.y += y / max(length(MODEL_MATRIX[1].xyz), 0.01);
 	}
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	shade = under_cloud(world);
 }
 
 void fragment() {
@@ -62,6 +65,7 @@ void fragment() {
 	c = mix(c, who < 0.03 ? vec3(0.85, 0.82, 0.78) : vec3(0.80, 0.60, 0.06), season_bloom * step(who, 0.055) * smoothstep(0.45, 0.75, up));
 	c *= mix(1.0, 0.70, season_wet);
 	c = mix(c, vec3(0.78, 0.84, 0.92), season_snow * (0.30 + 0.62 * step(0.35, who)) * smoothstep(0.1, 0.6, up + n * 0.4));
+	c *= shade;
 	ALBEDO = c;
 	ROUGHNESS = 0.85;
 	SPECULAR = 0.2;

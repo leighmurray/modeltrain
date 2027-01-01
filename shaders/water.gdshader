@@ -11,6 +11,7 @@ uniform float clear = 0.0;           // a shallow sea over sand
 uniform sampler2D land_h : filter_nearest, repeat_disable;
 uniform vec2 origin = vec2(0.0);
 uniform ivec2 size = ivec2(1);
+#include "res://shaders/clouds.gdshaderinc"
 varying vec3 w;
 varying vec2 board;
 vec2 bottom(vec2 p) {          // how high the sand is, and how steep
@@ -60,4 +61,7 @@ void fragment() {
 	ALBEDO = mix(ALBEDO, mix(vec3(0.30, 0.40, 0.46), vec3(0.78, 0.84, 0.92), drift), ice);
 	ROUGHNESS = mix(ROUGHNESS, mix(0.16, 0.85, drift), ice);
 	ALPHA = mix(ALPHA, 1.0, ice);
+	vec3 shade = under_cloud(w);
+	ALBEDO *= shade;
+	SPECULAR *= shade.g;
 }

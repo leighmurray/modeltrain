@@ -1237,6 +1237,7 @@ func _initialize() -> void:
 		await _harbour(m)
 	if half.is_empty() or half.has("tools"):
 		await _tools(m)
+		_clouds(m)
 	if half.is_empty() or half.has("city"):
 		await _city(m)
 	if half.is_empty() or half.has("coast"):
@@ -1884,6 +1885,10 @@ func _airfield(m) -> void:
 	m.flying.run(0.01)
 	for p in m.flying.planes.values():
 		p.rest = 9999.0
+	for i in 15 * 400:                       # any that went up by itself meanwhile comes home first
+		if m.flying.busy == null and not m.flying.planes.values().any(func(p): return p.away):
+			break
+		m.flying.run(1.0 / 15.0)
 	for plane in m.scenery.of("rapide") + m.scenery.of("autogiro") + m.scenery.of("tiger_moth"):
 		var id: int = plane.id
 		var kind: String = "%s at %d" % [plane.kind, plane.x]
@@ -2149,6 +2154,37 @@ func _mountain(m) -> void:
 	ok(m.alpine.alps() and m.scenery.of("chalet").size() > 5 and Tunnels.stretches(m.plan.edges[e]).size() == 2, "and all of it is saved")
 	m.add_mountain()
 	ok(m.land.boards.size() == 4, "there is only one of it")
+
+
+## Cotton-wool clouds: they drift over the tables with their shadows, and keep out of the way.
+func _clouds(m) -> void:
+	m.start_again("harbour")
+	var c = m.clouds
+	m.weather.sky = 0
+	m.weather.settle()
+	m.set_view(0)
+	m.cam.look_at_from_position(Vector3(120, 330, 700), Vector3(120, 0, 300))
+	for i in 120:
+		c.run(DT)
+	var up: Array = c.shown.values().filter(func(s): return s.node.visible)
+	ok(up.size() >= 5 and up.size() <= 24, "there are clouds over the tables (%d)" % up.size())
+	ok(up.all(func(s): return s.node.position.y > 80.0), "above the mountain and the aeroplanes")
+	var was: float = c.drift.x
+	var key = c.shown.keys()[0]
+	var x: float = c.shown[key].node.position.x
+	c.run(1.0)
+	ok(c.drift.x > was and absf(c.shown[key].node.position.x - x - (c.drift.x - was)) < 0.01 if c.shown.has(key) else true, "and they drift")
+	var map: Image = c._shadows()
+	var k: Dictionary = c.clouds[4]
+	var q: Vector2 = Vector2(fposmod(k.at.x, c.PATCH.x), fposmod(k.at.y, c.PATCH.y)) / c.PATCH * Vector2(c.SIZE)
+	ok(map.get_pixelv(Vector2i(q)).r > 0.8, "each with a shadow of its own")
+	var eye := Vector3(0, 200, 0)
+	m.cam.look_at_from_position(eye, Vector3(1, 0, 0))
+	ok(c._clear(Vector3(0, 90, 0), 30.0) < 0.05 and c._clear(Vector3(300, 90, 0), 30.0) > 0.95, "one that is in the way is pulled thin")
+	m.settings.p.clouds = 0
+	c.run(DT)
+	ok(c.shown.is_empty() and c.told.cloud_at.z == 0.0, "and they can be put away")
+	m.settings.p.clouds = 2
 
 
 ## The engineers: wear and mending, the plough, and the breakdown crane.

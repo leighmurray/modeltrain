@@ -76,6 +76,7 @@ const TABLE := {
 	"BarnRed": ["7a3226", 0.8, 0.0, {"map": "wood", "tile": 6.0, "grime": 0.5}],
 	"CreamWall": ["d5c9a8", 0.85, 0.0, {"grime": 0.45}], "Straw": ["b59a55", 0.95, 0.0, {"grime": 0.3}],
 	"Sack": ["8d7a58", 0.95, 0.0, {"grime": 0.3}], "Wool": ["d8d1bf", 1.0, 0.0, {"grime": 0.3}],
+	"Mown": ["7d9a45", 0.95, 0.0, {"map": "ground", "tile": 5.0, "grime": 0.2}],
 	"Limewash": ["e6e1d2", 0.9, 0.0, {"grime": 0.38, "dust": 0.2, "dust_top": 1.8}], "WashBlue": ["8fa9bd", 0.9, 0.0, {"grime": 0.38}],
 	"WashYellow": ["dcc27c", 0.9, 0.0, {"grime": 0.38}], "TarBoard": ["2c2a28", 0.8, 0.0, {"map": "wood", "tile": 6.0, "grime": 0.35}],
 	"Thatch": ["8f7a50", 1.0, 0.0, {"map": "wood", "tile": 2.2, "grime": 0.7, "normal_depth": 1.8}], "ThatchRidge": ["a58e5c", 1.0, 0.0, {"map": "wood", "tile": 2.0, "grime": 0.5}],

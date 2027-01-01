@@ -16,7 +16,7 @@ const KEYS := [["More steam", KEY_UP], ["Less steam", KEY_DOWN], ["Reverser back
 
 var game
 # what this computer is set to
-var p := {"detail": 2, "edges": 2, "shadows": 2, "sharp": 100.0, "grass": 2, "bright": 100.0, "all": 100.0, "Trains": 100.0, "World": 100.0, "Hands": 100.0,
+var p := {"detail": 2, "edges": 2, "shadows": 2, "sharp": 100.0, "grass": 2, "clouds": 2, "bright": 100.0, "all": 100.0, "Trains": 100.0, "World": 100.0, "Hands": 100.0,
 	"hush": true, "size": 100.0, "look": 100.0, "zoom": 100.0, "flip": false}
 var keys := {}                # the key as first set -> the one the player has chosen
 var panel: PanelContainer
@@ -301,6 +301,7 @@ func _world(g: Control) -> void:
 	game.sky_button = _switch(g, "Weather", func(): return game.weather.sky_text(), func():
 		game.weather.next_sky()
 		game.changed())
+	_switch(g, "Clouds", func(): return ["Off", "Shadows only", "Shown"][p.clouds], func(): set_to("clouds", (p.clouds + 2) % 3))
 	game.crash_button = _switch(g, "Crashes", func(): return "On" if game.railway.derailing else "Off", game.toggle_crashes)
 	game.motion_button = _switch(g, "Movement", func(): return ["Smooth", "Props stop-motion", "All stop-motion"][game.motion], func():
 		game.motion = (game.motion + 1) % 3

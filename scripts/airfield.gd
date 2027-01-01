@@ -159,8 +159,8 @@ static func _mow(land) -> void:
 			var stripe := posmod(floori((p.y + 40.0) / 3.0), 2) == 0
 			var much := (150 if stripe else 190) if on else 215
 			land.mask[k] = mini(land.mask[k], much)
-			if p.distance_to(Vector2(455, 13)) < 9.6:          # kept close round the circle and the name
-				land.mask[k] = 46
+			if p.distance_to(Vector2(455, 13)) < 10.2:         # nothing stands up in the circle, or the name could not be read
+				land.mask[k] = 0
 
 
 static func _plant(game, r: RandomNumberGenerator, kind: String, p: Vector2, scale: float) -> void:

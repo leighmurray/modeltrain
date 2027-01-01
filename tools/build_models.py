@@ -112,9 +112,9 @@ class Part:
         self.take(t, mat, True, True, 60)
 
     def prism(self, mat, outline, a, b, axis="x", bevel=0.0, sharp=30):
-        """Extrude an outline [(across, up)] along x or y."""
+        """Extrude an outline [(across, up)] along x or y, or one seen from above, [(x, y)], along z."""
         t = bmesh.new()
-        put = (lambda s, p, u: (s, p, u)) if axis == "x" else (lambda s, p, u: (p, s, u))
+        put = (lambda s, p, u: (s, p, u)) if axis == "x" else (lambda s, p, u: (p, s, u)) if axis == "y" else (lambda s, p, u: (p, u, s))
         ends = [[t.verts.new(put(s, p, u)) for p, u in outline] for s in (a, b)]
         t.faces.new(ends[0]), t.faces.new(ends[1])
         n = len(outline)
@@ -2562,9 +2562,9 @@ def m_point_lever(c):  # stands beside a set of points; X runs along the track, 
     a.done()
     w = Part(c, "Arrow", (0, .62, 2.16))  # points the way a train will go
     out = [(1.0, 0), (.38, .42), (.38, .15), (-.85, .15), (-.85, -.15), (.38, -.15), (.38, -.42)]
-    w.prism("Black", [(x * 1.09 + (.02 if x > 0 else -.02), y * 1.22) for x, y in out], -.05, .03, "z", .005)
-    w.prism("White", out, .02, .06, "z", .005)
-    w.prism("White", out, -.08, -.04, "z", .005)
+    w.prism("Black", [(x * 1.09 + (.02 if x > 0 else -.02), y * 1.22) for x, y in out], -.05, .03, "y", .005)
+    w.prism("White", out, .02, .06, "y", .005)
+    w.prism("White", out, -.08, -.04, "y", .005)
     w.done()
 
 
@@ -3787,11 +3787,8 @@ def m_balloon(c):
 def m_landing_circle(c):
     """The white circle in the middle of the field, with the name of the place to be read from the air, all level with the turf."""
     p = Part(c, "Chalk")
-    for i in range(48):
-        a, b = TAU * i / 48, TAU * (i + 1) / 48
-        if abs(math.sin((a + b) / 2)) < .2:
-            continue
-        p.prism("Limewash", [(r * math.cos(t), r * math.sin(t)) for r, t in ((9.0, a), (9.0, b), (8.2, b), (8.2, a))], .02, .1, "z", 0)
+    p.cyl("Mown", (0, 0, .02), 9.6, .06, seg=72)
+    p.lathe("Limewash", (0, 0, 0), [(8.25, .05), (8.25, .1), (9.05, .1), (9.05, .05)], "z", 96)
     t_ = Part(c, "Words")
     curve = bpy.data.curves.new("words", "FONT")
     curve.body, curve.size, curve.align_x, curve.align_y, curve.resolution_u, curve.offset = "LARKFIELD", 4.5, "CENTER", "CENTER", 3, .1
@@ -5184,6 +5181,58 @@ def m_bandstand(c):
     p.done()
 
 
+def cloud(c, seed, long):
+    """Cotton wool, after photographs of clouds made from cushion stuffing and hung on thread: handfuls pulled into lumps, nearly
+    flat below. The game draws the loose fibres; the depth of each hollow is in the vertex colours."""
+    from mathutils import noise
+    from mathutils.bvhtree import BVHTree
+    r, K = random.Random(seed), 20.0  # shaped small, where the remesher is happy, and then blown up
+    p = Part(c, "Body")
+    lumps = []
+    for k in range(int(9 * long)):  # the heap, highest in the middle
+        x = r.uniform(-.62, .62) * long
+        f = 1 - (x / (.78 * long)) ** 2
+        s = r.uniform(.17, .25) * (.55 + .6 * f)
+        lumps.append([(x, r.uniform(-.24, .24) * f, s * .62 + r.uniform(0, .26) * f, s * r.uniform(1, 1.25), s, s * r.uniform(.8, 1))])
+    for k in range(int(26 * long)):  # smaller ones bulging out of it
+        q = r.choice(lumps[:int(9 * long)])[0]
+        a, b = r.uniform(0, TAU), r.uniform(-.1, 1.2)
+        s = q[4] * r.uniform(.32, .55)
+        lumps.append([(q[0] + q[3] * .92 * math.cos(a) * math.cos(b), q[1] + q[4] * .92 * math.sin(a) * math.cos(b), max(s * .5, q[2] + q[5] * .92 * math.sin(b)), s, s, s * .9)])
+    for k in range(7):  # a layer that joins them underneath
+        x = (k / 6 - .5) * 1.15 * long
+        lumps.append([(x, r.uniform(-.06, .06), .09, .2, .2 * (1.15 - abs(k / 3 - 1) * .6), .085)])
+    flesh(p, lumps, lambda q: "White", .022, 3000, .022, 2)
+    for v in p.bm.verts:
+        v.co *= K
+    p.done()
+    me = p.mesh
+    tree = BVHTree.FromPolygons([v.co for v in me.vertices], [f.vertices for f in me.polygons])
+    rays = []
+    for k in range(40):
+        z = 1 - (k + .5) / 20
+        a = k * 2.39996
+        rays.append(Vector((math.cos(a) * math.sqrt(1 - z * z), math.sin(a) * math.sqrt(1 - z * z), z)))
+    col = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
+    for v in me.vertices:
+        on = [d for d in rays if d.dot(v.normal) > .1]
+        o = sum(d.dot(v.normal) * (1 if (hit := tree.ray_cast(v.co + v.normal * .15, d, 7.0)[3]) is None else .8 * hit / 7.0) for d in on) / sum(d.dot(v.normal) for d in on)
+        col.data[v.index].color = (o, o, o, 1)
+    me.color_attributes.active_color_index = 0
+
+
+def m_cloud0(c):
+    cloud(c, 11, 1.25)
+
+
+def m_cloud1(c):
+    cloud(c, 5, .95)
+
+
+def m_cloud2(c):
+    cloud(c, 23, 1.6)
+
+
 def player(c, k, at, face, what):
     """One of a town band in navy and peaked caps, with the origin at the feet."""
     p = Part(c, "Player%d" % k, at)
@@ -5233,7 +5282,7 @@ def player(c, k, at, face, what):
         p.tube("Wood", [(.42, -.2, 1.3), (.34, -.3, 1.12)], .012, 6)
         p.ball("Wool", (.34, -.3, 1.1), .045, sub=1)
     else:
-        p.tube("White", [(.4, .2, 1.5), (.6, .24, 1.72)], .008, 5)
+        p.tube("White", [(.4, .2, 1.5), (.64, .24, 1.74)], .011, 5)
     p.bm.transform(turn)
     p.done()
 
@@ -5243,6 +5292,14 @@ def m_band(c):
     for k, (a, what) in enumerate((((-2.1), "cornet"), (-1.25, "cornet"), (-.4, "trombone"), (.45, "bass"), (1.3, "drum"), (2.1, "cornet"))):
         player(c, k, (1.55 * math.sin(a), 1.55 * math.cos(a), 0), -PI / 2 - a, what)
     player(c, 6, (0, -1.15, 0), PI / 2, "baton")
+    p = Part(c, "Stand")  # his music, on a stand
+    p.tube("Iron", [(0, -.5, .05), (0, -.5, 1.02)], .018, 6)
+    for a in (.5, 2.6, 4.7):
+        p.tube("Iron", [(0, -.5, .2), (.24 * math.cos(a), -.5 + .24 * math.sin(a), .02)], .014, 5)
+    p.prism("Teak", [(-.66, .98), (-.64, .96), (-.38, 1.2), (-.4, 1.22)], -.26, .26)
+    for s in (-1, 1):
+        p.prism("PaperCream", [(-.645, 1.005), (-.415, 1.217), (-.42, 1.227), (-.65, 1.015)], *sorted((s * .012, s * .2)))
+    p.done()
 
 
 # --- the engineers' trains, and the gang that looks after the track -------------
@@ -5772,7 +5829,7 @@ def export():
         folded = [(o, fold(o, slots)) for o in c.objects if c.name not in WHOLE]
         bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, c.name + ".glb"), export_format="GLB",
                                   use_selection=True, export_animations=False,
-                                  export_vertex_color="ACTIVE" if c.name.startswith("ballast") else "NONE")
+                                  export_vertex_color="ACTIVE" if c.name.startswith(("ballast", "cloud")) else "NONE")
         print("MODEL", c.name, sum(len(o.data.loop_triangles) or (o.data.calc_loop_triangles() or len(o.data.loop_triangles)) for o in c.objects))
         for o, was in folded:
             if was:

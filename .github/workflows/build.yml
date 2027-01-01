@@ -53,7 +53,7 @@ jobs:
           bad=0
           for p in $parts; do
             cat $p.log
-            if [ "$(cat $p.code)" != 0 ]; then
+            if [ "$(cat $p.code)" != 0 ] || grep -q "SCRIPT ERROR" $p.log; then
               bad=1
               echo "::error::$p: $(grep -m3 'FAIL\|SCRIPT ERROR' $p.log | tr '\n' ' ')"      # shown on the run's page
             fi

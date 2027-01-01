@@ -21,6 +21,7 @@ uniform vec4 pool_at[9];
 uniform float pool_y[9];
 uniform vec4 sands = vec4(0.0);      // the table with a tide
 uniform vec4 alps = vec4(0.0);       // the mountain table: darker rock, and snow on the heights all year
+#include "res://shaders/clouds.gdshaderinc"
 varying vec3 wpos;
 varying float slope;
 
@@ -105,6 +106,7 @@ void fragment() {
 	float lying = smoothstep(0.0, 0.30, max(season_snow, high) * 1.15 * (1.0 - 0.8 * swept(wpos)) * (1.0 - smoothstep(0.9 + 0.5 * high, 1.9 + 0.9 * high, slope + (n.g - 0.5) * 0.8)) * mix(0.52, 1.0, line) - 0.26 * f.r - 0.16 * n.g) * step(-0.95, over);
 	ALBEDO = mix(ALBEDO, vec3(0.80, 0.85, 0.93) * (0.90 + 0.16 * f.g), lying);
 	ROUGHNESS = mix(ROUGHNESS, 0.85, lying);
+	ALBEDO *= under_cloud(wpos);
 	NORMAL_MAP_DEPTH = mix(1.2, 0.3, lying);
 	SPECULAR = 0.3;
 }
