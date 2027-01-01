@@ -7,6 +7,9 @@ extends Node3D
 const KINDS := {
 	"station": {"label": "Station", "group": "Railway", "box": [33.0, -12.6, 0.0], "snap": 1.9, "long": 42.0, "role": "station", "reach": 33.0},
 	"halt": {"label": "Halt", "group": "Railway", "box": [12.2, -5.0, 0.0], "snap": 1.9, "role": "station", "reach": 12.0},
+	"platform": {"label": "Long platform", "group": "Railway", "box": [39.0, -3.2, 0.0], "snap": 1.9, "role": "station", "reach": 39.0},
+	"terminus": {"label": "Terminus", "group": "Railway", "box": [22.5, -12.5, 10.4], "flat": true, "lamps": [[-9, 4.2, 8.6, 13.0, 7.0], [9, 4.2, 8.6, 13.0, 7.0], [0, 5.0, 9.6, 10.0, 5.0], [0, 6.0, -9.5, 18.0, 9.0]]},
+	"train_shed": {"label": "Station roof", "group": "", "box": [31.2, -18.2, 18.2], "over": true, "lamps": [[-20, 11.0, 0, 26.0, 13.0], [0, 11.0, 0, 26.0, 13.0], [20, 11.0, 0, 26.0, 13.0]]},
 	"turntable": {"label": "Turntable", "group": "Railway", "box": [11.6, -11.6, 11.6], "round": true, "level": true},
 	"signal_box": {"label": "Signal box", "group": "Railway", "box": [3.6, -2.2, 2.2], "flat": true, "lamps": [[0, 4.4, 0, 7.0, 4.0]]},
 	"signal": {"label": "Signal", "group": "Railway", "box": [0.3, -0.3, 0.3]},
@@ -25,6 +28,10 @@ const KINDS := {
 	"terrace": {"label": "Terrace", "group": "Village", "box": [6.8, -2.5, 2.8], "flat": true, "lamps": [[0, 3.0, 4.5, 8.0, 1.6]]},
 	"inn": {"label": "Inn", "group": "Village", "box": [5.6, -3.1, 4.3], "flat": true, "lamps": [[-3.2, 2.2, 4.6, 8.0, 2.4], [3.2, 2.2, 4.6, 8.0, 2.4]]},
 	"shop": {"label": "Shop", "group": "Village", "box": [3.5, -2.8, 4.1], "flat": true, "lamps": [[0, 2.0, 4.4, 8.0, 2.4]]},
+	"townhouse_red": {"label": "Town house, brick", "group": "Village", "box": [3.7, -3.5, 4.9], "flat": true, "lamps": [[0, 2.2, 4.6, 8.0, 2.4]]},
+	"townhouse_stone": {"label": "Town house, stone", "group": "Village", "box": [4.6, -3.5, 3.8], "flat": true, "lamps": [[0, 2.2, 4.6, 8.0, 2.4]]},
+	"townhouse_white": {"label": "Town house, white", "group": "Village", "box": [3.3, -3.5, 4.9], "flat": true, "lamps": [[0, 2.2, 4.6, 8.0, 2.4]]},
+	"bandstand": {"label": "Bandstand", "group": "Village", "box": [3.1, -3.1, 3.1], "flat": true, "lamps": [[0, 3.2, 0, 8.0, 3.0]]},
 	"church": {"label": "Church", "group": "Village", "box": [6.8, -5.8, 5.8], "flat": true, "lamps": [[4.8, 2.4, 3.4, 8.0, 1.6]]},
 	"barn": {"label": "Barn", "group": "Village", "box": [5.4, -3.0, 4.2], "flat": true},
 	"car": {"label": "Motor car", "group": "Village", "box": [2.1, -0.9, 0.9]},
@@ -166,6 +173,8 @@ func load_rows(rows: Array) -> void:
 
 ## Rebuild what depends on everything at once.
 func refresh() -> void:
+	if game.land.hush:
+		return
 	_plant()
 	_gather()
 	_string_wires()
@@ -179,6 +188,9 @@ func add(kind: String, x: float, z: float, turn: float, extra := {}) -> Dictiona
 	next_id = maxi(next_id, i.id) + 1
 	if spec.get("role", "") == "station" and i.name == "":
 		i.name = _new_name()
+		for o in items.values():          # a platform beside another belongs to the same station
+			if kind == "platform" and o.kind in ["platform", "station"] and Vector2(o.x - x, o.z - z).length() < 50.0:
+				i.name = o.name
 	items[i.id] = i
 	sorted.clear()
 	if spec.get("many", false):
@@ -263,6 +275,17 @@ func _stand(i: Dictionary) -> void:
 		game._lamp(n, Vector3(l[0], l[1], l[2]), l[3], l[4])
 	if i.kind == "station":
 		_dress_station(n, i.name)
+	elif i.kind == "platform":
+		for x in [-30.0, 0.0, 30.0]:
+			_name_board(n, i.name, Vector3(x, 1.75, -2.7))
+		for x in [-34.0, -22.0, -10.0]:
+			game._put("platform_lamp", Vector3(x, 1.75, -2.4), 0.0, n)
+			game._lamp(n, Vector3(x, 5.0, -2.2), 12.0, 6.0)
+	elif i.kind == "terminus":
+		game._box(n, Vector3(0, 7.2, 8.36), Vector3(5.5, 1.1, 0.1), "BoatBlue")
+		game._sign(n, i.name if i.name != "" else "CENTRAL", Vector3(0, 7.2, 8.43), 0.0152, Color("f6e7b8"))
+		for s in [-1.0, 1.0]:
+			game._sign(n, "CENTRAL  STATION", Vector3(9.0 * s, 6.05, 6.72), 0.0075, Color("26221d"))
 	elif i.kind == "inn":
 		game._sign(n, INNS[i.id % INNS.size()], Vector3(0, 3.46, 2.95), 0.0075, Color("f0cf86"))
 		for s in [-1.0, 1.0]:
@@ -392,11 +415,15 @@ func _gather() -> void:
 ## Set everything back on the ground after the land has changed.
 ## Trees and wires again, after many were added or taken away at once.
 func replant() -> void:
+	if game.land.hush:
+		return
 	_plant()
 	_string_wires()
 
 
 func settle() -> void:
+	if game.land.hush:
+		return
 	for id in nodes:
 		nodes[id].transform = place(items[id])
 	refresh()
@@ -494,6 +521,8 @@ func under(p: Vector2, margin := 0.4) -> int:
 	var best := -1
 	var least := INF
 	for i in items.values():
+		if KINDS[i.kind].has("over"):
+			continue
 		var b: Array = KINDS[i.kind].box
 		var q := local(i, p)
 		if i.kind == "fence":
@@ -516,6 +545,8 @@ func fits(kind: String, at: Vector2, turn: float) -> String:
 		return "There is no room for it there"
 	if KINDS[kind].has("float") and game.land.at(at.x, at.y) > game.land.water(game.land.table_at(at)) - 0.5:
 		return "It needs deeper water"
+	if KINDS[kind].has("over"):
+		return ""
 	var big: bool = b[0] > 1.5
 	var step := 1.0 if big else 0.5
 	var x: float = -b[0]
@@ -534,7 +565,7 @@ func fits(kind: String, at: Vector2, turn: float) -> String:
 	if big:
 		for i in items.values():
 			var o: Array = KINDS[i.kind].box
-			if o[0] <= 1.5:
+			if o[0] <= 1.5 or KINDS[i.kind].has("over"):
 				continue
 			var other := local(i, at + Vector2(0, (b[1] + b[2]) / 2.0).rotated(-turn))
 			if KINDS[kind].has("round"):

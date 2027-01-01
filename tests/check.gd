@@ -1144,6 +1144,8 @@ func _initialize() -> void:
 		await _harbour(m)
 	if half.is_empty() or half.has("tools"):
 		await _tools(m)
+	if half.is_empty() or half.has("city"):
+		await _city(m)
 	print("%d failed" % fails)
 	quit(1 if fails else 0)
 
@@ -1241,7 +1243,7 @@ func _third(m) -> void:
 
 ## The harbour line: height, bridges, and a train all the way there and back.
 func _harbour(m) -> void:
-	m.start_again("harbour")
+	m.start_again("port")
 	var plan = m.plan
 	var land = m.land
 	passenger = m.railway.trains[0].cars.duplicate()
@@ -1285,7 +1287,7 @@ func _harbour(m) -> void:
 	_slopes(m)
 	_stories(m)
 	# all of it comes back from a saved game
-	m.start_again("harbour")
+	m.start_again("port")
 	var kept: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
 	var deck: float = plan.up(11, 200.0)
 	m.start_again("bare")
@@ -1600,7 +1602,7 @@ func _tools(m) -> void:
 	m.take_table(Vector2i(0, 1))
 	ok(land.deep.size() == 1, "a deep table can be taken away")
 	# under the viaduct
-	m.start_again("harbour")
+	m.start_again("port")
 	var best := ""
 	var under := {}
 	for x in range(176, 236, 3):
@@ -1623,3 +1625,62 @@ func _tools(m) -> void:
 				hits += 1
 				print("      in the road: ", hit.position, " ", hit.collider.get_path())
 		ok(hits == 0, "and no pier stands in it")
+
+
+## The great station: four platforms that are all one place, and five trains that can find their way to it.
+func _city(m) -> void:
+	m.start_again("harbour")
+	var plan = m.plan
+	var faces: Array = m.scenery.of("platform")
+	ok(m.land.boards.size() == 4 and m.railway.trains.size() == 5 and faces.size() == 4, "the city has a table of its own, and a train waiting")
+	ok(faces.all(func(i): return m.jobs.head(i) == faces[0].id and i.name == "WESTERMERE"), "its four platforms are one station")
+	var tight := INF
+	var steep := 0.0
+	for e in plan.alive():
+		tight = minf(tight, TrackPlan.tightest(plan.edges[e].pts))
+		steep = maxf(steep, TrackPlan.steepest(plan.edges[e].up, plan.edges[e].len))
+	ok(tight > 29.5 and steep < 0.045, "the way there is neither too sharp nor too steep (%.1f cm, 1 in %d)" % [tight, roundi(1.0 / steep)])
+	await _level_clear(m)
+	# somebody for the city gets off at whichever platform the train comes to
+	var k: Vector2 = Vector2(531, 106.9)
+	var hit: Array = plan.nearest(k, 1.0)
+	var train = m.railway.trains[0]
+	passenger = train.cars.duplicate()
+	lay(m, [[passenger, hit[1], 1, hit[2] + 18.0]])
+	m.jobs.reset()
+	passenger[1].riders = {faces[0].id: 2}
+	m.people.reset()
+	var off := false
+	for i in 60 * 30:
+		m._props(DT)
+		m.jobs.run(0.0)
+		off = off or m.jobs._count(passenger[1].riders) == 0
+	ok(off and m.jobs.carried == 2, "people for the city get off at any platform")
+	# and everybody at work at once
+	m.start_again("harbour")
+	for e in m.engines:
+		e.crew = true
+	var gone := {}
+	var seen := {}
+	for i in 60 * 110:
+		m.crew.run(DT)
+		m.railway.step(DT)
+		m._pose_all()
+		m._props(DT)
+		for e in m.engines:
+			gone[e] = gone.get(e, 0.0) + absf(e.speed) * DT
+			if e.body.global_position.x > 380.0:
+				seen[e] = true
+	ok(not m.railway.is_wrecked() and m.railway.trains.size() == 5 and gone.values().max() > 600.0 and gone.values().min() > 60.0, "five crews share the whole line (%s cm)" % [gone.values().map(func(x): return int(x))])
+	ok(not seen.is_empty(), "with %d of them in the city at one time or another" % seen.size())
+	var kept: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
+	m.start_again("bare")
+	m.from_dict(kept)
+	ok(m.land.boards.size() == 4 and m.railway.trains.size() == 5 and m.scenery.of("terminus").size() == 1, "and all of it is saved")
+	# on to a harbour that is there already
+	m.start_again("port")
+	m.add_city()
+	ok(m.land.boards.size() == 4 and m.railway.trains.size() == 5, "the city can be joined on to a harbour")
+	m.start_again("elderwick")
+	m.add_city()
+	ok(m.land.boards.size() == 1, "but not to a layout without one")

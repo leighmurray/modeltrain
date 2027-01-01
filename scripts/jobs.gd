@@ -76,6 +76,16 @@ func places(role: String) -> Array:
 	return out
 
 
+## The platforms of one station share its name; the first of them stands for all.
+func head(s: Dictionary) -> int:
+	if s.kind != "platform" or s.name == "":
+		return s.id
+	for o in game.scenery.of("station") + game.scenery.of("platform"):
+		if o.name == s.name:
+			return o.id
+	return s.id
+
+
 func title(id: int) -> String:
 	if not game.scenery.items.has(id):
 		return "?"
@@ -192,7 +202,9 @@ func _new_person() -> void:
 	if s.size() < 2:
 		return
 	var a: Dictionary = s.pick_random()
-	var others := s.filter(func(i): return i.id != a.id)
+	var others := s.filter(func(i): return head(i) == i.id and i.id != head(a))
+	if others.is_empty():
+		return
 	if not waiting.has(a.id):
 		waiting[a.id] = {}
 	if _count(waiting[a.id]) >= CROWD:
@@ -217,7 +229,7 @@ func busy(t) -> bool:
 
 func _next_move(v, s: Dictionary, reopen := false) -> String:
 	for d in v.riders:
-		if d == s.id or not game.scenery.items.has(d):
+		if d == head(s) or not game.scenery.items.has(d):
 			return "off"
 	if (reopen or not game.guards.shut(v)) and _count(waiting.get(s.id, {})) > 0 and _count(v.riders) < v.spec.seats:
 		return "on"
@@ -237,12 +249,12 @@ func _board(v, delta: float) -> void:
 		working[v] = 0.0
 		if what == "off":
 			for d in v.riders.keys():
-				if d == s.id or not game.scenery.items.has(d):
+				if d == head(s) or not game.scenery.items.has(d):
 					v.riders[d] -= 1
 					if v.riders[d] <= 0:
 						v.riders.erase(d)
 					carried += 1
-					var back := Vector2(s.x, s.z) + Vector2(randf_range(-8, 8), -4.1).rotated(-s.turn)
+					var back := Vector2(s.x, s.z) + Vector2(randf_range(-8, 8), maxf(-4.1, Scenery.KINDS[s.kind].box[1] + 1.1)).rotated(-s.turn)
 					game.people.alight(v, d, Vector3(back.x, 1.75 + s.y, back.y))
 					break
 		else:
@@ -448,7 +460,12 @@ func _show_board() -> void:
 		var wagons: String = Vehicle.KINDS[kind].label.to_lower() + ("s" if c.n > 1 else "")
 		rows.append(["%s  for the %s\nfrom the %s\nin %d %s\n%s" % [CARGO[c.cargo].capitalize(), title(c.to), title(c.from), c.n, wagons, state], c.to if c.loaded >= c.n else c.from, kind])
 	for s in places("station"):
-		var n := _count(waiting.get(s.id, {}))
+		if head(s) != s.id:
+			continue
+		var n := 0
+		for o in places("station"):
+			if head(o) == s.id:
+				n += _count(waiting.get(o.id, {}))
 		if n > 0 and places("station").size() > 1:
 			rows.append(["%s     %d waiting" % [title(s.id), n], s.id, ""])
 	var now := str(rows)

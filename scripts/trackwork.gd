@@ -33,6 +33,8 @@ func setup(g) -> void:
 
 
 func rebuild() -> void:
+	if game.land.hush:
+		return
 	for e in made.keys():
 		_drop(e)
 	for e in game.plan.alive():
@@ -44,6 +46,8 @@ func rebuild() -> void:
 
 ## Rebuild some edges, and any that share a turnout with them.
 func touch(which: Array) -> void:
+	if game.land.hush:
+		return
 	var todo := {}
 	for e in which:
 		todo[e] = true
@@ -249,10 +253,13 @@ func _make(id: int) -> void:
 			_row(plain[r.randi() % 2], Vector3(p.x, high, p.y), h * flip, span / TILE, 1, Color.WHITE, plan.grade(id, d) * flip)
 			continue
 		var turn := Transform3D(Basis(Vector3(h.x, 0, h.y), Vector3.UP, Vector3(-h.y, 0, h.x)), Vector3(p.x, high, p.y))
+		var found := {}             # asked once for each third of a centimetre, not for every stone
 		for k in range(0, loose.size(), 16):
 			var at := turn * Vector3(loose[k + 3], loose[k + 7], loose[k + 11])
-			var under: Array = _beneath(Vector2(at.x, at.z), 2.3, id, high)
-			if not under.is_empty():
+			var cell := Vector2i(roundi(at.x * 3.0), roundi(at.z * 3.0))
+			if not found.has(cell):
+				found[cell] = _beneath(Vector2(cell) / 3.0, 2.3, id, high).is_empty()
+			if not found[cell]:
 				continue
 			var b := turn.basis * Basis(Vector3(loose[k], loose[k + 4], loose[k + 8]), Vector3(loose[k + 1], loose[k + 5], loose[k + 9]), Vector3(loose[k + 2], loose[k + 6], loose[k + 10]))
 			stones.append_array([b.x.x, b.y.x, b.z.x, at.x, b.x.y, b.y.y, b.z.y, at.y, b.x.z, b.y.z, b.z.z, at.z, loose[k + 12], loose[k + 13], loose[k + 14], 1.0])

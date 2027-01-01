@@ -23,6 +23,8 @@ func setup(g) -> void:
 ## Put everything where the tables now are.
 func rebuild() -> void:
 	var land = game.land
+	if land.hush:
+		return
 	if frames:
 		frames.queue_free()
 	frames = Node3D.new()

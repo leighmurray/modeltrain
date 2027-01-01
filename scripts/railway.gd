@@ -125,6 +125,8 @@ func _move(t, delta: float) -> void:
 	for o in trains:
 		if o == t or o in ends_on:
 			continue
+		if after.distance_to(o.place(o.length * 0.5)) > o.length * 0.5 + FOUL + 1.0:
+			continue                              # no part of it can be near enough to matter
 		var near: PackedVector3Array = o.spots()
 		for i in near.size():
 			var d := after.distance_to(near[i])

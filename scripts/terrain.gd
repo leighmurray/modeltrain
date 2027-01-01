@@ -26,6 +26,7 @@ var roof := PackedFloat32Array()      # over a tunnel, how high the land must at
 var crown := PackedFloat32Array()     # and how high it may be, so as not to stand above the portal at once; 999 elsewhere
 var cut := PackedByteArray()          # squares cut away for the mouths of tunnels laid in the game
 var recut := false
+var hush := false                     # while a whole layout is being set out, what shows it can wait until the end
 var rim := PackedByteArray()          # squares in from the edge of the tables, up to 4
 var holes := PackedInt32Array()       # corners of the squares cut away
 var tops := {}                        # table -> its mesh
@@ -249,6 +250,8 @@ func _shape_table(b: Vector2i, style: String) -> void:
 			elif style == "lake":
 				var q := Vector2((i - ACROSS * 0.5) / (ACROSS * 0.33), (j - DEEP * 0.5) / (DEEP * 0.33)).length()
 				h -= 3.6 * smoothstep(1.12, 0.62, q + n.get_noise_2d(i * 1.3, j * 1.3) * 0.55)
+			elif style == "city":                 # levelled long ago
+				h = 0.25 * n.get_noise_2d(i, j) + 0.1
 			elif style == "valley":               # a river wandering from back to front, far below
 				var q := absf(i - ACROSS * 0.5 - 30.0 * sin(j * 0.034 + b.x * 2.0) - 12.0 * sin(j * 0.09))
 				var side := q + 26.0 * n.get_noise_2d(i * 1.2, j * 1.2)
@@ -333,7 +336,8 @@ func _begin() -> void:
 		mask[k * 4 + 3] = 255
 	body.position = Vector3(X0 + (W - 1) * STEP / 2.0, 0, Z0 + (D - 1) * STEP / 2.0)
 	_find_rim()
-	_make_mesh()
+	if not hush:
+		_make_mesh()
 	push()        # the same textures throughout: the ground and grass materials hold on to them
 	solidify()
 
@@ -427,8 +431,21 @@ func _top(b: Vector2i) -> ArrayMesh:
 	return am
 
 
+## Set out a whole layout quietly, and then show it all at once.
+func quiet(on: bool) -> void:
+	hush = on
+	if not on:
+		recut = false
+		_find_holes()
+		_make_mesh()
+		push()
+		solidify()
+
+
 ## Send the heights and mask to the graphics card.
 func push() -> void:
+	if hush:
+		return
 	if recut:
 		recut = false
 		_find_holes()
@@ -452,6 +469,8 @@ func push() -> void:
 
 ## Bring the solid ground for wreckage up to date. Slower, so done when a stroke ends.
 func solidify() -> void:
+	if hush:
+		return
 	var data := height.duplicate()
 	for k in data.size():
 		data[k] /= STEP

@@ -32,14 +32,15 @@ func _draw() -> void:
 	else:
 		_words("ELDERWICK  SIGNAL  BOX", Vector2(size.x / 2.0, 205), 38)
 	for i in game.scenery.items.values():
-		if i.kind in ["station", "halt"]:
+		if i.kind in ["station", "halt", "platform"]:
 			var c := Vector2(i.x, i.z)
-			var w := 33.0 if i.kind == "station" else 12.0
+			var w: float = {"station": 33.0, "platform": 39.0, "halt": 12.0}[i.kind]
 			var quad := PackedVector2Array()
 			for q in [Vector2(-w, -4.5), Vector2(w, -4.5), Vector2(w, 0), Vector2(-w, 0)]:
 				quad.append(to_panel(c + q.rotated(-i.turn)))
 			draw_colored_polygon(quad, Color("a9a08a"))
-			_words(i.name, to_panel(c + Vector2(0, -9.0).rotated(-i.turn)) + Vector2(0, 8) * u, int(22 * maxf(u, 0.75)))
+			if game.jobs.head(i) == i.id:
+				_words(i.name, to_panel(c + Vector2(0, -9.0).rotated(-i.turn)) + Vector2(0, 8) * u, int(22 * maxf(u, 0.75)))
 	var want: Dictionary = game.jobs.wanted()
 	for i in game.jobs.places("goods"):
 		var mid := to_panel(Vector2(i.x, i.z) + Vector2(0, -3.0).rotated(-i.turn))

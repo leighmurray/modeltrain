@@ -154,7 +154,7 @@ func pick(what: String, group := "") -> void:
 		s.value_changed.connect(func(v): brush_size = v)
 		shelf.add_child(s)
 	elif what == "table":
-		for row in [["fields", "Fields"], ["hills", "Hills"], ["lake", "Lake"], ["valley", "Valley"], ["harbour", "Harbour"], ["deep", "Cut one deeper"], ["away", "Take one away"]]:
+		for row in [["fields", "Fields"], ["hills", "Hills"], ["lake", "Lake"], ["valley", "Valley"], ["harbour", "Harbour"], ["city", "City"], ["deep", "Cut one deeper"], ["away", "Take one away"]]:
 			game._plate(shelf, row[1], func(): _choose_land(row[0]), 190 if row[0] in ["away", "deep"] else 120)
 		style = "fields"
 		game.set_view(0)
@@ -168,6 +168,10 @@ func pick(what: String, group := "") -> void:
 func _choose_land(what: String) -> void:
 	if what == "harbour":            # two tables, which have a place of their own
 		game.add_harbour()
+		_show_places()
+		return
+	if what == "city":
+		game.add_city()
 		_show_places()
 		return
 	style = what
@@ -276,7 +280,7 @@ func _ask_new() -> void:
 	for c in shelf.get_children():
 		c.queue_free()
 	hint.text = "Start again? This clears the layout you have now."
-	game._plate(shelf, "Elderwick and the harbour", func(): game.start_again("harbour"), 310)
+	game._plate(shelf, "Elderwick, harbour and city", func(): game.start_again("harbour"), 310)
 	game._plate(shelf, "Elderwick, as first built", func(): game.start_again("elderwick"), 300)
 	game._plate(shelf, "A bare board", func(): game.start_again("bare"), 200)
 	game._plate(shelf, "Keep this one", func(): pick("track"), 200)
@@ -760,7 +764,12 @@ func _propose() -> Dictionary:
 	if from != 0.0 or to != 0.0:
 		var l := TrackPlan.measure(best.pts)
 		var clear := minf(14.0, l / 5.0)       # level through the points, where it leaves another track
-		best.ups = TrackPlan.climb(best.pts, [[clear if a.has("edge") else 3.0, from], [l - (clear if b.has("edge") else 3.0), to]])
+		var marks := [[clear if a.has("edge") else 3.0, from], [l - (clear if b.has("edge") else 3.0), to]]
+		if a.has("edge") and not ha.is_zero_approx():       # off a slope: keep to it until the two are apart
+			var fall: float = game.plan.grade(a.edge, a.along) * (1.0 if game.plan.heading(a.edge, a.along).dot(ha) > 0.0 else -1.0)
+			if absf(fall) > 0.004 and l > 90.0:
+				marks = [[0.0, from], [40.0, from + fall * 40.0], marks[1]]
+		best.ups = TrackPlan.climb(best.pts, marks)
 		best.span = Bridges.needed(best.pts, best.ups, game.land)
 	if tunnelling:
 		best.span = Tunnels.mark(best.span, best.pts, best.ups, game.land)

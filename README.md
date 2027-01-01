@@ -53,10 +53,11 @@ wagons on, they work through the jobs on the board by themselves. Touch any cont
 
 ## The harbour
 
-A new game starts with Elderwick and the harbour: three tables, with four trains. The line climbs out of Elderwick, crosses the
+A new game starts with Elderwick, the harbour and the city: four tables, with five trains. The line climbs out of Elderwick, crosses the
 river on a twelve-arched viaduct, comes down round the bay to the quay at Gull Haven, and runs up the river bank to the mill,
-passing under its own viaduct. Under **Build > New** there is also **Elderwick, as first built**, kept just as it was when the
-project began. The harbour can be joined on to a layout you already have, with **Tables > Harbour**.
+passing under its own viaduct. A branch leaves the long curve above the harbour for the city of Westermere, where four platforms stand
+under a glass roof behind a clock tower that tells the time. Under **Build > New** there is also **Elderwick, as first built**, kept just as it was when the
+project began. The harbour can be joined on to a layout you already have, with **Tables > Harbour**, and then the city with **Tables > City**.
 
 Some things do something when they are clicked: the angler, the wedding, the lorry in trouble, the harbour crane, the boats, and
 one or two that are not so obvious. All of them are in the building tray too.

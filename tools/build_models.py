@@ -3132,6 +3132,256 @@ def m_tree5(c):  # willow, trailing to the ground
     tree(c, 21, 8.5, 1.25, .36, "willow")
 
 
+# --- the big station and its town -------------------------------------------
+
+def m_platform(c):  # one face of a long platform; two stand back to back to make an island
+    p = Part(c, "Platform")
+    H, L, D = 1.75, 39, 3.16
+    p.box("Stone", -L, L, .12, D, -.8, H - .06, .02)
+    for x in span(-L, L - 1.2, 1.2):
+        p.box("Flag", x + .01, x + 1.19, 0, .95, H - .12, H, .02)
+        p.box("White", x + .01, x + 1.19, .03, .17, H - .05, H + .003, 0)
+    p.box("Asphalt", -L, L, .95, D, H - .1, H - .012, .02)
+    p.prism("Asphalt", [(-L, -.2), (-L, H - .02), (-L - 6, .1), (-L - 6, -.2)], .3, D, "y")
+    for x in (-27, -6, 15):  # benches, trolleys and bins
+        p.box("Wood", x - .9, x + .9, 2.45, 2.75, H + .45, H + .5, .01)
+        p.box("Wood", x - .9, x + .9, 2.8, 2.86, H + .6, H + .95, .01)
+        for q in (-.75, .75):
+            p.box("IronPaint", x + q - .03, x + q + .03, 2.45, 2.85, H, H + .45, .01)
+    for x in (-16, 6, 27):
+        p.box("Wood", x - .8, x + .8, 2.1, 2.9, H + .3, H + .38, .01)
+        for q in (-.55, .55):
+            for y in (2.12, 2.88):
+                p.cyl("Iron", (x + q, y, H + .16), .16, .05, "y", seg=12)
+        p.tube("Iron", [(x + .8, 2.2, H + .36), (x + 1.0, 2.2, H + 1.0), (x + 1.0, 2.8, H + 1.0), (x + .8, 2.8, H + .36)], .025, 6)
+        for i, (q, h, m) in enumerate(((-.45, .45, "Trunk"), (0, .6, "Leather"), (.4, .35, "Teak"))):
+            p.box(m, x + q - .2, x + q + .2, 2.2, 2.75, H + .38, H + .38 + h, .02)
+    p.done()
+
+
+def m_train_shed(c):  # a glazed arch over four tracks, 62 cm long; the open end is towards -X
+    W, L0, L1, SPR, RISE = 17.6, -31, 31, 5.6, 10.6
+    def at(t, out=0.0):
+        return ((W + out) * math.cos(t), SPR + (RISE + out) * math.sin(t))
+    p = Part(c, "Ribs")
+    bays = 12
+    for k in range(bays + 1):
+        x = L0 + (L1 - L0) * k / bays
+        o = [at(t) for t in span(0, PI, PI / 36)] + [at(t, -.55) for t in span(PI, 0, -PI / 36)]
+        p.prism("IronPaint", o, x - .11, x + .11)
+        for t in span(PI / 18, PI - PI / 18, PI / 18):  # lacing in the depth of each rib
+            a, b = at(t, -.55), at(t, -.95)
+            p.box("IronPaint", x - .06, x + .06, b[0] - .05, b[0] + .05, b[1] - .05, b[1] + .05, .01)
+        p.tube("IronPaint", [(x, *at(t, -.95)) for t in span(.05, PI - .05, PI / 36)], .07, 6)
+        for s in (-1, 1):  # brick piers, with a stone cap
+            p.box("Brick", x - .5, x + .5, *sorted((s * (W - .45), s * (W + .45))), -1.0, SPR - .2, .03)
+            p.box("Flag", x - .6, x + .6, *sorted((s * (W - .55), s * (W + .55))), SPR - .2, SPR + .05, .03)
+    for t in span(0, PI, PI / 18):  # purlins
+        a = at(t, .02)
+        p.box("IronPaint", L0, L1, a[0] - .05, a[0] + .05, a[1] - .05, a[1] + .05, 0)
+    for k in range(bays):  # arches along the walls, left open so that the trains can be seen
+        x0, x1 = L0 + (L1 - L0) * k / bays, L0 + (L1 - L0) * (k + 1) / bays
+        m, h = (x0 + x1) / 2, (x1 - x0) / 2 - .5
+        o = [(x0 + .5, SPR), (x0 + .5, 2.9)] + [(m + h * math.cos(t), 2.9 + 2.2 * math.sin(t)) for t in span(PI, 0, -PI / 14)] + [(x1 - .5, SPR)]
+        for s in (-1, 1):
+            p.prism("Brick", o, *sorted((s * (W - .3), s * (W + .3))), "y", 0)
+    for t0, t1, m in ((PI / 2 - .2, PI / 2 + .2, "RoofGrey"), (.0, .17, "Slate"), (PI - .17, PI, "Slate")):
+        o = [at(t, .1) for t in span(t0, t1, (t1 - t0) / 8)] + [at(t, .02) for t in span(t1, t0, -(t1 - t0) / 8)]
+        p.prism(m, o, L0 - .2, L1 + .2)
+    p.box("RoofGrey", L0, L1, -1.6, 1.6, SPR + RISE + .1, SPR + RISE + .6, .03)  # the smoke vent along the crown
+    p.prism("RoofGrey", [(-2.0, SPR + RISE + .6), (2.0, SPR + RISE + .6), (0, SPR + RISE + 1.3)], L0 - .2, L1 + .2)
+    for x in (L0, L1):  # a fan of glazing bars across each end
+        for t in span(PI / 12, PI - PI / 12, PI / 12):
+            a, b = at(t, -.3), (5.2 * math.cos(t), SPR + 2.9 + 3.0 * math.sin(t))
+            p.tube("IronPaint", [(x, *a), (x, *b)], .06, 6)
+        p.tube("IronPaint", [(x, 5.2 * math.cos(t), SPR + 2.9 + 3.0 * math.sin(t)) for t in span(0, PI, PI / 24)], .09, 8)
+        p.box("White", x - .12, x + .12, -W + .3, W - .3, SPR + 2.5, SPR + 2.9, .02)
+        p.prism("White", [(-5.2, SPR + 2.9), (5.2, SPR + 2.9), (5.2, SPR + 3.1), (-5.2, SPR + 3.1)], x - .1, x + .1)
+        for y in span(-W + 1.2, W - 1.2, .6):
+            p.prism("White", [(y, SPR + 2.55), (y + .55, SPR + 2.55), (y + .55, SPR + 2.2), (y + .275, SPR + 2.0), (y, SPR + 2.2)], x - .05, x + .05)
+    p.done()
+    p = Part(c, "Glazing")
+    for t0, t1 in ((.17, PI / 2 - .2), (PI / 2 + .2, PI - .17)):
+        t = bmesh.new()
+        n = 20
+        rows = [[t.verts.new((x, *at(t0 + (t1 - t0) * i / n, -.02))) for i in range(n + 1)] for x in (L0, L1)]
+        for i in range(n):
+            t.faces.new((rows[0][i], rows[0][i + 1], rows[1][i + 1], rows[1][i]))
+        p.take(t, "ShedGlass", True, False, 180)
+    p.done()
+
+
+def arched_window(p, x, y, z, w, h, s=-1, mat="Interior"):
+    """Round-headed, in a stone surround; z is the sill."""
+    o = [(x - w, z), (x + w, z), (x + w, z + h)] + [(x + w * math.cos(t), z + h + w * math.sin(t)) for t in span(0, PI, PI / 10)] + [(x - w, z + h)]
+    big = [(x + (u - x) * 1.28, z + (v - z) * 1.05 + .0) for u, v in o]
+    p.prism("Stone", big, *sorted((y, y + s * .10)), "y", 0)
+    p.prism(mat, o, *sorted((y, y + s * .13)), "y", 0)
+    for q in (-.33, .33):
+        p.box("White", x + q * w * 2 - .025, x + q * w * 2 + .025, *sorted((y, y + s * .17)), z, z + h + w * .7, 0)
+    for v in span(z, z + h, h / 3):
+        p.box("White", x - w, x + w, *sorted((y, y + s * .17)), v - .025, v + .025, 0)
+    p.box("Stone", x - w - .15, x + w + .15, *sorted((y, y + s * .25)), z - .15, z, .02)
+
+
+def m_terminus(c):  # the front of a great station, 44 cm wide, with a clock tower; the trains arrive behind
+    p = Part(c, "Building")
+    W, Y0, Y1, H = 21.5, -6.5, 6.5, 11.5
+    p.box("Stone", -W - .1, W + .1, Y0 - .1, Y1 + .1, -1.5, 1.2, .03)
+    p.box("Brick", -W, W, Y0, Y1, 1.1, H, .02)
+    for z, d, h in ((5.9, .18, .3), (H - .25, .3, .45), (H + .2, .45, .2)):
+        p.box("Stone", -W - d, W + d, Y0 - d, Y1 + d, z, z + h, .03)
+    for s in (-1, 1):  # pavilions at the corners, and quoins
+        p.box("Brick", *sorted((s * 15.2, s * (W + .6))), Y0 - .9, Y1 + .4, 0, H + 1.6, .02)
+        p.box("Stone", *sorted((s * 15.0, s * (W + .8))), Y0 - 1.1, Y1 + .6, H + 1.5, H + 2.0, .03)
+        x0, x1 = sorted((s * 15.0, s * (W + .8)))
+        xm, ym = (x0 + x1) / 2, (Y0 + Y1) / 2 - .25
+        t = bmesh.new()  # steep French roofs
+        lo = [t.verts.new(q) for q in ((x0, Y0 - 1.1, H + 2), (x1, Y0 - 1.1, H + 2), (x1, Y1 + .6, H + 2), (x0, Y1 + .6, H + 2))]
+        hi = [t.verts.new(q) for q in ((x0 + 1.6, Y0 + 1.2, H + 5.6), (x1 - 1.6, Y0 + 1.2, H + 5.6), (x1 - 1.6, Y1 - 1.6, H + 5.6), (x0 + 1.6, Y1 - 1.6, H + 5.6))]
+        for i in range(4):
+            t.faces.new((lo[i], lo[(i + 1) % 4], hi[(i + 1) % 4], hi[i]))
+        t.faces.new(hi)
+        p.take(t, "Slate", False, True)
+        p.box("IronPaint", x0 + 1.6, x1 - 1.6, Y0 + 1.2, Y1 - 1.6, H + 5.6, H + 5.75, .02)
+        for x in span(x0 + 1.7, x1 - 1.7, .45):
+            for y in (Y0 + 1.25, Y1 - 1.65):
+                p.tube("IronPaint", [(x, y, H + 5.7), (x, y, H + 6.2)], .03, 4)
+        for z in (1.7, 6.7):
+            for x in (xm - 1.9, xm + 1.9):
+                arched_window(p, x, Y0 - .9, z, .62, 2.1)
+            for y in (-3.6, 0, 3.6):  # down the sides too
+                a, b = sorted((s * (W + .6), s * (W + .72)))
+                p.box("Interior", a, b, y - .6, y + .6, z, z + 2.5, 0)
+                p.box("Stone", *sorted((s * (W + .6), s * (W + .8))), y - .85, y + .85, z - .2, z, .02)
+                p.box("Stone", *sorted((s * (W + .6), s * (W + .8))), y - .85, y + .85, z + 2.5, z + 2.75, .02)
+                for q in (-.2, .2):
+                    p.box("White", *sorted((s * (W + .6), s * (W + .75))), y + q - .025, y + q + .025, z, z + 2.5, 0)
+        for x in (xm - 2.4, xm + 2.4):
+            chimney(p, x, Y1 - 2.6, H + 3, H + 7.6, 4, .6)
+    slates(p, -15.1, 15.1, 0, 6.5, H + .3, 3.4)
+    for i in range(7):  # the long front
+        x = -12.6 + i * 4.2
+        if abs(x) > 3.5:
+            arched_window(p, x, Y0, 6.7, .62, 2.1)
+            p.prism("Brick", [(x - .8, H + .4), (x + .8, H + .4), (x + .8, H + 1.7), (x, H + 2.5), (x - .8, H + 1.7)], Y0 - .1, Y0 + 2.2, "y")
+            p.box("Interior", x - .45, x + .45, Y0 - .16, Y0, H + .8, H + 1.8, .01)
+        arched_window(p, x, Y1, 6.7, .62, 2.1, 1)
+    for x in (-12.6, -8.4, 8.4, 12.6):
+        door(p, x, Y0, .1, .75, 3.0, mat="DoorPaint")
+    # the tower over the way in
+    p.box("Brick", -3.1, 3.1, Y0 - 1.6, Y0 + 4.6, 0, 20.5, .03)
+    for z in (5.9, H + .2, 15.2, 20.3):
+        p.box("Stone", -3.35, 3.35, Y0 - 1.85, Y0 + 4.85, z, z + .45, .03)
+    for x in (-3.1, 3.1):
+        for y in (Y0 - 1.6, Y0 + 4.6):
+            for k in range(16):
+                p.box("Stone", x - .42, x + .42, y - .42, y + .42, .6 + k * 1.24, 1.15 + k * 1.24, .02)
+    o = [(-1.7, 0), (1.7, 0), (1.7, 3.4)] + [(1.7 * math.cos(t), 3.4 + 1.7 * math.sin(t)) for t in span(0, PI, PI / 14)] + [(-1.7, 3.4)]
+    p.prism("Stone", [(u * 1.22, v * 1.06) for u, v in o], Y0 - 1.75, Y0 - 1.6, "y")
+    p.prism("Interior", o, Y0 - 1.8, Y0 - 1.6, "y")
+    for x in (-.85, 0, .85):
+        p.box("DoorPaint", x - .07, x + .07, Y0 - 1.86, Y0 - 1.8, 0, 3.4, .01)
+    p.box("DoorPaint", -1.7, 1.7, Y0 - 1.88, Y0 - 1.8, 3.25, 3.5, .01)
+    p.box("Stone", -2.9, 2.9, Y0 - 1.82, Y0 - 1.6, 6.5, 7.9, .02)  # its name goes here
+    arched_window(p, -1.15, Y0 - 1.6, 8.6, .55, 1.9), arched_window(p, 1.15, Y0 - 1.6, 8.6, .55, 1.9)
+    for s in (-1, 1):  # a stone ring for the clock on every face
+        p.lathe("Stone", (0, Y0 - 1.6 if s < 0 else Y0 + 4.6, 17.9), [(1.75, 0), (2.1, 0), (2.1, s * .18), (1.75, s * .18)], "y", 40)
+        p.lathe("Stone", (s * 3.1, Y0 + 1.5, 17.9), [(1.75, 0), (2.1, 0), (2.1, s * .18), (1.75, s * .18)], "x", 40)
+    t = bmesh.new()
+    lo = [t.verts.new(q) for q in ((-3.5, Y0 - 2, 20.75), (3.5, Y0 - 2, 20.75), (3.5, Y0 + 5, 20.75), (-3.5, Y0 + 5, 20.75))]
+    mid = [t.verts.new(q) for q in ((-1.7, Y0 - .2, 24), (1.7, Y0 - .2, 24), (1.7, Y0 + 3.2, 24), (-1.7, Y0 + 3.2, 24))]
+    hi = [t.verts.new(q) for q in ((-.12, Y0 + 1.38, 29), (.12, Y0 + 1.38, 29), (.12, Y0 + 1.62, 29), (-.12, Y0 + 1.62, 29))]
+    for a, b in ((lo, mid), (mid, hi)):
+        for i in range(4):
+            t.faces.new((a[i], a[(i + 1) % 4], b[(i + 1) % 4], b[i]))
+    t.faces.new(hi)
+    p.take(t, "Slate", False, True)
+    p.lathe("Brass", (0, Y0 + 1.5, 29), [(.1, 0), (.22, .25), (.05, .5), (.03, 1.6), (0, 1.7)], "z", 12)
+    # the glazed canopy along the front, for cabs to draw up under
+    for s in (-1, 1):
+        x0, x1 = sorted((s * 3.4, s * 14.8))
+        p.prism("CanopyGlass", [(Y0 - 3.6, 4.7), (Y0, 5.5), (Y0, 5.55), (Y0 - 3.6, 4.75)], x0, x1)
+        for x in span(x0, x1, .95):
+            p.prism("White", [(Y0 - 3.6, 4.66), (Y0, 5.46), (Y0, 5.6), (Y0 - 3.6, 4.8)], x - .03, x + .03)
+        p.box("White", x0, x1, Y0 - 3.66, Y0 - 3.56, 4.5, 4.85, .02)
+        for x in span(x0 + .6, x1 - .6, (x1 - x0 - 1.2) / 3):
+            p.lathe("IronPaint", (x, Y0 - 3.2, 0), [(.22, 0), (.22, .15), (.13, .25), (.09, .5), (.08, 4.2), (.16, 4.4), (.16, 4.6)], "z", 14)
+    # the concourse behind, level with the platforms
+    p.box("Stone", -17.3, 17.3, Y1, 12.4, -1.0, 1.69, .02)
+    p.box("Asphalt", -17.3, 17.3, Y1, 12.4, 1.68, 1.74, .01)
+    for x in (-9, 9):  # a bookstall and a tea stall
+        p.box("DoorPaint", x - 2.2, x + 2.2, 8.2, 9.8, 1.74, 2.9, .02)
+        p.box("Interior", x - 2.0, x + 2.0, 8.3, 9.7, 2.9, 3.9, 0)
+        p.box("DoorPaint", x - 2.35, x + 2.35, 8.05, 9.95, 3.9, 4.35, .03)
+        for k in range(12):
+            p.box(("PaperCream", "BoatBlue", "WashYellow", "BarnRed")[k % 4], x - 1.9 + k * .32, x - 1.66 + k * .32, 9.78, 9.84, 2.3, 2.75, 0)
+    p.done()
+
+
+def townhouse(c, w, wall, band, doormat, blind, seed):
+    """Three floors of brick over a shop."""
+    p = Part(c, "House")
+    d, h = 3.3, 9.4
+    p.box("Stone", -w - .05, w + .05, -d - .05, d + .05, -1.5, .25, .02)
+    p.box(wall, -w, w, -d, d, .2, h, .01)
+    for z in (3.35, 6.3, h - .2):
+        p.box(band, -w - .08, w + .08, -d - .12, d + .08, z, z + .22, .02)
+    n = max(2, round(w / 1.05))
+    for z in (4.9, 7.75):
+        for i in range(n):
+            x = -w + .95 + (2 * w - 1.9) * i / (n - 1)
+            sash(p, x, z, -d, .4, .72)
+            sash(p, x, z, d, .4, .72, 1)
+    p.box(band, -w - .2, w + .2, -d - .25, d + .2, h, h + .3, .02)
+    slates(p, -w, w, 0, d, h + .25, 2.2)
+    for s in (-1, 1):
+        p.prism(wall, [(-d, h + .2), (d, h + .2), (0, h + 2.4)], *sorted((s * w, s * (w - .14))))
+        chimney(p, s * (w - .5), 0, h + 1.2, h + 4.2, 4, .55)
+    p.box(doormat, -w + .05, w - .05, -d - .18, -d, .1, 2.75, .02)
+    p.box(doormat, -w - .02, w + .02, -d - .32, -d, 2.7, 3.35, .03)
+    for s in (-1, 1):
+        x0, x1 = sorted((s * .65, s * (w - .3)))
+        p.box("Interior", x0, x1, -d - .22, -d, .7, 2.5, 0)
+        for x in span(x0, x1, (x1 - x0) / 3):
+            p.box("White", x - .035, x + .035, -d - .27, -d - .2, .7, 2.5, .005)
+    door(p, 0, -d - .18, .2, .42, 2.2, mat="White")
+    if blind:
+        k = round(w * 3.4)
+        for i in range(k):
+            x0 = -w + .05 + i * (2 * w - .1) / k
+            p.prism("White" if i % 2 else blind, [(-d - .25, 2.78), (-d - 1.5, 2.2), (-d - 1.5, 2.02), (-d - .25, 2.7)], x0, x0 + (2 * w - .1) / k)
+    p.done()
+
+
+def m_townhouse_red(c):
+    townhouse(c, 3.5, "Brick", "Stone", "BoatBlue", "BarnRed", 1)
+
+
+def m_townhouse_stone(c):
+    townhouse(c, 4.4, "StoneWall", "Flag", "DoorPaint", None, 2)
+
+
+def m_townhouse_white(c):
+    townhouse(c, 3.1, "Limewash", "Stone", "BarnRed", "BoatBlue", 3)
+
+
+def m_bandstand(c):
+    p = Part(c, "Stand")
+    ring = [(2.6 * math.cos(TAU * i / 8), 2.6 * math.sin(TAU * i / 8)) for i in range(8)]
+    p.lathe("Stone", (0, 0, -.5), [(0, 0), (3.0, 0), (3.0, 1.1), (2.9, 1.2), (0, 1.2)], "z", 8, 20)
+    for x, y in ring:
+        p.lathe("IronPaint", (x, y, .7), [(.14, 0), (.14, .12), (.07, .25), (.06, 2.9), (.14, 3.05)], "z", 10)
+    for z in (1.1, 1.5):
+        for i in range(8):
+            if i != 5:
+                a, b = ring[i], ring[(i + 1) % 8]
+                p.tube("IronPaint", [(*a, z), (*b, z)], .035, 6)
+    p.lathe("RoofGrey", (0, 0, 3.75), [(3.2, -.05), (3.2, .05), (2.0, .75), (.5, 1.25), (.12, 1.7), (0, 1.75)], "z", 8, 20)
+    p.lathe("Brass", (0, 0, 5.4), [(.05, 0), (.14, .15), (.03, .35), (0, .6)], "z", 10)
+    p.done()
+
+
 def m_tree3_far(c):
     tree(c, 12, 10.5, .62, .15, "birch", 5)
 

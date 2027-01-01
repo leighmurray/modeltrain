@@ -103,7 +103,14 @@ func get_material(name: String, colour := "") -> Material:
 	if cache.has(key):
 		return cache[key]
 	var m: Material
-	if name == "Glass" or name == "CanopyGlass":
+	if name == "ShedGlass":
+		m = StandardMaterial3D.new()
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.albedo_color = Color(0.62, 0.70, 0.72, 0.13)
+		m.roughness = 0.12
+		m.metallic_specular = 0.8
+	elif name == "Glass" or name == "CanopyGlass":
 		m = StandardMaterial3D.new()
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.albedo_color = Color(0.10, 0.12, 0.12, 0.28) if name == "Glass" else Color(0.45, 0.5, 0.48, 0.42)
@@ -221,7 +228,7 @@ func dress(root: Node, liveries := {}) -> void:
 			var src: Material = mi.mesh.surface_get_material(i)
 			var name: String = src.resource_name if src else "Black"
 			mi.set_surface_override_material(i, mix(liveries) if name == "Mix" else get_material(name, liveries.get(name, "")))
-			if name in ["Glass", "CanopyGlass"] and mi.mesh.get_surface_count() == 1:
+			if name in ["Glass", "CanopyGlass", "ShedGlass"] and mi.mesh.get_surface_count() == 1:
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 

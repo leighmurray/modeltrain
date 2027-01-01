@@ -9,7 +9,7 @@ const CAST := {
 	"harbour_crane": [Vector3(0, 4.2, 0), 3.4], "fishing_boat": [Vector3(0, 1.8, 0), 3.4], "puffer": [Vector3(0, 2.2, 0), 5.5],
 	"buoy": [Vector3(0, 0.8, 0), 1.5], "scarecrow": [Vector3(0, 1.3, 0), 1.5],
 }
-const QUIET := ["rowing_boat", "lighthouse", "mill"]      # these only move
+const QUIET := ["rowing_boat", "lighthouse", "mill", "terminus"]      # these only move
 const CATCHES := ["fish", "boot", "fish", "fish", "boot"]
 
 var game
@@ -457,6 +457,41 @@ func _set_lighthouse(a: Dictionary) -> void:
 func _run_lighthouse(a: Dictionary, _delta: float) -> void:
 	a.beam.visible = game.evening > 0.3
 	a.beam.light_energy = 60.0 * game.evening
+
+
+## Four clocks, which tell the time of day on the layout.
+func _set_terminus(a: Dictionary) -> void:
+	a.hands = []
+	var face := StandardMaterial3D.new()
+	face.albedo_texture = load("res://assets/ui/dial_clock.png")
+	face.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	face.roughness = 0.4
+	a.face = face
+	for k in 4:
+		var n := Node3D.new()
+		n.position = Vector3(0, 17.9, 5.0) + Vector3(sin(PI / 2.0 * k), 0, cos(PI / 2.0 * k)) * 3.17
+		n.rotation.y = PI / 2.0 * k
+		a.node.add_child(n)
+		var dial := MeshInstance3D.new()
+		dial.mesh = QuadMesh.new()
+		dial.mesh.size = Vector2.ONE * 3.75
+		dial.material_override = face
+		n.add_child(dial)
+		for row in [[1.35, 0.13], [0.95, 0.19]]:
+			var pivot := Node3D.new()
+			pivot.position.z = 0.06
+			n.add_child(pivot)
+			game._box(pivot, Vector3(0, row[0] / 2.0 - 0.15, 0), Vector3(row[1], row[0] + 0.3, 0.03), "Black")
+			a.hands.append(pivot)
+
+
+func _run_terminus(a: Dictionary, _delta: float) -> void:
+	var hour: float = game.life.hour if game.life.ticking else (20.0 if game.evening_on else 10.25)
+	for k in a.hands.size():
+		a.hands[k].rotation.z = -(fmod(hour, 1.0) if k % 2 == 0 else fmod(hour, 12.0) / 12.0) * TAU
+	a.face.emission_enabled = game.evening > 0.05
+	a.face.emission = Color("ffe2a8")
+	a.face.emission_energy_multiplier = 0.5 * game.evening
 
 
 func _set_mill(a: Dictionary) -> void:

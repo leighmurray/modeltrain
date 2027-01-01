@@ -24,6 +24,7 @@ const Weather = preload("res://scripts/weather.gd")
 const Guards = preload("res://scripts/guards.gd")
 const Passengers = preload("res://scripts/passengers.gd")
 const Harbour = preload("res://scripts/harbour.gd")
+const City = preload("res://scripts/city.gd")
 const Stories = preload("res://scripts/stories.gd")
 const Tunnels = preload("res://scripts/tunnels.gd")
 
@@ -333,12 +334,29 @@ func add_harbour() -> void:
 		say(why)
 		sounds.touch("refuse")
 		return
+	land.hush = true
 	Harbour.build(self, false)
-	works.rebuild()
+	_show_all()
 	Harbour.trains(self)
 	for e in railway.trains[-1].engines() + railway.trains[-2].engines():
 		e.brake = 0.0
 	say("The harbour has been joined on")
+	sounds.touch("hammer")
+	changed()
+
+
+## And the city, on the line from the harbour.
+func add_city() -> void:
+	var why := City.why_not(self)
+	if why != "":
+		say(why)
+		sounds.touch("refuse")
+		return
+	land.hush = true
+	City.build(self)
+	_show_all()
+	City.trains(self)
+	say("The city has been joined on")
 	sounds.touch("hammer")
 	changed()
 
@@ -390,6 +408,7 @@ func take_table(b: Vector2i) -> void:
 ## Build one of the layouts that come with the game.
 func _lay_out(which: String) -> void:
 	_clear_trains()
+	land.hush = true
 	var own := which != "bare"
 	_set_hill(own)
 	if own:
@@ -442,12 +461,16 @@ func _lay_out(which: String) -> void:
 	people.reset()
 	if own:
 		_first_turntable()
-	if which == "harbour":
+	if which in ["harbour", "port"]:          # "port" is the harbour by itself, for the checks
 		Harbour.build(self)
-		works.rebuild()
+		if which == "harbour":
+			City.build(self)
 		Harbour.trains(self)
+		if which == "harbour":
+			City.trains(self)
 		guards.reset()
 		people.reset()
+	_show_all()
 	for e in engines:
 		if not e.crew:
 			e.regulator = 0.0
@@ -457,6 +480,15 @@ func _lay_out(which: String) -> void:
 	life.reset()
 	life.ticking = false
 	evening_on = false
+
+
+## What was set out quietly, all shown at once.
+func _show_all() -> void:
+	land.quiet(false)
+	_tables_changed()
+	works.rebuild()
+	scenery.settle()
+	tables.refresh()
 
 
 ## The layout comes with a turntable in the corner, reached from the west end of the station.
@@ -732,11 +764,16 @@ func _mesh_of(model: String) -> Mesh:
 	return mesh
 
 
+var solids := {}
+
+
 ## Give scenery a solid surface for wreckage to land on.
 func _solid(n: Node) -> void:
 	for m in n.find_children("*", "MeshInstance3D", true, false):
-		var shape: ConcavePolygonShape3D = m.mesh.create_trimesh_shape()
-		shape.backface_collision = true
+		if not solids.has(m.mesh):               # the same shape does for every one of a kind
+			solids[m.mesh] = m.mesh.create_trimesh_shape()
+			solids[m.mesh].backface_collision = true
+		var shape: ConcavePolygonShape3D = solids[m.mesh]
 		var b := StaticBody3D.new()
 		var c := CollisionShape3D.new()
 		c.shape = shape

@@ -26,6 +26,7 @@ var shorts := {}              # points -> how far short of them is clear
 var fresh := 0.0
 var known := 0                # what the track was like when it was last measured
 var turn := 0                 # whose go it is to think
+var claims := {}              # points -> the engine that is to go over them first
 var stops := {}               # station -> where its platform is on the track
 
 
@@ -73,6 +74,7 @@ func run(delta: float) -> void:
 ## Distance along the route from one spot to another, or INF if it is not reached.
 func forget() -> void:
 	state.clear()
+	claims.clear()
 	shunter = null
 	fresh = 0.0
 
@@ -582,8 +584,11 @@ func _plan(e, t, s: Dictionary, front: bool) -> Array:
 		elif d < may[0]:
 			may = [d, "leg", null]
 	for o in best_met:
-		if best_met[o][0] - 11.0 < may[0]:
-			may = [best_met[o][0] - 11.0, "facing" if best_met[o][1] else "behind", o]
+		var gap: float = best_met[o][0] - 11.0
+		if best_met[o][1] and o != null and absf(o.speed) > 0.5:
+			gap *= 0.5                            # it needs its half of what lies between us to stop in
+		if gap < may[0]:
+			may = [gap, "facing" if best_met[o][1] else "behind", o]
 
 	# A train ahead that is about to set back through some points needs them clear behind it.
 	for m in best.merges:
@@ -638,10 +643,22 @@ func _plan(e, t, s: Dictionary, front: bool) -> Array:
 	if was != s.wait_for and s.wait_for != null and s.go.is_empty():
 		s.waited = 0.0
 
-	# Where tracks come together, the nearer train goes first.
+	# Where tracks come together, the nearer train goes first. Once that is settled it stays settled, or
+	# a train that eased off a little could find the other already on its way.
 	for m in best.merges:
 		if m[2] > 70.0:
 			break
+		var first = claims.get(m[0])
+		if first != null and first != e:
+			if _still_first(first, m, t):
+				var short: float = m[2] - _short_of(m)
+				if short > -1.0:
+					if short < may[0]:
+						may = [short, "turn", first.train]
+					continue
+			else:
+				claims.erase(m[0])
+		var ours := true
 		for o in state:
 			if o == e or o.train == null or o.train == t or not o.crew:
 				continue
@@ -652,7 +669,18 @@ func _plan(e, t, s: Dictionary, front: bool) -> Array:
 			var stop: float = m[2] - _short_of(m)
 			if stop > -1.0 and (its < m[2] or its == m[2] and o.id < e.id) and stop < may[0]:
 				may = [stop, "turn", o.train]
+				ours = false
+		if ours:
+			claims[m[0]] = e
 	return may
+
+
+## Is this engine still coming to these points on the other road, and free to?
+func _still_first(o, merge: Array, t) -> bool:
+	if not is_instance_valid(o.body) or not state.has(o) or o.train == null or o.train == t or not o.crew:
+		return false
+	var x: Dictionary = state[o]
+	return x.merges.has(merge[0]) and x.merges[merge[0]][0] != merge[1] and x.merges[merge[0]][1] < 75.0 and x.wait_for == null and x.hold < 0 and x.stuck < 3.0
 
 
 ## Distance along a way to the end of a leg, which has to be reached going the right way.
@@ -687,10 +715,16 @@ func _behind(t, front: bool) -> float:
 ## Standing with something in the way. Is it for us to turn back?
 func _give_way(e, t, s: Dictionary, front: bool, may: Array) -> bool:
 	var patience := 5.0                           # a wreck, or a train nobody is moving
-	if may[1] == "turn" or may[1] == "points":
+	if may[1] == "turn":
 		patience = 150.0
+	elif may[1] == "points":                      # whoever is standing on them may be waiting for us to go
+		patience = 60.0
 	elif may[2] != null and _going(may[2]) != 0.0:
 		patience = 2.5 if may[1] == "facing" else 60.0
+	# if somebody has been kept waiting behind this train all the while, it may be one of a ring, each
+	# waiting for the next, and whoever has clear line behind should back out of it
+	if patience > 30.0 and state.keys().any(func(o): return o != e and o.train != null and state[o].stuck > 25.0 and state[o].may.size() > 2 and state[o].may[2] == t):
+		patience = 30.0
 	if s.stuck < patience:
 		return false
 	var mine := _behind(t, front)
@@ -791,13 +825,27 @@ func _drive(e, t, delta: float, think: bool) -> void:
 			if may[1] != "end":
 				game.sounds.toot(e)
 		return
-	var hill: float = maxf(0.0, t.slope() * (1.0 if front else -1.0)) * t.GRAVITY * t.mass() / e.spec.pull      # more steam for the bank
-	if v < pace - 0.4:
-		e.brake = 0.0
-		e.regulator = move_toward(e.regulator, clampf(0.16 + t.mass() / 700.0 + (pace - v) * 0.02 + hill * 1.25, 0.0, 0.7 * game.Vehicle.rail_grip), delta * 0.5)
-	elif v > pace + 0.5:
+	# What it takes to hold this speed here is known from the weight, the slope and the speed. A good driver
+	# sets the regulator for that and leaves it alone, and only moves it when something has really changed.
+	var climb: float = t.slope() * (1.0 if front else -1.0) * t.GRAVITY
+	var closing := pace < PACE - 0.05                 # coming up to somewhere it has to stop or slow down
+	if t.speed * (1.0 if front else -1.0) < -0.3:     # running back: stop first
+		e.regulator = 0.0
+		e.brake = 0.5
+		return
+	if v > pace + 0.5:                                # the brake is never spared
 		e.regulator = 0.0
 		e.brake = clampf((v - pace) * 0.22, 0.0, 0.7)
-	else:
-		e.brake = 0.0
-		e.regulator = move_toward(e.regulator, (0.12 if t.slope() * (1.0 if front else -1.0) > -0.008 else 0.0) + t.mass() / 1400.0 + hill * 1.1, delta * 0.5)
+		s.set = 0.0
+		return
+	e.brake = 0.0
+	var change := clampf((pace - v) * 0.30, -0.5, 1.2)
+	var push: float = (0.15 + 0.004 * v * v + climb + change) * t.mass() / (e.spec.pull * maxf(1.0 - v / t.TOP_SPEED, 0.2))
+	var want := clampf(push / pow(absf(e.reverser), 0.6), 0.0, 0.7 * game.Vehicle.rail_grip)
+	if closing and v > pace * 0.85 and climb < 0.1:   # shut off and roll in, but never on a hill, or it would roll back
+		want = 0.0
+	if v < minf(1.5, pace * 0.85):                    # getting away takes a good pull, however little is needed after
+		want = clampf(maxf(want, 0.16 + t.mass() / 700.0 + maxf(climb, 0.0) * t.mass() / e.spec.pull * 1.25), 0.0, 0.7 * game.Vehicle.rail_grip)
+	if absf(want - s.get("set", 0.0)) > 0.05 or want == 0.0:
+		s.set = want
+	e.regulator = move_toward(e.regulator, s.set, delta * (0.5 if s.set == 0.0 or v < 2.0 or climb > 0.1 else 0.16))
