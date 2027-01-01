@@ -5,6 +5,7 @@ extends Node3D
 
 const Harbour = preload("res://scripts/harbour.gd")
 const Mountain = preload("res://scripts/mountain.gd")
+const Coast = preload("res://scripts/coast.gd")
 const Tunnels = preload("res://scripts/tunnels.gd")
 const STEP := 0.75
 const ACROSS := 325                   # squares along and across one table
@@ -17,6 +18,7 @@ const FLOOR := -3.2                   # as deep as an ordinary table can be dug
 
 # The grid covers the rectangle that holds every table. Squares with no table under them are cut away.
 var boards: Array = [Vector2i.ZERO]
+var tides := {}                       # table -> the level of the sea there now
 var deep := {}                        # table -> [its floor, its water], for those cut lower than the rest
 var low := Vector2i.ZERO              # the table nearest the top left corner of the grid
 var W := ACROSS + 1
@@ -71,12 +73,17 @@ func fit(m: ShaderMaterial) -> void:
 		if b in boards:
 			var r := rect(b)
 			where.append(Vector4(r.position.x, r.position.y, r.end.x, r.end.y))
-			level.append(deep[b][1])
+			level.append(sea(b))
 	var alp := Vector4.ZERO
 	for b in deep:
 		if b in boards and deep[b].size() > 2 and deep[b][2] == "alpine":
 			alp = Vector4(rect(b).position.x, rect(b).position.y, rect(b).end.x, rect(b).end.y)
 	m.set_shader_parameter("alps", alp)
+	var bay := Vector4.ZERO
+	for b in deep:
+		if b in boards and deep[b].size() > 2 and deep[b][2] == "tidal":
+			bay = Vector4(rect(b).position.x, rect(b).position.y, rect(b).end.x, rect(b).end.y)
+	m.set_shader_parameter("sands", bay)
 	m.set_shader_parameter("pools", where.size())
 	where.resize(9)
 	level.resize(9)
@@ -107,6 +114,22 @@ func floor_of(b: Vector2i) -> float:
 ## The level of the water, whether or not there is any showing here.
 func water(b: Vector2i) -> float:
 	return deep[b][1] if deep.has(b) else WATER
+
+
+## Where the sea stands just now. It is only different where there is a tide, and there `water` is high water.
+func sea(b: Vector2i) -> float:
+	return tides.get(b, water(b))
+
+
+func sea_level(b: Vector2i, y: float) -> void:
+	tides[b] = y
+	var level := PackedFloat32Array()
+	for o in deep:
+		if o in boards:
+			level.append(sea(o))
+	level.resize(9)
+	for m in fitted:
+		m.set_shader_parameter("pool_y", level)
 
 
 func _spread(all: Array) -> void:
@@ -226,6 +249,9 @@ func change(all: Array, fresh := Vector2i(99, 99), style := "") -> void:
 
 ## New land, brought gently level with the tables it touches.
 func _shape_table(b: Vector2i, style: String) -> void:
+	if style == "coast":
+		Coast.shape(self, b)
+		return
 	if style == "mountain":
 		Mountain.shape(self, b)
 		return

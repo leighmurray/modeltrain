@@ -114,8 +114,12 @@ func _engine(e, delta: float) -> void:
 		beats[e] = beat
 		if steam > 0.02:
 			_beat(e, steam, rate)
-	# Between beats, and at rest, the fire breathes.
-	for i in _owe(e, "breath", delta * (2.6 + 5.0 * fire[1])):
+	# Between beats, and at rest, the fire breathes. Banked down it makes no smoke, and being built up again a good deal.
+	if e.stoked < 0.05:
+		return
+	if e.stoked < 1.0:
+		fire[1] = maxf(fire[1], 1.0 if e.called else 0.0)
+	for i in _owe(e, "breath", delta * (2.6 + 5.0 * fire[1]) * (e.stoked if not e.called else 1.0)):
 		puff(top, Vector3(randf_range(-0.4, 0.4), randf_range(2.2, 3.6), randf_range(-0.4, 0.4)) + with * 0.7, 3.6, 0.45, 1.1, 0.28 + 0.6 * fire[1], 0.30 + 0.35 * fire[1], 0.8)
 	# Drain cocks: white clouds rolling out low down by the cylinders as the engine sets off.
 	var cocks: float = game.sounds.voices[e].cocks if game.sounds.voices.has(e) else 0.0

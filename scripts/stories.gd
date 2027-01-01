@@ -7,7 +7,7 @@ const Sounds = preload("res://scripts/sounds.gd")
 const CAST := {
 	"angler": [Vector3(0, 1.0, 0.3), 1.6], "wedding": [Vector3(0, 1.4, 0.4), 3.0], "broken_lorry": [Vector3(0.6, 1.2, 0), 2.6],
 	"harbour_crane": [Vector3(0, 4.2, 0), 3.4], "fishing_boat": [Vector3(0, 1.8, 0), 3.4], "puffer": [Vector3(0, 2.2, 0), 5.5],
-	"summit_cross": [Vector3(0, 1.6, 0), 3.2], "rapide": [Vector3(0, 2.0, 0), 5.5], "tiger_moth": [Vector3(0, 1.8, 0), 4.0], "alpine_church": [Vector3(-1.5, 5.5, 0), 5.0], "mountain_hut": [Vector3(0, 2.4, 0), 3.6], "buoy": [Vector3(0, 0.8, 0), 1.5],
+	"summit_cross": [Vector3(0, 1.6, 0), 3.2], "castle": [Vector3(0, 5.0, 0), 7.5], "refuge_box": [Vector3(0, 4.6, 0), 2.6], "seal": [Vector3(0, 0.4, 0), 1.5], "rapide": [Vector3(0, 2.0, 0), 5.5], "tiger_moth": [Vector3(0, 1.8, 0), 4.0], "alpine_church": [Vector3(-1.5, 5.5, 0), 5.0], "mountain_hut": [Vector3(0, 2.4, 0), 3.6], "buoy": [Vector3(0, 0.8, 0), 1.5],
 	"terminus": [Vector3(0, 14.0, 4.5), 9.0], "bandstand": [Vector3(0, 2.2, 0), 3.4], "phone_box": [Vector3(0, 1.3, 0), 1.3], "scarecrow": [Vector3(0, 1.3, 0), 1.5],
 }
 const QUIET := ["rowing_boat", "lighthouse", "mill"]      # these only move
@@ -110,7 +110,7 @@ func _blast(a: Dictionary, secs: float, pitch: float, db: float) -> void:
 
 func _water(a: Dictionary) -> float:
 	var p: Vector3 = a.node.global_position
-	return game.land.water(game.land.table_at(Vector2(p.x, p.z)))
+	return game.land.sea(game.land.table_at(Vector2(p.x, p.z)))
 
 
 func _rope(into: Node3D, thick := 0.03) -> MeshInstance3D:
@@ -183,6 +183,59 @@ func _click_mountain_hut(a: Dictionary) -> void:
 		for n in call:
 			_after(a, 0.1 + n[0] + echo * 1.7, func(): _blast(a, n[2], n[1] * 0.62, -3.0 - echo * 10.0))
 	_after(a, 9.0, func(): a.t = -1.0)
+
+
+## A salute from the castle: a gun on the terrace, and the gulls go up.
+func _click_castle(a: Dictionary) -> void:
+	for k in 3:
+		_after(a, 0.2 + k * 2.2, func():
+			var at := Vector3([-6.0, 0.0, 7.0][k], 1.0, 4.9)
+			_sound(a, "crash", 2.0, 0.55, at)
+			for n in 9:
+				game.plume.puff(a.node.to_global(at + Vector3(randf_range(-0.2, 0.2), 0, randf_range(0, 1.2))), Vector3(randf_range(-0.4, 0.4), 0.7, randf_range(1.0, 3.4)), 3.0, 0.3, 1.5, 0.2, 0.5, 0.3))
+
+
+func _run_castle(a: Dictionary, _delta: float) -> void:
+	if not a.has("doves"):
+		_flock(a, "gull", 9, Vector3(0, 9.0, 0))
+		a.flag = a.node.find_child("Flag*", true, false)
+	_wheel_about(a, Vector3(0, 9.0, 0), 1.7)
+	if a.flag:
+		a.flag.rotation = Vector3(0.05 * sin(a.time * 2.3), 0.25 * sin(a.time * 0.9) + 0.12 * sin(a.time * 3.1), 0)
+
+
+## The bell at the refuge calls the tide.
+func _click_refuge_box(a: Dictionary) -> void:
+	for k in 5:
+		_after(a, 0.05 + k * 0.8, func(): _sound(a, "chime", 2.0, 1.1, Vector3(1, 6, 1)))
+	_after(a, 4.5, func(): a.t = -1.0)
+	if not game.tide.hurry() and not game.tide.hurrying:
+		game.say("Not with a train on the sands")
+
+
+## Seals sleep on the sandbank, swim when it is covered, and look up to see who is there.
+func _run_seal(a: Dictionary, _delta: float) -> void:
+	if not a.has("head"):
+		a.head = a.node.find_child("Head*", true, false)
+	var i: Dictionary = a.item
+	var bed: float = game.land.at(i.x, i.z)
+	var sea := _water(a)
+	var swims := smoothstep(0.1, 0.5, sea - bed)
+	var round: float = a.time * 0.16 + i.id * 2.0
+	var out := Vector2.from_angle(round) * 7.0 * swims
+	var turn: float = lerp_angle(i.turn, -round - PI / 2.0, swims)
+	a.node.transform = Transform3D(Basis(Vector3.UP, turn), Vector3(i.x + out.x, maxf(bed, sea - 0.42 + 0.06 * sin(a.time * 1.3)), i.z + out.y))
+	var up := 0.0 if a.t < 0.0 else smoothstep(0.0, 0.5, a.t) * (1.0 - smoothstep(3.0, 4.0, a.t))
+	if a.head:
+		a.head.rotation = Vector3(0, 0.5 * sin(a.time * 0.5 + i.id) * (1.0 - up), 0.1 * sin(a.time * 0.8) - 0.25 * (1.0 - swims) * smoothstep(0.2, 0.9, sin(a.time * 0.21 + i.id)) + 0.5 * up)
+	if a.t > 4.0:
+		a.t = -1.0
+
+
+func _click_seal(a: Dictionary) -> void:
+	_sound(a, "splash", 0.0, 1.3)
+	for k in 7:
+		game.plume.puff(a.node.to_global(Vector3(-1.2, 0.5, randf_range(-0.3, 0.3))), Vector3(randf_range(-0.6, 0.6), 2.0, randf_range(-0.8, 0.8)), 0.8, 0.1, 0.4, 0.03, 0.4, 0.05)
 
 
 ## Contact! It goes up as soon as the field is clear.
@@ -419,6 +472,9 @@ func _click_harbour_crane(a: Dictionary) -> void:
 
 func _bob(a: Dictionary, much: float) -> void:
 	var p: Transform3D = game.scenery.place(a.item)
+	if p.origin.y > _water(a) + 0.12:          # aground: it lies over on its side a little, and waits
+		a.node.transform = p * Transform3D(Basis.from_euler(Vector3(0.16 if a.item.id % 2 else -0.16, 0, 0)), Vector3.ZERO)
+		return
 	p.origin.y += 0.07 * much * sin(a.time * 0.9)
 	a.node.transform = p * Transform3D(Basis.from_euler(Vector3(0.035 * much * sin(a.time * 0.73), 0, 0.02 * much * sin(a.time * 0.57 + 1.0))), Vector3.ZERO)
 

@@ -14,6 +14,8 @@ const Scenery = preload("res://scripts/scenery.gd")
 const Signals = preload("res://scripts/signals.gd")
 const Alpine = preload("res://scripts/alpine.gd")
 const PACE := 11.0
+const SNOW := 1                # what else may lie across the line
+const SEA := 2
 const LOOK := 130.0
 var horizon := 600.0          # how far ahead they plan: further on a long line
 const APART := 170.0          # sidings at least this far from each other can be worked at the same time
@@ -102,6 +104,8 @@ func orders(t) -> String:
 	var still: bool = absf(t.speed) < 0.05
 	if e.duty != "" and not e.called:
 		return "Standing by at the depot" if e.reverser == 0.0 else "Going back to the depot"
+	if e.duty != "" and e.stoked < 0.95:
+		return "Building up the fire"
 	if game.upkeep.lifting(t):
 		return "Lifting a train back on to the rails"
 	if s.get("drink") != null:
@@ -116,6 +120,8 @@ func orders(t) -> String:
 		if _driver(s.wait_for) == null:
 			return "No. %d is standing in the way" % (o if not o.is_empty() else s.wait_for.cars)[0].number
 		return "Waiting for No. %d to pass" % o[0].number
+	if still and s.may.size() > 1 and s.may[1] == "tide":
+		return "Waiting for the tide"
 	if still and s.may.size() > 1 and s.may[1] in ["signal", "points"]:
 		return "Waiting at a signal"
 	if not game.upkeep.call_out(t).is_empty():
@@ -530,7 +536,10 @@ func _survey() -> void:
 	if not heap.is_empty() and heap.gone < 0.0:
 		for x in [-5.0, 0.0, 5.0]:
 			var w: Vector2 = game.plan.heading(heap.edge, heap.along) * x
-			things.append([Vector2(heap.at.x, heap.at.z) + w, null, 0.0, heap.at.y, true])
+			things.append([Vector2(heap.at.x, heap.at.z) + w, null, 0.0, heap.at.y, SNOW])
+	if game.tide.shut:                          # nobody sets out over the sands with the sea coming in
+		for g in game.tide.gates:
+			things.append([g[2], null, 0.0, game.plan.up(g[0], g[1]), SEA])
 	for e in spots:
 		on[e] = []
 		var p: PackedVector2Array = spots[e][0]
@@ -544,7 +553,7 @@ func _survey() -> void:
 				if d < CLEAR and absf(game.plan.up(e, k * 2.0) - thing[3]) > 4.0:
 					k += 1                                    # it is on the line above, or below
 				elif d < CLEAR:
-					on[e].append([k * 2.0, thing[1], thing[2], thing.size() > 4])
+					on[e].append([k * 2.0, thing[1], thing[2], thing[4] if thing.size() > 4 else 0])
 					k += 1
 				else:
 					k += maxi(1, int((d - CLEAR) / 2.0))      # nothing can be nearer than this
@@ -621,7 +630,9 @@ func _met(way: Dictionary, t) -> Dictionary:
 	var met := {}
 	for h in way.hops:
 		for o in on.get(h[0], []):
-			if o[1] == t or o[3] and Alpine.ploughs(t, _going(t) >= 0.0):      # snow is nothing to a plough
+			if o[3] == SEA and game.tide.astride(t):
+				continue
+			if o[1] == t or o[3] == SNOW and Alpine.ploughs(t, _going(t) >= 0.0):      # snow is nothing to a plough
 				continue
 			var d: float = h[3] + (o[0] - h[1]) * h[2]
 			if d < h[3] - 0.5 or met.has(o[1]) and met[o[1]][0] <= d:
@@ -630,7 +641,7 @@ func _met(way: Dictionary, t) -> Dictionary:
 			if o[1] != null:
 				var go := _going(o[1])
 				facing = go != 0.0 and (o[1].heading(o[2]) * go).dot(game.plan.heading(h[0], o[0]) * h[2]) < 0.0
-			met[o[1]] = [d, facing]
+			met[o[1]] = [d, facing, o[3]]
 	return met
 
 
@@ -779,7 +790,7 @@ func _plan(e, t, s: Dictionary, front: bool) -> Array:
 		if best_met[o][1] and o != null and absf(o.speed) > 0.5:
 			gap *= 0.5                            # it needs its half of what lies between us to stop in
 		if gap < may[0]:
-			may = [gap, "facing" if best_met[o][1] else "behind", o]
+			may = [gap, "tide" if best_met[o][2] == SEA else "facing" if best_met[o][1] else "behind", o]
 
 	# A train ahead that is about to set back through some points needs them clear behind it.
 	for m in best.merges:
@@ -846,6 +857,8 @@ func _behind(t, front: bool) -> float:
 
 ## Standing with something in the way. Is it for us to turn back?
 func _give_way(e, t, s: Dictionary, front: bool, may: Array) -> bool:
+	if may[1] == "tide":                          # it will go out again
+		return false
 	var patience := 5.0                           # a wreck, or a train nobody is moving
 	if may[1] == "turn":
 		patience = 150.0
@@ -1046,6 +1059,11 @@ func _standing_by(e, t, s: Dictionary, delta: float) -> bool:
 	else:
 		s.turn_out = 0.0
 	if e.called:
+		e.stoked = minf(1.0, e.stoked + delta / 6.0)
+		if e.stoked < 0.95 and absf(t.speed) < 0.1:          # raising steam
+			e.regulator = 0.0
+			e.brake = 0.7
+			return true
 		return false
 	var road := _road_home(e)
 	if road.is_empty():
@@ -1059,6 +1077,7 @@ func _standing_by(e, t, s: Dictionary, delta: float) -> bool:
 	e.regulator = 0.0
 	e.brake = 0.7
 	e.reverser = 0.0
+	e.stoked = maxf(0.0, e.stoked - delta / 15.0)
 	e.water = minf(1.0, e.water + delta * 0.02)        # kept in steam, with a full tank
 	signals.drop(t)
 	s.trip = []

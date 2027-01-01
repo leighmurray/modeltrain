@@ -110,7 +110,7 @@ class Voice extends Node:
 		var turn: float = train.turned / turn_of * 4.0
 		var pulse := pow(0.5 + 0.5 * cos(TAU * (turn - 0.15)), 2.0)
 
-		_hold("simmer", 1.0 if not moving else 0.5, -25.0, near, delta)
+		_hold("simmer", (1.0 if not moving else 0.5) * train.stoked, -25.0, near, delta)
 		var blow := 0.0
 		if cocks > 0.0:
 			blow = (0.25 + 0.75 * pulse) * smoothstep(0.0, 1.0, cocks) * (0.4 + 0.6 * steam)

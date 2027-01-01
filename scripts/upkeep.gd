@@ -434,10 +434,11 @@ func _crane(v, c: Dictionary, delta: float) -> void:
 		c.hook.visible = false
 		return
 	c.job = c.job.filter(func(o): return is_instance_valid(o.body) and o.lift < 1.0)
+	c.still = c.get("still", 0.0) + delta if absf(t.speed) < 0.05 else 0.0
 	# it sets to when it has come to a stand within reach of something on its side
 	if c.job.is_empty() and game.railway.is_wrecked() and absf(t.speed) < 0.05 and not t.held:
 		var here: Vector3 = v.body.global_position
-		var near: Array = _wrecked().filter(func(o): return o.body.global_position.distance_to(here) < maxf(REACH, _off_line(o) + 20.0))
+		var near: Array = _wrecked().filter(func(o): return o.body.global_position.distance_to(here) < maxf(REACH, _off_line(o) + 20.0) + (110.0 if c.still > 8.0 else 0.0))      # held up in a queue, it works over the others
 		c.wait = c.wait + delta if not near.is_empty() else 0.0
 		if c.wait > 2.5 and near.all(func(o): return o.body.linear_velocity.length() < 0.5) or c.wait > 9.0:     # one may never lie quite still
 			c.wait = 0.0

@@ -41,6 +41,10 @@ const KINDS := {
 	"hay_barn": {"label": "Hay barn", "group": "Mountain", "box": [2.1, -1.9, 1.9], "flat": true},
 	"cable_station": {"label": "Cable car station", "group": "Mountain", "box": [3.0, -2.1, 2.1], "flat": true, "lamps": [[0.5, 3.4, 0, 8.0, 2.4]]},
 	"summit_cross": {"label": "Summit cross", "group": "Mountain", "box": [0.5, -0.5, 0.5]},
+	"castle": {"label": "Castle", "group": "Harbour", "box": [8.5, -4.3, 4.7], "flat": true, "lamps": [[-4.5, 2.0, 3.0, 9.0, 2.0], [4.3, 3.0, 3.2, 9.0, 2.0]]},
+	"refuge_box": {"label": "Refuge hut", "group": "Harbour", "box": [1.2, -1.1, 4.8], "lamps": [[0.5, 5.6, 1.1, 6.0, 1.2]]},
+	"withy": {"label": "Withy", "group": "Harbour", "box": [0.3, -0.3, 0.3]},
+	"seal": {"label": "Seal", "group": "Harbour", "box": [1.2, -0.4, 0.4]},
 	"hangar": {"label": "Hangar", "group": "Airfield", "box": [10.9, -8.3, 9.2], "flat": true, "lamps": [[-5, 4.6, 0, 11.0, 4.0], [5, 4.6, 0, 11.0, 4.0]]},
 	"watch_office": {"label": "Watch office", "group": "Airfield", "box": [7.6, -2.5, 3.4], "flat": true, "lamps": [[0, 3.9, 1.0, 9.0, 3.0]]},
 	"windsock": {"label": "Windsock", "group": "Airfield", "box": [0.5, -0.5, 0.5]},
@@ -305,11 +309,17 @@ func _new_name() -> String:
 	return "HALT %d" % items.size()
 
 
+const KEEL := {"fishing_boat": 0.75, "puffer": 1.3, "buoy": 0.1}
+
+
 func ground(i: Dictionary) -> float:
 	if KINDS[i.kind].has("snap"):
 		return i.y
 	if KINDS[i.kind].has("above"):         # measured from the water
-		return game.land.water(game.land.table_at(Vector2(i.x, i.z))) + KINDS[i.kind].above
+		var b: Vector2i = game.land.table_at(Vector2(i.x, i.z))
+		if KINDS[i.kind].has("float"):       # when the tide goes out, boats are left on the sand
+			return maxf(game.land.sea(b) + KINDS[i.kind].above, game.land.at(i.x, i.z) + KEEL.get(i.kind, 0.15))
+		return game.land.water(b) + KINDS[i.kind].above
 	return 0.0 if KINDS[i.kind].has("level") else game.land.at(i.x, i.z)
 
 

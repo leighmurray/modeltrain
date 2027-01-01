@@ -16,7 +16,7 @@ func ok(good: bool, what: String) -> void:
 
 const Train = preload("res://scripts/train.gd")
 const Tunnels = preload("res://scripts/tunnels.gd")
-const TABLES := 6            # on the whole railway
+const TABLES := 7            # on the whole railway
 const TRAINS := 7             # four at work, and three standing by in the depot
 const TrackPlan = preload("res://scripts/track.gd")
 const DT := 1.0 / 60.0
@@ -1239,6 +1239,8 @@ func _initialize() -> void:
 		await _tools(m)
 	if half.is_empty() or half.has("city"):
 		await _city(m)
+	if half.is_empty() or half.has("coast"):
+		await _coast(m)
 	if half.is_empty() or half.has("airfield"):
 		await _airfield(m)
 	if half.is_empty() or half.has("mountain"):
@@ -1563,7 +1565,7 @@ func _stories(m) -> void:
 	for id in s.acts:
 		if not by.has(s.acts[id].kind):
 			by[s.acts[id].kind] = id
-	var due: Array = s.CAST.keys().filter(func(k): return not k in ["summit_cross", "alpine_church", "mountain_hut", "terminus", "bandstand", "rapide", "tiger_moth"])      # those are on other tables
+	var due: Array = s.CAST.keys().filter(func(k): return not k in ["summit_cross", "alpine_church", "mountain_hut", "terminus", "bandstand", "rapide", "tiger_moth", "castle", "refuge_box", "seal"])      # those are on other tables
 	ok(due.all(func(k): return by.has(k)), "all %d little scenes are out on the layout" % due.size())
 	var caught := []
 	for k in 2:
@@ -1801,6 +1803,70 @@ func _tools(m) -> void:
 		ok(hits == 0, "and no pier stands in it")
 
 
+## The tidal coast: the sea comes and goes over the line to the island, and the crews reckon with it.
+func _coast(m) -> void:
+	m.start_again("port")
+	m.add_coast()
+	var c = m.tide.Coast
+	var s = m.tide
+	ok(m.land.boards.size() == 4 and s.here(), "the coast joins on to the quay")
+	var halt: Dictionary = m.scenery.items.values().filter(func(i): return i.name == c.NAME)[0]
+	var out: Array = m.plan.nearest(Vector2(halt.x, halt.z), 6.0, 1 << 30, -1, c.HALT)
+	var e: Dictionary = m.plan.edges[out[1]]
+	ok(TrackPlan.tightest(e.pts) > 29.5 and TrackPlan.steepest(e.up, e.len) < 0.043, "the line to it is neither too sharp nor too steep (%.1f cm, 1 in %d)" % [TrackPlan.tightest(e.pts), roundi(1.0 / TrackPlan.steepest(e.up, e.len))])
+	await _level_clear(m)
+	s.phase = 0.0
+	s.run(0.01)
+	var boat: Dictionary = m.scenery.of("rowing_boat").filter(func(i): return m.land.table_at(Vector2(i.x, i.z)) == c.PLACE)[0]
+	var low: float = m.scenery.ground(boat)
+	ok(not s.covered and not s.shut and m.land.sea(c.PLACE) < c.LEVEL - 1.0 and low > m.land.sea(c.PLACE) + 0.3, "at low water the line is dry and the boats are on the sand")
+	s.phase = 0.5
+	s.run(0.01)
+	ok(s.covered and s.shut and m.land.sea(c.PLACE) > c.LEVEL + 0.8 and absf(m.scenery.ground(boat) - c.HIGH) < 0.2, "at high water its rails are under, and the boats float")
+	ok(absf(m.boards.ponds[c.PLACE].position.y - c.HIGH) < 0.05, "and the sea that is seen is at the same level")
+	# a train that wants to cross has to wait, and then goes; and is never on the bank with the rails under water
+	var t = m.railway.trains.filter(func(x): return x.cars[0].number == 12)[0]
+	for o in m.engines:
+		o.crew = o.train == t
+	var quay: Array = m.plan.nearest(Vector2(190, 172), 1.5, 1 << 30, -1, -5.8)
+	passenger = t.cars.duplicate()
+	lay(m, [[passenger, quay[1], 1 if m.plan.heading(quay[1], quay[2]).x < 0.0 else -1, quay[2] if m.plan.heading(quay[1], quay[2]).x < 0.0 else m.plan.edges[quay[1]].len - quay[2]]])
+	t = m.railway.trains[0]
+	passenger[0].crew = true
+	passenger[0].reverser = 1.0
+	s.phase = 0.40
+	var waited := false
+	var wet := false
+	var there := false
+	var back := false
+	for i in 60 * 560:
+		m.crew.run(DT)
+		m.railway.step(DT)
+		if i % 4 == 0:
+			m._pose_all()
+			m._props(DT * 4)
+		waited = waited or m.crew.orders(t) == "Waiting for the tide"
+		wet = wet or s.covered and s.astride(t)
+		there = there or t.place(t.length / 2).x < c.LANDING.x - 10.0
+		back = back or there and not s.astride(t) and t.place(t.length / 2).x > c.SHORE.x + 20.0
+		if back:
+			break
+	ok(waited and there and not wet, "a crew waits for the tide, and gets over dry (%s)" % [[waited, there, wet]])
+	ok(back and not m.railway.is_wrecked(), "and comes back again")
+	s.phase = 0.1
+	ok(s.hurry(), "the bell at the refuge calls the sea in")
+	for i in 60 * 25:
+		s.run(DT)
+	ok(not s.hurrying and s.covered, "and it stops when it is high")
+	var kept: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
+	m.start_again("bare")
+	ok(not s.here(), "a bare board has no sea")
+	m.from_dict(kept)
+	m._props(0.1)
+	ok(s.here() and s.covered and m.scenery.of("castle").size() == 1, "and all of it is saved, with the state of the tide (%s)" % [[s.here(), s.covered, s.phase, m.scenery.of("castle").size(), m.land.deep]])
+	m.start_again("elderwick")
+
+
 ## The aerodrome, and the maintenance trains that wait beside it until they are wanted.
 func _airfield(m) -> void:
 	m.start_again("harbour")
@@ -1858,7 +1924,10 @@ func _airfield(m) -> void:
 	for i in 60 * 6:
 		m.crew.run(DT)
 		m.railway.step(DT)
-	ok(on_call.all(func(e): return absf(e.speed) < 0.1 and m.crew.orders(e.train) == "Standing by at the depot"), "with nothing wrong they stand by")
+	for i in 60 * 16:
+		m.crew.run(DT)
+		m.railway.step(DT)
+	ok(on_call.all(func(e): return absf(e.speed) < 0.1 and m.crew.orders(e.train) == "Standing by at the depot" and e.stoked < 0.05), "with nothing wrong they stand by, and make no smoke")
 	var crane = on_call.filter(func(e): return e.duty == "breakdown")[0]
 	m._pose_all()
 	m.railway._derail(m.railway.trains[0], true, 60.0)

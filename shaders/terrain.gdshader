@@ -19,6 +19,7 @@ uniform ivec2 size = ivec2(326, 170);
 uniform int pools = 0;              // tables cut low, and the level of the water on each
 uniform vec4 pool_at[9];
 uniform float pool_y[9];
+uniform vec4 sands = vec4(0.0);      // the table with a tide
 uniform vec4 alps = vec4(0.0);       // the mountain table: darker rock, and snow on the heights all year
 varying vec3 wpos;
 varying float slope;
@@ -74,6 +75,13 @@ void fragment() {
 	c = mix(c, c * vec3(1.18, 0.80, 0.55), season_autumn * 0.6 * turf);
 	c = mix(c, c * vec3(0.80, 1.16, 0.72), season_bloom * 0.7 * turf);
 	c = mix(c, gravel, smoothstep(0.25, 0.7, mask.b + (f.r - 0.5) * 0.35));
+	if (sands.z > sands.x && wpos.x > sands.x && wpos.z > sands.y && wpos.x < sands.z && wpos.z < sands.w) {
+		// firm sand, ribbed by the sea, still damp below high water and shining where it lies lowest
+		float beach = smoothstep(-4.9, -5.5, wpos.y + 0.5 * (n.g - 0.5));
+		float ribs = 0.5 + 0.5 * sin(wpos.z * 5.2 + wpos.x * 1.6 + 9.0 * n.r + 3.0 * f.r);
+		vec3 sand = vec3(0.50, 0.40, 0.265) * (0.80 + 0.28 * f.g + 0.10 * ribs) * mix(vec3(1.0), vec3(0.80, 0.86, 0.94), smoothstep(0.45, 0.7, n.b));
+		c = mix(c, sand * mix(0.62, 1.0, smoothstep(-6.0, -5.4, wpos.y)), beach);
+	}
 	vec2 into = min(wpos.xz - alps.xy, alps.zw - wpos.xz);
 	float alpine = alps.z > alps.x ? smoothstep(-2.0, 10.0, min(into.x, into.y)) : 0.0;
 	vec3 stone = rock * vec3(0.95, 0.92, 0.86);
@@ -86,6 +94,8 @@ void fragment() {
 	ALBEDO *= mix(0.45, 1.0, smoothstep(-1.1, -0.2, over));
 	NORMAL_MAP = mix(texture(ground_n, guv).rgb, texture(rock_n, ruv).rgb, k);
 	ROUGHNESS = mix(0.95, 0.35, smoothstep(-0.45, -0.8, over) * 0.8);
+	if (sands.z > sands.x && wpos.x > sands.x && wpos.z > sands.y && wpos.x < sands.z && wpos.z < sands.w)
+		ROUGHNESS = mix(ROUGHNESS, mix(0.55, 0.12, smoothstep(0.48, 0.66, n.g + 0.2 * f.b)), smoothstep(-5.9, -6.6, wpos.y));
 	// wet through, with puddles where it lies low
 	ALBEDO *= mix(1.0, 0.58, season_wet);
 	ROUGHNESS = mix(ROUGHNESS, mix(0.55, 0.08, smoothstep(0.56, 0.72, n.g + 0.3 * f.b) * (1.0 - smoothstep(0.1, 0.4, slope))), season_wet);

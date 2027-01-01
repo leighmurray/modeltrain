@@ -110,6 +110,7 @@ var lift_from := Transform3D()
 var regulator := 0.0
 var reverser := 1.0         # 1 full forward gear, 0 mid-gear, -1 full backward gear
 var brake := 0.0            # 0..1, how far the brake handle is over
+var stoked := 1.0            # how much of a fire there is: banked down to nothing much while it waits at the depot
 var pressure := 192.0       # boiler, pounds per square inch
 var blowing := false        # safety valves lifting
 
@@ -182,6 +183,12 @@ func boil(delta: float) -> void:
 		return
 	if water <= 0.0:                # nothing left to boil
 		pressure = move_toward(pressure, 0.0, 8.0 * delta)
+		blowing = false
+		return
+	if not crew or duty == "":
+		stoked = minf(1.0, stoked + delta / 6.0)
+	if stoked < 0.5:                # banked: it only keeps warm
+		pressure = move_toward(pressure, 150.0, delta * 2.0)
 		blowing = false
 		return
 	# The fireman keeps up with moderate working; hard running draws the boiler down.

@@ -2692,6 +2692,147 @@ def m_lorry(c):
     p.done()
 
 
+# --- the tidal coast --------------------------------------------------------
+
+def battlement(p, mat, x0, x1, y0, y1, z, t=.3, h=.55):
+    """A parapet with merlons round the top of something square."""
+    for a, b, c_, d in ((x0, x1, y0, y0 + t), (x0, x1, y1 - t, y1), (x0, x0 + t, y0, y1), (x1 - t, x1, y0, y1)):
+        p.box(mat, a, b, c_, d, z, z + h * .5, .01)
+        long = max(b - a, d - c_)
+        n = max(2, round(long / 1.05))
+        for i in range(n + 1):
+            u = (long - .5) * i / n
+            if b - a > d - c_:
+                p.box(mat, a + u, a + u + .5, c_, d, z + h * .45, z + h, .01)
+            else:
+                p.box(mat, a, b, c_ + u, c_ + u + .5, z + h * .45, z + h, .01)
+
+
+def lancet(p, x, y, z, w=.28, h=1.1, s=-1):
+    """A pointed window in a dressed stone surround, in a wall that faces -Y."""
+    o = lambda k: [(x - w * k, z - .08 * (k > 1)), (x + w * k, z - .08 * (k > 1)), (x + w * k, z + h * .6), (x + w * k * .55, z + h * .86), (x, z + h * (.94 + .1 * k)), (x - w * k * .55, z + h * .86), (x - w * k, z + h * .6)]
+    p.prism("Flag", [(a, b) for a, b in o(1.5)], *sorted((y, y + s * .06)), "y", .005)
+    p.prism("Interior", [(a, b) for a, b in o(1)], *sorted((y, y + s * .09)), "y", .003)
+
+
+def m_castle(c):
+    """After photographs of St Michael's Mount: a square keep with a stair turret, the chapel's gable with its rose window, a
+    lower wing, and a terrace with battlements. Two thirds of the real size. The front is -Y."""
+    p = Part(c, "Castle")
+    S = "Granite"
+    p.box(S, -7.4, 8.4, -4.6, 4.2, -4.5, .5, .04)                 # the terrace
+    battlement(p, S, -7.4, 8.4, -4.6, 4.2, .5, .28, .5)
+    p.box(S, -2.3, 1.7, -1.6, 2.4, .2, 9.2, .03)                  # the keep
+    p.box("Flag", -2.42, 1.82, -1.72, 2.52, 8.7, 8.86, .01)
+    battlement(p, S, -2.4, 1.8, -1.7, 2.5, 9.2, .3, .7)
+    p.box(S, -2.9, -1.7, 1.5, 2.9, .2, 10.9, .03)                  # its turret
+    battlement(p, S, -2.95, -1.65, 1.45, 2.95, 10.9, .2, .5)
+    for x in (-1.2, .6):
+        lancet(p, x, -1.6, 6.4, .22, 1.2)
+    lancet(p, -.3, -1.6, 3.6, .3, 1.5)
+    # the chapel, its gable to the front
+    p.box(S, 2.3, 6.3, -2.4, 3.6, .2, 4.3, .03)
+    p.prism(S, [(2.3, 4.28), (6.3, 4.28), (4.3, 6.7)], -2.4, -2.05, "y")
+    p.prism(S, [(2.3, 4.28), (6.3, 4.28), (4.3, 6.7)], 3.25, 3.6, "y")
+    for s in (-1, 1):
+        q = [(4.3, 6.55), (4.3 + s * 2.25, 3.85), (4.3 + s * 2.25, 3.72), (4.3, 6.4)]
+        p.prism("Slate", q if s > 0 else q[::-1], -2.05, 3.25, "y")
+    p.cyl("Flag", (4.3, -2.42, 4.75), .62, .1, "y", seg=28)
+    p.cyl("Interior", (4.3, -2.46, 4.75), .5, .1, "y", seg=28)
+    for i in range(6):
+        a = PI * i / 6
+        p.tube("Flag", [(4.3 - .5 * math.cos(a), -2.52, 4.75 - .5 * math.sin(a)), (4.3 + .5 * math.cos(a), -2.52, 4.75 + .5 * math.sin(a))], .035, 5)
+    for x in (3.5, 5.1):
+        lancet(p, x, -2.4, 2.0, .25, 1.5)
+    door(p, 4.3, -2.4, .5, .36, 1.5, mat="BoatBlue")
+    p.tube("Flag", [(4.3, -2.3, 6.6), (4.3, -2.3, 7.3)], .05, 6)
+    p.tube("Flag", [(4.05, -2.3, 7.05), (4.55, -2.3, 7.05)], .05, 6)
+    for x in (2.25, 6.35):                                         # buttresses
+        p.box(S, x - .22, x + .22, -2.75, -2.3, .2, 3.4, .03)
+    # the lower wing, and two chimneys
+    p.box(S, -6.6, -2.3, -2.0, 2.2, .2, 3.9, .03)
+    battlement(p, S, -6.65, -2.2, -2.05, 2.25, 3.9, .26, .5)
+    for x in (-5.8, -4.5, -3.2):
+        for z in (.9, 2.5):
+            p.box("Flag", x - .42, x + .42, -2.05, -1.95, z - .08, z + .88, .01)
+            for d in (-.19, .19):
+                p.box("Interior", x + d - .15, x + d + .15, -2.08, -1.95, z, z + .8, .005)
+    for x, y in ((-5.9, 1.4), (-3.1, 1.6)):
+        p.lathe(S, (x, y, 3.9), [(.34, 0), (.34, 2.3), (.44, 2.4), (.44, 2.65), (.22, 2.65), (.22, 2.5)], "z", 8, 20)
+    p.tube("White", [(-.3, .4, 9.2), (-.3, .4, 13.2)], .05, 7)
+    p.ball("Brass", (-.3, .4, 13.25), .1, sub=1)
+    p.done()
+    f = Part(c, "Flag", (-.3, .4, 12.5), p.obj)
+    cloth = [(.05 + 2.0 * i / 12, .11 * math.sin(i * .9) * min(1, i / 4)) for i in range(13)]
+    for mat, z0, z1 in (("BoatBlue", -.6, -.16), ("FlowerYellow", -.16, .16), ("BoatBlue", .16, .6)):
+        f.prism(mat, [(x, y - .012) for x, y in cloth] + [(x, y + .012) for x, y in reversed(cloth)], z0, z1, "z")
+    f.done()
+
+
+def m_refuge_box(c):
+    """The refuge on the way to Lindisfarne: a white boarded hut high on timber legs, with a green door and a long flight of
+    steps. The ground is at z = 0 and the steps come down towards -Y."""
+    p = Part(c, "Hut")
+    for x in (-.85, .85):
+        for y in (-.75, .75):
+            p.box("WoodGrey", x - .11, x + .11, y - .11, y + .11, -2.0, 4.3, .02)
+    for y in (-.75, .75):
+        p.tube("WoodGrey", [(-.85, y, .6), (.85, y, 3.9)], .05, 6)
+        p.tube("WoodGrey", [(.85, y, .6), (-.85, y, 3.9)], .05, 6)
+    p.box("WoodGrey", -1.15, 1.15, -1.6, 1.0, 4.2, 4.4, .02)
+    p.box("White", -.95, .95, -.85, .85, 4.4, 6.5, .01)
+    for k in range(11):
+        z = 4.45 + k * .19
+        p.box("White", -.99, .99, -.89, .89, z, z + .15, .012)
+    p.prism("White", [(-.95, 6.5), (.95, 6.5), (0, 7.1)], -.88, .88, "y")
+    for s in (-1, 1):
+        q = [(0, 7.2), (s * 1.2, 6.42), (s * 1.2, 6.34), (0, 7.1)]
+        p.prism("RoofGrey", q if s > 0 else q[::-1], -1.05, 1.05, "y")
+    door(p, -.25, -.89, 4.45, .34, 1.7, mat="DoorPaint")
+    p.box("Interior", .42, .78, -.93, -.88, 5.3, 5.8, .005)
+    n = 13
+    for k in range(n):
+        y, z = -1.6 - 3.0 * k / n, 4.3 - 4.5 * k / n
+        p.box("WoodGrey", -.6, .1, y - .2, y + .04, z - .05, z + .01, .01)
+    for x in (-.64, .14):
+        p.tube("WoodGrey", [(x, -1.55, 4.25), (x, -4.7, -.5)], .07, 6)
+        p.tube("White", [(x, -1.55, 5.1), (x, -4.7, .4)], .04, 6)
+        for k in (0, .33, .66, 1):
+            p.tube("White", [(x, -1.55 - 3.15 * k, 4.25 - 4.75 * k), (x, -1.55 - 3.15 * k, 5.1 - 4.7 * k)], .04, 6)
+    for a, b in (((-1.1, -1.55), (-.64, -1.55)), ((.14, -1.55), (1.1, -1.55)), ((1.1, -1.55), (1.1, -.9)), ((-1.1, -1.55), (-1.1, -.9))):
+        p.tube("White", [(*a, 5.1), (*b, 5.1)], .04, 6)
+    p.tube("Iron", [(.95, -.85, 6.2), (.95, -1.3, 6.2)], .03, 5)      # the bell
+    p.lathe("Brass", (.95, -1.25, 5.82), [(.2, 0), (.16, .08), (.12, .24), (.05, .32), (0, .33)], "z", 14)
+    p.done()
+
+
+def m_withy(c):  # a pole that shows the way over the sands
+    p = Part(c, "Pole")
+    p.tube("WoodGrey", [(0, 0, -1.5), (.03, .02, 1.6), (.1, .03, 3.6)], .06, 7)
+    for k in range(3):
+        p.lathe("White", (.03 + .02 * k, .02, 1.5 + k * .55), [(.0, 0), (.072, 0), (.072, .26), (0, .26)], "z", 8)
+    for k in range(7):
+        a = k * .9
+        p.tube("Straw", [(.09, .03, 3.2), (.09 + .22 * math.cos(a), .03 + .22 * math.sin(a), 3.75 + .05 * (k % 3))], .018, 4)
+    p.done()
+
+
+def m_seal(c):
+    """A common seal lying on a sandbank with its head and its tail up, as they do in the photographs."""
+    from mathutils import noise
+    p = Part(c, "Body")
+    spots = lambda q: "SealDark" if noise.noise(q * 7) + .5 * noise.noise(q * 17) > .2 - .5 * max(0, q.z - .3) else "SealPale"
+    flesh(p, [[(-1.05, 0, .5, .09, .07, .05), (-.85, 0, .33, .12, .1, .09), (-.5, 0, .22, .2, .2, .17), (-.05, 0, .25, .25, .28, .24), (.35, 0, .29, .2, .24, .24), (.55, 0, .37, .13, .18, .2)],
+              *both((-1.1, .05, .55, .07, .035, .05), (-1.24, .13, .66, .07, .05, .03)), *both((.33, .24, .16, .12, .05, .07), (.24, .33, .08, .1, .05, .03))], spots, .03, 1500, soft=2)
+    p.done()
+    h = Part(c, "Head", (.56, 0, .38), p.obj)
+    flesh(h, [[(0, 0, .02, .12, .16, .18), (.14, 0, .15, .11, .13, .14), (.24, 0, .27, .12, .125, .12), (.36, 0, .25, .075, .085, .07)]], spots, .024, 700, soft=2)
+    for s in (-1, 1):
+        h.ball("Black", (.31, s * .085, .32), .024, sub=1)
+        h.ball("Black", (.43, s * .022, .275), .014, sub=1)
+    h.done()
+
+
 # --- animals ----------------------------------------------------------------
 
 def flesh(p, chains, coat, voxel=.035, tris=3200, shag=0.0, soft=3):

@@ -45,7 +45,7 @@ jobs:
         run: |
           ~/godot/godot --headless --path . --import
           export MODELTRAIN_TEST=1
-          parts="first second third crews harbour tools city mountain airfield works water signals"
+          parts="first second third crews harbour tools city mountain airfield coast works water signals"
           for p in $parts; do
             (~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- $p > $p.log 2>&1; echo $? > $p.code) &
           done

@@ -27,6 +27,8 @@ const Passengers = preload("res://scripts/passengers.gd")
 const Harbour = preload("res://scripts/harbour.gd")
 const Mountain = preload("res://scripts/mountain.gd")
 const Alpine = preload("res://scripts/alpine.gd")
+const Coast = preload("res://scripts/coast.gd")
+const Tide = preload("res://scripts/tide.gd")
 const Airfield = preload("res://scripts/airfield.gd")
 const Flying = preload("res://scripts/flying.gd")
 const City = preload("res://scripts/city.gd")
@@ -77,6 +79,7 @@ var upkeep: Upkeep
 var supply: Water
 var alpine: Alpine
 var flying: Flying
+var tide: Tide
 var help_button: Button
 var tunnels: Tunnels
 var story_under := -1        # the little scene the pointer is on
@@ -213,6 +216,9 @@ func _ready() -> void:
 	flying = Flying.new()
 	add_child(flying)
 	flying.setup(self)
+	tide = Tide.new()
+	add_child(tide)
+	tide.setup(self)
 	upkeep = Upkeep.new()
 	add_child(upkeep)
 	upkeep.setup(self)
@@ -402,6 +408,23 @@ func add_city() -> void:
 	changed()
 
 
+## The tidal coast, south of Elderwick.
+func add_coast() -> void:
+	var why := Coast.why_not(self)
+	if why != "":
+		say(why)
+		sounds.touch("refuse")
+		return
+	land.hush = true
+	Coast.build(self)
+	scenery.clear_trees()
+	crew.signals.plant([Coast.PLACE])
+	_show_all()
+	say("The coast has been joined on")
+	sounds.touch("hammer")
+	changed()
+
+
 ## The airfield, with the depot for the maintenance trains.
 func add_airfield() -> void:
 	var why := Airfield.why_not(self)
@@ -489,6 +512,7 @@ func _lay_out(which: String) -> void:
 	supply.reset()
 	alpine.reset()
 	flying.reset()
+	tide.reset()
 	land.hush = true
 	var own := which != "bare"
 	_set_hill(own)
@@ -549,6 +573,7 @@ func _lay_out(which: String) -> void:
 			City.build(self)
 			Mountain.build(self)
 			Airfield.build(self)
+			Coast.build(self)
 		scenery.clear_trees()
 		crew.signals.plant(land.boards.filter(func(b): return b != Vector2i.ZERO))
 		Harbour.trains(self)
@@ -605,7 +630,7 @@ func start_again(which: String) -> void:
 func to_dict() -> Dictionary:
 	return {"version": 1, "hill": has_hill(), "land": land.to_dict(), "plan": plan.to_dict(), "scenery": scenery.to_dict(),
 		"railway": railway.to_dict(), "current": current, "evening": evening_on, "consoles": wanted.duplicate(),
-		"jobs": jobs.to_dict(), "weather": weather.to_dict(), "upkeep": upkeep.to_dict(), "hour": life.hour, "ticking": life.ticking, "tilt_shift": tilt_shift, "stop_motion": stop_motion, "motion": motion, "show_rate": show_rate}
+		"jobs": jobs.to_dict(), "weather": weather.to_dict(), "upkeep": upkeep.to_dict(), "tide": tide.to_dict(), "hour": life.hour, "ticking": life.ticking, "tilt_shift": tilt_shift, "stop_motion": stop_motion, "motion": motion, "show_rate": show_rate}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -671,6 +696,8 @@ func from_dict(d: Dictionary) -> void:
 	jobs.from_dict(d.get("jobs", {}))
 	life.reset()
 	upkeep.from_dict(d.get("upkeep", {}))
+	tide.reset()
+	tide.from_dict(d.get("tide", {}))
 	supply.reset()
 	alpine.reset()
 	flying.reset()
@@ -1351,6 +1378,7 @@ func _props(delta: float) -> void:
 	supply.run(delta)
 	alpine.run(delta)
 	flying.run(delta)
+	tide.run(delta)
 	people.run(delta)
 	guards.run(delta)
 	jobs.run(delta)

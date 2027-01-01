@@ -9,6 +9,7 @@ var game
 var tuft: Mesh
 var tufts: Array = []         # the grass of one table, shared by them all
 var frames: Node3D
+var ponds := {}               # table -> its water
 var lawns := {}               # table -> its grass
 
 
@@ -27,6 +28,7 @@ func rebuild() -> void:
 		return
 	if frames:
 		frames.queue_free()
+		ponds.clear()
 	frames = Node3D.new()
 	add_child(frames)
 	if land.boards.size() == 1 and land.deep.is_empty():
@@ -122,6 +124,11 @@ func _skirt() -> ArrayMesh:
 	return m
 
 
+func sea_level(b: Vector2i, y: float) -> void:
+	if ponds.has(b) and is_instance_valid(ponds[b]):
+		ponds[b].position.y = y
+
+
 ## A sheet of water lies under each table and shows wherever the land dips below it.
 func _water(b: Vector2i) -> void:
 	var r: Rect2 = game.land.rect(b)
@@ -137,7 +144,13 @@ func _water(b: Vector2i) -> void:
 		pond.material_override.set_shader_parameter("body", Vector3(0.030, 0.085, 0.095))
 		pond.material_override.set_shader_parameter("chop", 2.6)
 	pond.material_override.render_priority = -1      # before the smoke, which would be hidden by it
-	pond.position = Vector3(r.get_center().x, game.land.water(b), r.get_center().y)
+	if game.land.tides.has(b) or game.land.deep.has(b) and game.land.deep[b].size() > 2 and game.land.deep[b][2] == "tidal":
+		pond.material_override.set_shader_parameter("clear", 1.0)      # the sands show through it, and it breaks white along its edge
+		pond.material_override.set_shader_parameter("land_h", game.land.height_tex)
+		pond.material_override.set_shader_parameter("origin", Vector2(game.land.X0, game.land.Z0))
+		pond.material_override.set_shader_parameter("size", Vector2i(game.land.W, game.land.D))
+	ponds[b] = pond
+	pond.position = Vector3(r.get_center().x, game.land.sea(b), r.get_center().y)
 	pond.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	frames.add_child(pond)
 
