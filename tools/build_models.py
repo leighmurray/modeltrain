@@ -234,18 +234,20 @@ DRIVERS = (-2.15, 0.0, 2.15)
 DR, CRANK = .88, .34
 
 
+def lined(p, x0, x1, z0, z1, y, s):
+    """Lining round a panel: orange either side of black, a little in from the edge."""
+    for g, w, m in ((0, .05, "Lining"), (.014, .022, "Black")):
+        a, b, e, f = x0 + g, x1 - g, z0 + g, z1 - g
+        for q in ((a, b, e, e + w), (a, b, f - w, f), (a, a + w, e, f), (b - w, b, e, f)):
+            p.box(m, q[0], q[1], *sorted((y, y + s * (.004 if m == "Lining" else .006))), q[2], q[3], 0)
+
+
 def m_loco(c):
     """After the Great Western 4500 class 2-6-2T of 1906, from photographs of Nos. 4555 and 4566. Driving wheels of
     4 ft 7½ in and 36 ft 4½ in over the buffers fix the scale. The middle driving wheel is at the origin."""
     p = Part(c, "Body")
     F, B, T = 6.07, -5.55, 1.42  # the buffer beams, and half the width over the tanks
     Z, zb = 1.83, 2.72  # the running plate, and the middle of the boiler
-
-    def lined(x0, x1, z0, z1, y, s):  # orange either side of black, a little in from the edge
-        for g, w, m in ((0, .05, "Lining"), (.014, .022, "Black")):
-            a, b, e, f = x0 + g, x1 - g, z0 + g, z1 - g
-            for q in ((a, b, e, e + w), (a, b, f - w, f), (a, a + w, e, f), (b - w, b, e, f)):
-                p.box(m, q[0], q[1], *sorted((y, y + s * (.004 if m == "Lining" else .006))), q[2], q[3], 0)
 
     # frames, and the running plate: it drops by a step to the platform in front
     for y in (-.56, .56):
@@ -295,7 +297,7 @@ def m_loco(c):
         # the tanks, with the cab rising straight out of them
         p.box("Paint", -3.5, 2.5, *sorted((s * .9, o)), Z, 3.4, .03, seg=2)
         p.rivets("Paint", [(x, o, z) for x in span(-3.42, 2.42, .14) for z in (Z + .05, 3.35)] + [(x, o, z) for x in (-1.5, .5, 2.44) for z in span(Z + .12, 3.3, .14)], (0, s, 0), .012)
-        lined(-3.36, 2.34, Z + .17, 3.24, o, s)
+        lined(p, -3.36, 2.34, Z + .17, 3.24, o, s)
         p.box("Paint", -3.45, 2.45, *sorted((o - s * .05, o)), 3.4, 3.43, .008)
         p.lathe("Black", (2.05, s * 1.14, 3.4), [(.19, 0), (.19, .1), (.17, .14), (.05, .17), (0, .17)], "z", 22)  # the filler, and its lid
         p.box("Black", .95, 1.3, *sorted((s * 1.0, s * 1.3)), 3.4, 3.56, .02)
@@ -320,7 +322,7 @@ def m_loco(c):
         p.prism("Paint", out, *y, "y", 0)
         p.rivets("Paint", [(x, o, z) for x in span(-5.4, -4.2, .15) for z in (Z + .05, 3.14, 3.57)], (0, s, 0), .012)
         p.box("Lining", B - .28, -4.16, *sorted((o, o + s * .004)), 3.20, 3.222, 0)
-        lined(B + .12, -4.18, Z + .17, 2.98, o, s)
+        lined(p, B + .12, -4.18, Z + .17, 2.98, o, s)
         p.box("Brass", -5.18, -4.42, *sorted((o, o + s * .03)), 2.42, 2.76, .015)  # the number plate
         p.box("Black", -5.15, -4.45, *sorted((o, o + s * .036)), 2.45, 2.73, .008)
         p.tube("Steel", [(-5.35, s * (T + .05), 3.42), (-4.6, s * (T + .05), 3.42)], .016, 6)
@@ -1223,47 +1225,150 @@ def cab(p, x0, x1, w, z0, z1, roof_rise=.36):
         p.cyl("Glass", (x1 + .01, s * w * .62, z1 - .5), .19, .012, "x", seg=22)
 
 
-def m_saddle(c):  # a contractor's 0-6-0 saddle tank
+def m_saddle(c):
+    """After Peckett & Sons' 0-6-0 saddle tanks for works and docks, from photographs of Nos. 2000, 1636 "Fonmon" and 1940
+    "Henbury". Wheels of 3 ft 7 in and a wheelbase of 10 ft fix the scale. The middle wheel is at the origin."""
     p = Part(c, "Body")
-    xs, r = (-1.7, 0, 1.7), .70
+    F, B, Z, W = 3.85, -3.95, 1.5, 1.25  # the buffer beams, the running plate, and half the width of the cab
+    zb, zt, R = 2.2, 2.43, 1.07  # the middle of the boiler, and the middle and radius of the tank
+
     for y in (-.56, .56):
-        p.box("Black", -3.6, 3.7, y - .04, y + .04, .6, 1.5, .01)
-    p.box("Black", -3.75, 3.8, -1.35, 1.35, 1.5, 1.6, .012)
+        p.box("Black", B + .1, F, y - .04, y + .04, .62, Z - .05, .01)
+    p.box("Black", B, F, -1.38, 1.38, Z - .05, Z, .01)
+    for x, d in ((F, 1), (B, -1)):
+        buffers(p, x, d, 1.21, "Red", 1.4)
+        p.box("Red", *sorted((x, x + d * .115)), -1.4, 1.4, .68, Z, .012)
+        p.rivets("Red", [(x + d * .12, y, z) for y in span(-1.32, 1.32, .132) for z in (.74, 1.42)], (d, 0, 0), .016)
+
+    # the boiler rides low, with daylight between it and the running plate; smokebox with a flared foot
+    p.cyl("Paint", (.45, 0, zb), .62, 4.2, "x", seg=48)
+    for x in (-.6, .6, 1.8):
+        p.cyl("Paint", (x, 0, zb), .632, .07, "x", seg=48)
+    p.box("Paint", -1.6, -.75, -.62, .62, Z, 2.5, .05)
+    a = [(.72 * math.cos(t), zb + .05 + .72 * math.sin(t)) for t in span(0, PI, PI / 24)]
+    foot = [(-.72, 1.95), (-.75, 1.75), (-.82, 1.6), (-.95, Z)]
+    p.prism("SmokeboxBlack", a + foot + [(-y, z) for y, z in foot[::-1]], 2.3, 3.46, "x", .015)
+    p.rivets("SmokeboxBlack", [(3.46, .67 * math.cos(t), zb + .05 + .67 * math.sin(t)) for t in span(-.2, PI + .2, .16)], (1, 0, 0), .014)
+    p.lathe("SmokeboxBlack", (3.46, 0, zb + .02), [(.56, 0), (.56, .03), (.5, .05), (.4, .09), (.2, .13), (0, .14)], "x", 44)
+    for z in (.2, -.2):
+        p.box("Black", 3.5, 3.57, -.6, .2, zb + z - .025, zb + z + .05, .01)
+    p.tube("Black", [(3.55, -.6, zb - .25), (3.55, -.6, zb + .3)], .03, 8)
+    p.cyl("Steel", (3.62, 0, zb + .02), .045, .1, "x", seg=14, bevel=.012)
+    for t, k in ((-1.9, .2), (-.5, .17)):
+        p.tube("Steel", [(3.65, 0, zb + .02), (3.67, k * math.cos(t), zb + .02 + k * math.sin(t))], .015)
+
+    # the saddle tank: as long as the boiler, round on top, tucked in below, its front flush with the smokebox
+    out = [(R * math.cos(t), zt + R * math.sin(t)) for t in span(0, PI, PI / 32)]
+    tuck = [(-R, 2.26), (-R + .03, 2.19), (-R + .1, 2.15), (-.76, 2.15)]
+    inner = [(-.745 * math.cos(t), zb + .05 + .745 * math.sin(t)) for t in span(0, PI, PI / 24)]
+    p.prism("Paint", out + tuck + inner + [(-y, z) for y, z in tuck[::-1]], -1.52, 3.42, "x", .02, sharp=30)
+    for x in (.1, 1.75):  # the joints between its plates
+        p.rivets("Paint", [(x + e, R * math.cos(t), zt + R * math.sin(t)) for e in (-.05, .05) for t in span(-.1, PI + .1, .09)], (0, 0, 1), .011)
+    p.rivets("Paint", [(3.34, R * math.cos(t), zt + R * math.sin(t)) for t in span(-.1, PI + .1, .09)], (0, 0, 1), .011)
+    ring = [(.98 * math.cos(t), zt + .98 * math.sin(t)) for t in span(0, PI, .08)]
+    p.tube("Lining", [(3.42, .98, 2.25)] + [(3.42, y, z) for y, z in ring] + [(3.42, -.98, zt), (3.42, -.98, 2.25)], .012, 6)
+    top = zt + R
+    p.lathe("SmokeboxBlack", (2.88, 0, top), [(.4, -.1), (.34, .01), (.25, .07), (.21, .15), (.2, .36), (.24, .42), (.31, .46), (.31, .5), (.24, .52), (.17, .5), (.16, .2), (0, .2)], "z", 40, 50)
+    p.lathe("Paint", (1.6, 0, top), [(.26, -.06), (.26, .06), (.29, .07), (.29, .1), (.1, .13), (0, .13)], "z", 30, 40)  # the lid
+    p.box("Black", 1.28, 1.36, -.08, .08, top - .02, top + .11, .01)
+    p.lathe("Brass", (-.5, 0, top), [(.42, -.1), (.38, .02), (.36, .12), (.3, .19), (0, .21)], "z", 36, 50)  # the low dome over the valves
+    for x in (-.62, -.38):
+        p.lathe("Brass", (x, 0, top + .18), [(.07, 0), (.07, .16), (.05, .18), (.05, .1), (0, .1)], "z", 16, 50)
+    p.lathe("Brass", (-1.3, .3, 3.42), [(.035, 0), (.035, .2), (.08, .24), (.08, .28), (.03, .3), (.085, .32), (.085, .54), (.05, .58), (0, .59)], "z", 18, 50)
+
     for s in (-1, 1):
-        p.box("Red", -3.75, 3.8, s * 1.35 - .03, s * 1.35 + .03, 1.36, 1.62, .01)
-    buffers(p, 3.8, 1, 1.25)
-    buffers(p, -3.75, -1, 1.25)
-    z = 2.55
-    p.cyl("SmokeboxBlack", (2.75, 0, z), .74, 1.3, "x", seg=48, bevel=.02)
-    p.cyl("Paint", (.2, 0, z), .68, 4.0, "x", seg=48)
-    # the saddle: a thick arch of tank over the boiler
-    pts = [(1.12 * math.cos(a), z + .12 + 1.02 * math.sin(a)) for a in span(-.25, PI + .25, .12)]
-    p.prism("Paint", pts + [(-1.0, z - .3), (1.0, z - .3)][::1], -1.35, 2.1, "x", .04)
-    for x in (-1.2, .35, 1.95):
-        ring = [(1.135 * math.cos(a), z + .12 + 1.035 * math.sin(a)) for a in span(-.2, PI + .2, .12)]
-        p.tube("Lining", [(x, y, q) for y, q in ring], .025, 6)
-    p.lathe("Paint", (1.2, 0, z + 1.1), [(.24, 0), (.24, .1), (.2, .15), (0, .15)], "z", 24)
-    boiler_front(p, 3.4, .72, z, 1.25, -1.05, .27)
-    p.box("Black", 2.2, 3.3, -.6, .6, 1.55, 2.1, .03)
-    cab(p, -3.35, -1.4, 1.2, 1.6, 3.85)
-    p.box("Paint", -3.75, -3.3, -1.2, 1.2, 1.6, 2.75, .02)
-    p.box("CoalHeap", -3.68, -3.36, -1.1, 1.1, 2.6, 2.85, .05)
-    plate(p, .4, 2.62, 1.14)
-    whistle_pair(p, -1.62 + .5, 3.72)
-    headlamp(p, 3.05, 3.2, 1)
-    headlamp(p, -3.72, 2.72, -1)
-    for s in (-1, 1):
-        p.cyl("Paint", (2.75, s * 1.1, .95), .34, 1.1, "x", seg=28, bevel=.02)
-        for x in (2.17, 3.33):
-            p.cyl("Steel", (x, s * 1.1, .95), .28, .05, "x", seg=24, bevel=.012)
-        for q in (.82, 1.08):
-            p.box("Steel", .95, 2.2, s * 1.12 - .04, s * 1.12 + .04, q - .025, q + .025, .008)
-        p.box("Black", .9, 1.0, s * .6, s * 1.2, .8, 1.5, .01)
-        p.box("Black", -2.9, -2.3, s * 1.2 - .14, s * 1.2 + .14, .75, .8, .01)
+        edge = sorted((s * 1.36, s * 1.41))
+        p.box("Paint", B, F, *edge, Z - .2, Z + .01, .008)
+        lined(p, B + .05, F - .05, Z - .18, Z - .01, s * 1.41, s)
+        # handrails: a long one high on the tank, a short one low down in front, and one across the smokebox
+        for x0, x1, t in ((-1.3, 3.1, .62), (2.2, 3.1, .06)):
+            y, z = s * (R + .07) * math.cos(t), zt + (R + .07) * math.sin(t)
+            p.tube("Black", [(x0, y, z), (x1, y, z)], .022, 8)
+            for x in span(x0 + .1, x1, (x1 - x0 - .2) / (3 if x1 - x0 > 2 else 1)):
+                p.ball("Black", (x, y, z), .038, (1, 1, 1), 1)
+                p.cyl("Black", (x, y - s * .03, z), .018, .08, "y", seg=8)
+        # below the tank: the reversing rod, an injector with its pipes, and sandboxes
+        p.box("Red", -1.5, 1.2, *sorted((s * .78, s * .81)), 1.78, 1.84, .006)
+        p.box("Paint", 1.35, 2.05, *sorted((s * .82, s * 1.28)), Z, 1.88, .025, seg=2)
+        lined(p, 1.42, 1.98, Z + .05, 1.83, s * 1.28, s)
+        p.cyl("Black", (1.7, s * 1.05, 1.9), .09, .06, "z", seg=16, bevel=.01)
+        p.cyl("Brass", (.2, s * .95, 1.72), .07, .3, "x", seg=14, bevel=.015)
+        p.tube("Copper", [(-1.5, s * 1.0, 1.98), (.45, s * 1.0, 1.98), (.6, s * 1.0, 1.9), (.6, s * .97, 1.76), (.35, s * .95, 1.72)], .035, 10)
+        p.tube("Copper", [(.05, s * .95, 1.72), (-.15, s * .94, 1.7), (-.2, s * .92, 1.55), (-.2, s * .9, 1.4)], .03, 10)
+        p.tube("Black", [(.95, s * .98, 2.18), (.95, s * .96, 1.8), (.9, s * .9, Z)], .03, 8)
+        p.tube("SmokeboxBlack", [(2.4, s * .66, 1.95), (2.15, s * .78, 1.97), (2.12, s * .8, 2.18)], .05, 10)
+        # the cab: panels to the waist either side of a doorway, and a round-cornered opening above
+        y = sorted((s * (W - .05), s * W))
+        for x0, x1 in ((-2.45, -1.5), (-3.9, -2.95)):
+            p.box("Paint", x0, x1, *y, Z, 2.55, .008)
+            lined(p, x0 + .1, x1 - .1, Z + .1, 2.45, s * W, s)
+            p.rivets("Paint", [(x, s * W, z) for x in (x0 + .04, x1 - .04) for z in span(Z + .06, 2.5, .12)], (0, s, 0), .011)
+        up = [(-3.9, 2.55), (-3.86, 2.68), (-3.75, 2.84), (-3.62, 3.0), (-3.53, 3.2), (-3.5, 3.4), (-3.5, 3.6), (-1.5, 3.6), (-1.5, 2.55),
+              (-2.2, 2.55), (-2.2, 3.28), (-2.25, 3.4), (-2.38, 3.46), (-2.98, 3.46), (-3.11, 3.4), (-3.16, 3.28), (-3.16, 2.55)]
+        p.prism("Paint", up, *y, "y", 0)
+        p.box("Paint", -2.45, -1.5, *sorted((s * W, s * (W + .015))), 2.53, 2.57, .004)
+        p.box("Paint", -3.9, -2.95, *sorted((s * W, s * (W + .015))), 2.53, 2.57, .004)
+        for x in (-2.95, -2.45):
+            p.tube("Steel", [(x, s * (W + .07), Z + .15), (x, s * (W + .07), 2.6)], .02, 6)
+        p.box("Brass", -2.33, -1.61, *sorted((s * W, s * (W + .03))), 1.87, 2.19, .015)  # the number plate
+        p.box("Black", -2.30, -1.64, *sorted((s * W, s * (W + .036))), 1.90, 2.16, .008)
+        for z in (.62, 1.06):  # steps up to the doorway
+            p.box("Black", -2.97, -2.43, *sorted((s * 1.12, s * 1.44)), z, z + .04, .008)
+        p.prism("Paint", [(-3.0, Z - .1), (-3.0, .62), (-2.4, .62), (-2.4, Z - .1)], *sorted((s * 1.1, s * 1.14)), "y", 0)
+        # cylinders, slide bars, brake blocks, sanding pipe
+        p.cyl("Paint", (2.95, s * 1.1, .82), .32, .84, "x", seg=32, bevel=.02)
+        for x in (2.62, 3.28):
+            p.cyl("Lining", (x, s * 1.1, .82), .323, .02, "x", seg=32)
+        for x in (2.51, 3.39):
+            p.cyl("Black", (x, s * 1.1, .82), .29, .06, "x", seg=28, bevel=.012)
+        p.rivets("Steel", [(3.42, s * 1.1 + .23 * math.cos(t), .82 + .23 * math.sin(t)) for t in span(0, TAU - .1, TAU / 10)], (1, 0, 0), .02)
+        p.box("Black", 2.55, 3.35, *sorted((s * .58, s * 1.0)), .75, 1.35, .02)
+        for z in (.68, .96):
+            p.box("Steel", 1.08, 2.5, s * 1.12 - .04, s * 1.12 + .04, z - .025, z + .025, .008)
+        p.box("Black", 1.02, 1.1, *sorted((s * .58, s * 1.2)), .64, Z - .05, .01)
+        for x in (-1.75, 0, 1.75):
+            p.box("Black", x - .78, x - .71, s * .86 - .07, s * .86 + .07, .4, .9, .02)
+            p.box("Black", x - .81, x - .77, s * .8 - .03, s * .8 + .03, .6, Z - .05, .006)
+        p.tube("Black", [(1.5, s * .9, Z), (1.02, s * .88, .9), (.9, s * .86, .3)], .02, 6)
+
+    # front and back of the cab, with round windows, and the roof
+    for x in (-1.55, -3.5):
+        if x < -2:
+            p.box("Paint", x, x + .05, -W + .03, W - .03, Z, 3.0, .006)
+        p.prism("Paint", under_roof(W - .03, W + .05, 3.58, .26, 2.95), x, x + .05)
+        for s in (-1, 1):
+            p.lathe("Brass", (x + .025, s * .95, 3.32), [(.155, -.05), (.195, -.05), (.195, .05), (.155, .05), (.155, -.05)], "x", 26)
+            for e in (-.03, .03):
+                p.cyl("Glass", (x + .025 + e, s * .95, 3.32), .158, .008, "x", seg=26)
+    p.box("Paint", -1.55, -1.5, -W + .03, W - .03, Z, 3.0, .006)
+    p.prism("RoofBlack", arch(W + .07, 3.58, .26, .045, 24), -3.66, -1.36, sharp=30)
+    for x in (-3.64, -1.38):
+        p.prism("RoofBlack", arch(W + .08, 3.592, .26, .045, 24), x - .02, x + .02, sharp=30)
+    # the back of the bunker, and the coal in it
+    p.box("Paint", -3.9, -3.85, -W + .03, W - .03, Z, 2.72, .008)
+    p.box("CoalHeap", -3.84, -3.5, -W + .07, W - .07, 2.2, 2.6, .05)
+    r = random.Random(5)
+    for i in range(80):
+        p.ball("Coal", (r.uniform(-3.79, -3.55), r.uniform(-1.1, 1.1), 2.62 + r.uniform(-.03, .08)), r.uniform(.06, .12), (1, r.uniform(.6, 1), r.uniform(.6, .9)), 1, .28, i)
+    # inside: backhead and floor
+    p.box("Black", -1.72, -1.55, -.66, .66, Z, 2.9, .05)
+    for y, z in ((-.3, 2.68), (.12, 2.74)):
+        p.cyl("Brass", (-1.75, y, z), .1, .05, "x", seg=16, bevel=.01)
+        p.cyl("White", (-1.78, y, z), .08, .01, "x", seg=16)
+    p.tube("Red", [(-1.77, 0, 2.45), (-1.95, .32, 2.32)], .03)
+    p.tube("Steel", [(-1.95, -.85, Z), (-2.05, -.85, 2.45)], .03)
+    p.box("Wood", -3.5, -1.55, -1.2, 1.2, Z, Z + .05, .004)
+    for x, z, d in ((3.5, 3.1, 1), (-3.98, 2.3, -1)):  # lamps on the tank front and the bunker
+        p.box("Black", *sorted((x - d * .1, x + d * .02)), -.05, .05, z, z + .04, .006)
+        p.cyl("LampBody", (x, 0, z + .22), .13, .34, seg=18, bevel=.025)
+        p.cyl("LampBody", (x, 0, z + .42), .07, .1, seg=14, bevel=.012)
+        p.tube("Black", [(x, -.1, z + .42), (x, -.09, z + .56), (x, .09, z + .56), (x, .1, z + .42)], .013, 6)
+        p.lathe("Brass", (x + d * .12, 0, z + .22), [(.08, 0), (.115, 0), (.115, d * .05), (.08, d * .05)], "x", 22)
     p.done()
+    xs = (-1.75, 0, 1.75)
     for i, x in enumerate(xs):
-        wheelset(c, f"Drv{i}", x, r, 10, "WheelPaint", .27, axle=.11)
-    coupled_rods(c, xs, r, .27, 2.75, 1.75, .95)
+        wheelset(c, f"Drv{i}", x, .627, 10, "WheelPaint", .30, axle=.11)
+    coupled_rods(c, xs, .627, .30, 2.95, 1.6, .82)
 
 
 def m_express(c):  # a 4-4-0 express engine; its tender is a separate vehicle
