@@ -259,6 +259,8 @@ func _shape_table(b: Vector2i, style: String) -> void:
 			elif style == "lake":
 				var q := Vector2((i - ACROSS * 0.5) / (ACROSS * 0.33), (j - DEEP * 0.5) / (DEEP * 0.33)).length()
 				h -= 3.6 * smoothstep(1.12, 0.62, q + n.get_noise_2d(i * 1.3, j * 1.3) * 0.55)
+			elif style == "airfield":
+				h = 0.14 * n.get_noise_2d(i, j) + 0.06
 			elif style == "city":                 # levelled long ago
 				h = 0.25 * n.get_noise_2d(i, j) + 0.1
 			elif style == "valley":               # a river wandering from back to front, far below

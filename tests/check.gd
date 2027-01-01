@@ -16,8 +16,8 @@ func ok(good: bool, what: String) -> void:
 
 const Train = preload("res://scripts/train.gd")
 const Tunnels = preload("res://scripts/tunnels.gd")
-const TABLES := 5            # on the whole railway
-const TRAINS := 6
+const TABLES := 6            # on the whole railway
+const TRAINS := 7             # four at work, and three standing by in the depot
 const TrackPlan = preload("res://scripts/track.gd")
 const DT := 1.0 / 60.0
 var passenger: Array = []
@@ -1239,6 +1239,8 @@ func _initialize() -> void:
 		await _tools(m)
 	if half.is_empty() or half.has("city"):
 		await _city(m)
+	if half.is_empty() or half.has("airfield"):
+		await _airfield(m)
 	if half.is_empty() or half.has("mountain"):
 		await _mountain(m)
 	if half.is_empty() or half.has("works"):
@@ -1561,7 +1563,7 @@ func _stories(m) -> void:
 	for id in s.acts:
 		if not by.has(s.acts[id].kind):
 			by[s.acts[id].kind] = id
-	var due: Array = s.CAST.keys().filter(func(k): return not k in ["summit_cross", "alpine_church", "mountain_hut"])      # those are on the mountain
+	var due: Array = s.CAST.keys().filter(func(k): return not k in ["summit_cross", "alpine_church", "mountain_hut", "terminus", "bandstand", "rapide", "tiger_moth"])      # those are on other tables
 	ok(due.all(func(k): return by.has(k)), "all %d little scenes are out on the layout" % due.size())
 	var caught := []
 	for k in 2:
@@ -1799,6 +1801,92 @@ func _tools(m) -> void:
 		ok(hits == 0, "and no pier stands in it")
 
 
+## The aerodrome, and the maintenance trains that wait beside it until they are wanted.
+func _airfield(m) -> void:
+	m.start_again("harbour")
+	var on_call: Array = m.engines.filter(func(e): return e.duty != "")
+	ok(m.land.boards.size() == TABLES and on_call.size() == 3, "three maintenance trains wait at the works depot")
+	var tight := INF
+	var steep := 0.0
+	for e in m.plan.alive():
+		tight = minf(tight, TrackPlan.tightest(m.plan.edges[e].pts))
+		steep = maxf(steep, TrackPlan.steepest(m.plan.edges[e].up, m.plan.edges[e].len))
+	ok(tight > 29.5 and steep < 0.045, "the line to it is neither too sharp nor too steep (%.1f cm, 1 in %d)" % [tight, roundi(1.0 / steep)])
+	await _level_clear(m)
+	# flying: over everything, and home again to where it stood
+	m.evening = 0.001
+	m.flying.run(0.01)
+	for p in m.flying.planes.values():
+		p.rest = 9999.0
+	for kind in ["rapide", "tiger_moth"]:
+		var id: int = m.scenery.of(kind)[0].id
+		var was: Transform3D = m.flying.planes[id].node.transform
+		var went: bool = m.flying.go(id)
+		var p: Dictionary = m.flying.planes[id]
+		var low := INF
+		var hit := {}
+		for q: Vector3 in p.path:
+			var up: float = q.y - m.land.at(q.x, q.z)
+			if q.y > 20.0:
+				low = minf(low, up)
+			if up < 7.0 and m.land.on_board(Vector2(q.x, q.z)):
+				for i in m.scenery.items.values():
+					var b: Array = m.scenery.KINDS[i.kind].box
+					var l: Vector2 = m.scenery.local(i, Vector2(q.x, q.z))
+					if i.id != id and not i.kind in ["weeds", "bush"] and absf(l.x) < b[0] + 4.5 and l.y > b[1] - 4.5 and l.y < b[2] + 4.5:
+						hit["%s %d,%d" % [i.kind, i.x, i.z]] = true
+		ok(went and low > 10.0 and hit.is_empty(), "the %s goes up, and meets nothing on the ground %s" % [kind, hit.keys()])
+		for i in 15 * 400:
+			if not p.away:
+				break
+			m.flying.run(1.0 / 15.0)
+		ok(not p.away and p.node.transform.is_equal_approx(was), "and is put back where it stood (%d of %d)" % [p.d, p.path.size()])
+	m.evening = 1.0
+	ok(not m.flying.go(m.scenery.of("rapide")[0].id), "nobody flies at night")
+	m.evening = 0.001
+	# passengers are taken all over the railway, and crews can see every line from the first loop
+	var home: Array = m.plan.nearest(Vector2(30, 46), 2.0)
+	var reached := {}
+	for way in m.crew._ways(home[1], home[2], 1) + m.crew._ways(home[1], home[2], -1):
+		for h in way.hops:
+			reached[h[0]] = true
+	ok(reached.has(m.plan.nearest(Vector2(301, 36), 3.0)[1]), "crews on the first table see the line that leads off it")
+	# nothing wrong: they stay at home. A crash: the crane goes by itself, and puts it right
+	for e in m.engines:
+		e.crew = true
+	m.upkeep.wear.clear()
+	for i in 60 * 6:
+		m.crew.run(DT)
+		m.railway.step(DT)
+	ok(on_call.all(func(e): return absf(e.speed) < 0.1 and m.crew.orders(e.train) == "Standing by at the depot"), "with nothing wrong they stand by")
+	var crane = on_call.filter(func(e): return e.duty == "breakdown")[0]
+	m._pose_all()
+	m.railway._derail(m.railway.trains[0], true, 60.0)
+	for i in 300:
+		await physics_frame
+	var mins := 0
+	for i in 60 * 240:
+		m.crew.run(DT)
+		m.railway.step(DT)
+		m._pose_all()
+		if i % 4 == 0:
+			m.upkeep.run(DT * 4)
+		if i % 60 == 0 and m.railway.is_wrecked():
+			mins = i / 60
+		if not m.railway.is_wrecked() and not crane.called:
+			break
+	ok(not m.railway.is_wrecked() and not crane.called, "the breakdown train goes out to a crash by itself and clears it up (%d seconds)" % mins)
+	ok(not m.crew._road_home(crane).is_empty() and m.crew._goals(crane.train).size() == 1, "and then makes for home")
+	var kept: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
+	m.start_again("bare")
+	m.from_dict(kept)
+	ok(m.engines.filter(func(e): return e.duty != "" and e.home != Vector2.INF).size() == 3, "and all of them are saved")
+	m.start_again("port")
+	m.add_airfield()
+	ok(m.land.boards.size() == 4 and m.engines.filter(func(e): return e.duty != "").size() == 3, "the airfield can be joined on to a harbour")
+	m.start_again("elderwick")
+
+
 ## The great station: four platforms that are all one place, and five trains that can find their way to it.
 func _city(m) -> void:
 	m.start_again("harbour")
@@ -1843,7 +1931,7 @@ func _city(m) -> void:
 			gone[e] = gone.get(e, 0.0) + absf(e.speed) * DT
 			if e.body.global_position.x > 380.0:
 				seen[e] = true
-	ok(not m.railway.is_wrecked() and m.railway.trains.size() == TRAINS and gone.values().max() > 400.0 and gone.values().filter(func(x): return x > 60.0).size() >= TRAINS - 1, "every crew shares the whole line (%s cm)" % [gone.values().map(func(x): return int(x))])
+	ok(not m.railway.is_wrecked() and m.railway.trains.size() == TRAINS and gone.values().max() > 400.0 and gone.values().filter(func(x): return x > 60.0).size() >= 3, "every crew shares the whole line (%s cm)" % [gone.values().map(func(x): return int(x))])
 	ok(not seen.is_empty(), "with %d of them in the city at one time or another" % seen.size())
 	var kept: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
 	m.start_again("bare")

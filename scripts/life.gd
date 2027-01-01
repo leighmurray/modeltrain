@@ -153,6 +153,10 @@ func _graze(delta: float) -> void:
 			g[0] = Vector2(i.x, i.z) + Vector2.from_angle(randf() * TAU) * randf_range(0.5, 3.2)
 		var at := Vector2(n.position.x, n.position.z)
 		var go: Vector2 = g[0] - at
+		var head: Node3D = n.find_child("Head*", true, false)
+		if head:                                # down to the grass when it stands, and up now and then to look about
+			var down := -1.22 if go.length() <= 0.1 and g[1] > 1.2 and fmod(g[1], 7.0) > 1.6 else 0.0
+			head.rotation.z = move_toward(head.rotation.z, down + (0.06 * sin(g[1] * 5.0) if down < 0.0 else 0.0), delta * 1.3)
 		if go.length() > 0.1:
 			n.rotation.y = lerp_angle(n.rotation.y, -go.angle(), delta * 2.0)
 			at += go.normalized() * delta * 0.45

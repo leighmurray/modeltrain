@@ -2692,26 +2692,132 @@ def m_lorry(c):
     p.done()
 
 
-def beast(c, body, k, wool):
-    p = Part(c, "Beast")
-    p.ball(body, (0, 0, .95 * k), .42 * k, (1.55, .8, .95), 2, .05 if wool else 0, 3)
-    for x in (-.42, .42):
-        for y in (-.17, .17):
-            p.cyl("Black" if wool else body, (x * k, y * k, .33 * k), .055 * k, .68 * k, seg=8)
-    p.ball("Black" if wool else body, (.82 * k, 0, (.72 if wool else .98) * k), .17 * k, (1.35, .8, .9))
-    p.tube(body, [(.5 * k, 0, 1.0 * k), (.75 * k, 0, (.8 if wool else 1.02) * k)], .15 * k, 8)
-    if not wool:
-        p.ball("White", (.1 * k, .06 * k, 1.05 * k), .36 * k, (.9, .95, .9))
-        p.tube(body, [(-.62 * k, 0, 1.2 * k), (-.74 * k, 0, .6 * k)], .02 * k, 5)
-    p.done()
+# --- animals ----------------------------------------------------------------
+
+def flesh(p, chains, coat, voxel=.035, tris=3200, shag=0.0, soft=3):
+    """One skin over chains of ovals [(x, y, z, half length, half width, half height)]. `coat` gives the surface at a place."""
+    from mathutils import noise
+    t = bmesh.new()
+    for ch in chains:
+        for k in range(max(len(ch) - 1, 1)):
+            q, w = ch[k], ch[min(k + 1, len(ch) - 1)]
+            far = math.dist(q[:3], w[:3])
+            n = max(1, int(far / (.35 * min(min(q[3:]), min(w[3:])))))
+            for h in range(n + 1):
+                u = h / n
+                o = [q[m] + (w[m] - q[m]) * u for m in range(6)]
+                bmesh.ops.create_icosphere(t, subdivisions=3 if max(o[3:]) > .15 else 2, radius=1, matrix=Matrix.Translation(o[:3]) @ Matrix.Diagonal((*o[3:], 1)))
+    me = bpy.data.meshes.new("flesh")
+    t.to_mesh(me)
+    t.free()
+    ob = bpy.data.objects.new("flesh", me)
+    bpy.context.scene.collection.objects.link(ob)
+    m = ob.modifiers.new("r", "REMESH")
+    m.mode, m.voxel_size = "VOXEL", voxel
+    m = ob.modifiers.new("s", "SMOOTH")
+    m.factor, m.iterations = .5, soft
+    dg = bpy.context.evaluated_depsgraph_get()
+    if shag:
+        done = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+        ob.modifiers.clear()
+        ob.data = done
+        for v in done.vertices:
+            v.co += v.normal * shag * (noise.noise(v.co * 11) + .6 * noise.noise(v.co * 23))
+    m = ob.modifiers.new("d", "DECIMATE")
+    dg = bpy.context.evaluated_depsgraph_get()
+    m.ratio = min(1.0, tris / max(1, sum(len(f.vertices) - 2 for f in ob.evaluated_get(dg).to_mesh().polygons)))
+    dg = bpy.context.evaluated_depsgraph_get()
+    done = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+    bm = bmesh.new()
+    bm.from_mesh(done)
+    of = [coat(f.calc_center_median()) for f in bm.faces]
+    for mat in sorted(set(of)):
+        if mat not in p.mats:
+            p.mats.append(mat)
+            p.mesh.materials.append(bpy.data.materials.get(mat) or bpy.data.materials.new(mat))
+    for f, mat in zip(bm.faces, of):
+        f.material_index, f.smooth = p.mats.index(mat), True
+    bm.to_mesh(done)
+    p.bm.from_mesh(done)
+    bm.free()
+    bpy.data.objects.remove(ob)
+
+
+def both(*rows):
+    return [[(x, s * y, *q) for x, y, *q in rows] for s in (-1, 1)]
 
 
 def m_cow(c):
-    beast(c, "Leather", 1.05, False)
+    """An Ayrshire, measured off the plate in "File:AYESHIRE COW (23232441720).jpg" on Wikimedia Commons: 1.35 m at the
+    withers. The head and neck are a part of their own, hinged at the shoulder, so that she can graze."""
+    from mathutils import noise
+    p = Part(c, "Body")
+    trunk = [(-.84, 0, 1.3, .17, .21, .24), (-.6, 0, 1.17, .22, .29, .39), (-.2, 0, 1.06, .28, .35, .49), (.2, 0, 1.05, .28, .36, .5), (.52, 0, 1.11, .24, .28, .46), (.78, 0, 1.1, .17, .2, .36)]
+    hooks = both((-.52, .22, 1.5, .09, .08, .07), (-.9, .12, 1.42, .07, .07, .08))
+    fore = both((.64, .2, .95, .14, .09, .22), (.7, .19, .66, .085, .07, .1), (.7, .17, .42, .062, .06, .07), (.68, .17, .15, .042, .042, .05), (.71, .17, .07, .055, .05, .04))
+    hind = both((-.7, .2, 1.05, .2, .13, .25), (-.76, .21, .72, .13, .09, .13), (-.89, .19, .44, .065, .05, .08), (-.84, .18, .16, .042, .042, .05), (-.8, .18, .07, .055, .05, .04))
+
+    def coat(q):
+        if q.z < .06:
+            return "Black"
+        if q.z < .62:
+            return "CowWhite" if abs(q.y) < .1 or -.5 < q.x < .5 or noise.noise(q * 7) > .33 else "CowRed"
+        if q.z < .78 and -.5 < q.x < .5:
+            return "CowWhite"
+        n = noise.noise(Vector((q.x * 2.3 + 4, q.y * 1.5 + (3 if q.y > 0 else 0), q.z * 2.1 + 1))) + .35 * noise.noise(q * 6) + .12 * noise.noise(q * 15)
+        return "CowRed" if n > -.07 - .2 * max(0, q.z - 1.2) else "CowWhite"
+    flesh(p, [trunk, *hooks, *fore, *hind], coat, .024, 9000)
+    flesh(p, [[(-.47, 0, .6, .22, .19, .17)], *both((-.4, .07, .44, .022, .022, .05)), *both((-.53, .07, .44, .022, .022, .05))], lambda q: "Udder", .025, 500)
+    p.tube("CowRed", [(-.93, 0, 1.5), (-1.03, 0, 1.42), (-1.06, 0, 1.1), (-1.05, 0, .72)], .028, 6)
+    p.lathe("Black", (-1.05, 0, .4), [(0, 0), (.03, .06), (.05, .2), (.035, .34), (0, .38)], "z", 8)
+    p.done()
+    at = Vector((.72, 0, 1.22))
+    h = Part(c, "Head", at, p.obj)
+    neck = [(-.02, 0, 0, .14, .16, .3), (.2, 0, .14, .12, .12, .21), (.42, 0, .3, .1, .095, .15), (.56, 0, .38, .09, .09, .11)]
+    face = [(.6, 0, .4, .1, .105, .1), (.74, 0, .3, .1, .09, .11), (.9, 0, .17, .07, .065, .08), (1.0, 0, .1, .06, .07, .06)]
+    dewlap = [(.1, 0, -.18, .12, .05, .14), (.34, 0, .08, .1, .05, .12)]
+    ears = both((.54, .12, .42, .035, .05, .03), (.5, .22, .42, .025, .05, .045))
+
+    def hide(q):
+        if q.x > .96:
+            return "Udder"
+        return "CowWhite" if abs(q.y) < .035 and q.x > .66 and q.z > .2 or q.x < .2 and noise.noise(Vector((q.x * 3 + 9, q.y * 2, q.z * 3))) < -.12 else "CowRed"
+    flesh(h, [neck, face, dewlap, *ears], hide, .022, 2600, soft=2)
+    for s in (-1, 1):
+        for a, b, r in (((.56, .08, .48), (.57, .17, .56), .026), ((.57, .17, .56), (.6, .2, .68), .02), ((.6, .2, .68), (.58, .17, .79), .012)):
+            h.tube("Horn", [(a[0], s * a[1], a[2]), (b[0], s * b[1], b[2])], r, 7)
+            h.ball("Horn", (b[0], s * b[1], b[2]), r * .97, sub=1)
+        h.ball("Black", (.72, s * .088, .36), .018, sub=1)
+        h.ball("Black", (1.05, s * .03, .12), .012, sub=1)
+    h.done()
 
 
 def m_sheep(c):
-    beast(c, "Wool", .66, True)
+    """A Swaledale, after "File:Ranelands Farm, Swaledale.jpg" on Wikimedia Commons: a black face with a white muzzle,
+    curled horns, and a long loose fleece that hangs to the knee. The head is hinged, to graze."""
+    from mathutils import noise
+    p = Part(c, "Body")
+    fleece = [(-.4, 0, .64, .17, .2, .25), (-.1, 0, .62, .22, .25, .27), (.2, 0, .63, .2, .23, .27), (.38, 0, .66, .13, .16, .21)]
+    skirt = both((-.38, .13, .46, .13, .09, .17), (-.4, .13, .33, .08, .06, .09)) + both((.24, .12, .44, .12, .08, .13))
+    flesh(p, [fleece, *skirt, [(-.55, 0, .62, .05, .06, .12), (-.56, 0, .42, .04, .05, .1)]], lambda q: "Fleece", .028, 2600, .028, 1)
+    leg = lambda q: "Black" if noise.noise(q * 9) > -.12 or q.z < .05 else "White"
+    flesh(p, both((.27, .11, .4, .05, .045, .06), (.27, .11, .24, .036, .034, .05), (.26, .11, .07, .026, .026, .04), (.28, .11, .035, .036, .032, .03))
+          + both((-.36, .11, .38, .06, .045, .06), (-.43, .11, .24, .036, .032, .05), (-.4, .11, .07, .026, .026, .04), (-.38, .11, .035, .036, .032, .03)), leg, .016, 900, soft=1)
+    p.done()
+    h = Part(c, "Head", (.36, 0, .66), p.obj)
+    flesh(h, [[(0, 0, .02, .13, .15, .19), (.14, 0, .13, .11, .12, .14), (.2, 0, .2, .07, .08, .09)]], lambda q: "Fleece", .026, 700, .022, 1)
+    flesh(h, [[(.25, 0, .25, .075, .065, .075), (.35, 0, .18, .06, .052, .06), (.45, 0, .1, .042, .042, .045)], *both((.23, .08, .25, .02, .03, .02), (.21, .15, .24, .015, .03, .028))],
+          lambda q: "White" if q.x > .385 else "Black", .016, 800, soft=2)
+    for s in (-1, 1):
+        o = []
+        for k in range(15):
+            a = 1.9 - k * .42
+            r = .115 - .0055 * k
+            o.append((.2 + r * math.cos(a), s * (.07 + .008 * k), .24 + r * math.sin(a)))
+        for k in range(14):
+            h.tube("Horn", [o[k], o[k + 1]], .036 - .0021 * k, 7)
+        h.ball("Lamp", (.315, s * .055, .24), .011, sub=1)
+    h.done()
 
 
 # --- ballast by the length -------------------------------------------------
@@ -4330,18 +4436,36 @@ def m_vicar(c):
     p.done()
 
 
-def m_gull(c):  # flying along +X, wings out
+def bird(c, body, back, tips, beak, span, chord, fan, legs="Udder"):
+    """Flying along +X. The wings are parts of their own: a broad inner half that rises, and a hand swept back to a point."""
     p = Part(c, "Body")
-    p.ball("Limewash", (0, 0, 0), .11, (2.0, .9, .85), 2)
-    p.ball("Limewash", (.24, 0, .05), .07, sub=2)
-    p.cyl("FlowerYellow", (.34, 0, .04), .02, .1, "x", r2=.004, seg=6)
-    p.prism("Limewash", [(-.2, -.07), (-.36, -.1), (-.36, .1), (-.2, .07)], -.01, .01, "z")
+    flesh(p, [[(-.2, 0, .0, .07, .045, .035), (-.06, 0, 0, .1, .078, .07), (.1, 0, .0, .09, .075, .072), (.2, 0, .03, .05, .046, .046), (.26, 0, .045, .048, .044, .044)]], lambda q: body, .018, 500, soft=1)
+    p.cyl(beak, (.335, 0, .035), .017, .08, "x", r2=.006, seg=6)
+    p.prism(body, [(-.2, -.045), (-.38, -fan), (-.4, 0), (-.38, fan), (-.2, .045)], -.008, .006, "z")
+    for s in (-1, 1):
+        p.ball("Black", (.285, s * .038, .06), .008, sub=1)
+        p.ball(legs, (-.16, s * .025, -.045), .018, (2.4, .6, .6), 1)
     p.done()
     for s, name in ((-1, "WingR"), (1, "WingL")):
-        w = Part(c, name, (0, s * .07, .03), p.obj)
-        w.prism("GullGrey", [(.1, 0), (.14, s * .35), (-.02, s * .72), (-.08, s * .7), (-.06, s * .3), (-.1, 0)], -.012, .012, "z")
-        w.prism("Black", [(-.0, s * .66), (-.06, s * .84), (-.09, s * .7)], -.013, .013, "z")
+        w = Part(c, name, (.04, s * .05, .03), p.obj)
+        k = chord
+        rows = [(0, .1 * k, -.13 * k, 0), (.28, .14 * k, -.11 * k, .07), (.48, .17 * k, -.08 * k, .085), (.74, .05 * k, -.11 * k, .05)]
+        for mat, part in ((back, rows), (tips, [rows[-1], (.9, -.06 * k, -.15 * k, .02), (1.0, -.15 * k, -.19 * k, 0)])):
+            part = [(y * span, a, b, z * span) for y, a, b, z in part]
+            wing(w, mat, [(s * y, a, b, z) for y, a, b, z in part], .05, False)
         w.done()
+
+
+def m_gull(c):  # herring gulls, after "File:00 0521 Möwen.jpg" on Wikimedia Commons
+    bird(c, "Limewash", "GullGrey", "Black", "FlowerYellow", .78, 1.15, .1)
+
+
+def m_pigeon(c):
+    bird(c, "SlateBlue", "GullGrey", "CoatGrey", "Black", .5, 1.35, .13)
+
+
+def m_dove(c):
+    bird(c, "White", "White", "White", "Udder", .5, 1.35, .15)
 
 
 def m_scarecrow(c):
@@ -4628,6 +4752,67 @@ def m_bandstand(c):
     p.lathe("RoofGrey", (0, 0, 3.75), [(3.2, -.05), (3.2, .05), (2.0, .75), (.5, 1.25), (.12, 1.7), (0, 1.75)], "z", 8, 20)
     p.lathe("Brass", (0, 0, 5.4), [(.05, 0), (.14, .15), (.03, .35), (0, .6)], "z", 10)
     p.done()
+
+
+def player(c, k, at, face, what):
+    """One of a town band in navy and peaked caps, with the origin at the feet."""
+    p = Part(c, "Player%d" % k, at)
+    turn = Matrix.Rotation(face, 4, "Z")
+    for y in (-.09, .09):
+        p.tube("CoatNavy", [(0, y, .92), (.02, y, .5), (0, y, .07)], .075, 8)
+        p.ball("Black", (.05, y, .05), .075, (1.6, .9, .7), 1)
+    p.lathe("CoatNavy", (0, 0, .6), [(0, 0), (.17, 0), (.16, .3), (.15, .4)], "z", 14, 80)
+    p.ball("CoatNavy", (0, 0, 1.18), .2, (.75, 1.05, 1.5))
+    for z in (1.02, 1.14, 1.26, 1.36):
+        p.ball("Brass", (.152, 0, z), .016, sub=1)
+    p.cyl("Skin", (0, 0, 1.5), .055, .14, seg=8)
+    p.ball("Skin", (.01, 0, 1.64), .105, (1, .85, 1.15))
+    p.lathe("CoatNavy", (-.01, 0, 1.69), [(.11, 0), (.13, .06), (.13, .08), (0, .09)], "z", 16)
+    p.lathe("Brass", (-.01, 0, 1.69), [(.112, .0), (.116, .018)], "z", 16)
+    p.box("Black", .06, .19, -.08, .08, 1.685, 1.7, .005)
+    hands = {"cornet": ((.34, 1.53), (.3, 1.58)), "trombone": ((.3, 1.55), (.62, 1.5)), "bass": ((.28, 1.2), (.26, 1.42)), "drum": ((.42, 1.3), (.3, 1.42)), "baton": ((.35, 1.25), (.4, 1.5))}[what]
+    for s, (x, z) in zip((-1, 1), hands):
+        y = s * (.05 if what in ("cornet", "trombone") else .2)
+        p.tube("CoatNavy", [(0, s * .2, 1.42), (.1, s * .27, 1.2), (x - .04, y * 1.1, z - .03)], .055, 8)
+        p.ball("Skin", (x, y, z), .05, sub=1)
+    bell = lambda r, n: [(.022, 0), (.026, n * .5), (r * .4, n * .82), (r, n), (r * .95, n), (r * .36, n * .84), (.01, n * .6)]
+    if what == "cornet":
+        p.tube("Brass", [(.115, 0, 1.61), (.4, 0, 1.58)], .016, 7)
+        p.lathe("Brass", (.3, 0, 1.59), bell(.095, .27), "x", 18)
+        p.tube("Brass", [(.2, 0, 1.6), (.2, 0, 1.53), (.36, 0, 1.52), (.38, 0, 1.58)], .014, 7)
+        for k_ in range(3):
+            p.cyl("Brass", (.25 + .045 * k_, 0, 1.58), .018, .14, seg=8)
+    elif what == "trombone":
+        for y in (-.035, .035):
+            p.tube("Brass", [(.12, y, 1.6), (.95, y, 1.5)], .013, 7)
+        p.tube("Brass", [(.95, -.035, 1.5), (.99, 0, 1.495), (.95, .035, 1.5)], .013, 7)
+        p.tube("Brass", [(.14, .035, 1.6), (-.16, .09, 1.66), (-.2, .13, 1.66), (-.14, .16, 1.65), (.2, .17, 1.6)], .016, 7)
+        p.lathe("Brass", (.18, .17, 1.61), bell(.12, .32), "x", 18)
+    elif what == "bass":
+        p.lathe("Brass", (.24, .1, 1.1), [(.05, 0), (.075, .35), (.12, .62), (.25, .84), (.24, .84), (.1, .62), (.02, .4)], "z", 22)
+        o = [(.24 + .0 * a, .0 + .14 * math.cos(a), 1.02 + .17 * math.sin(a)) for a in [TAU * i / 14 for i in range(15)]]
+        p.tube("Brass", o, .05, 8)
+        p.tube("Brass", [(.12, 0, 1.6), (.2, -.05, 1.56), (.25, -.13, 1.4), (.25, -.14, 1.05)], .022, 7)
+        for k_ in range(3):
+            p.cyl("Brass", (.31, -.05 + .05 * k_, 1.22), .022, .2, seg=8)
+    elif what == "drum":
+        p.cyl("CoatRed", (.36, 0, 1.06), .36, .28, "y", seg=28)
+        for y in (-.15, .15):
+            p.cyl("PaperCream", (.36, y, 1.06), .345, .012, "y", seg=28)
+            p.cyl("Brass", (.36, y * .93, 1.06), .372, .03, "y", seg=28)
+        p.tube("Wood", [(.42, -.2, 1.3), (.34, -.3, 1.12)], .012, 6)
+        p.ball("Wool", (.34, -.3, 1.1), .045, sub=1)
+    else:
+        p.tube("White", [(.4, .2, 1.5), (.6, .24, 1.72)], .008, 5)
+    p.bm.transform(turn)
+    p.done()
+
+
+def m_band(c):
+    """Half a dozen of a town band and the conductor, ready to stand in the bandstand. Each is a part, to sway."""
+    for k, (a, what) in enumerate((((-2.1), "cornet"), (-1.25, "cornet"), (-.4, "trombone"), (.45, "bass"), (1.3, "drum"), (2.1, "cornet"))):
+        player(c, k, (1.55 * math.sin(a), 1.55 * math.cos(a), 0), -PI / 2 - a, what)
+    player(c, 6, (0, -1.15, 0), PI / 2, "baton")
 
 
 # --- the engineers' trains, and the gang that looks after the track -------------

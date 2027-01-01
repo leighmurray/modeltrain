@@ -136,26 +136,6 @@ Edit `tools/models.blend` by hand and re-export it with
 
 The workshop lighting images come from the CC0 `@pmndrs/assets` package.
 
-The rolling stock is modelled from photographs of real engines and wagons:
-
-- Snowplough: North Eastern Railway No. 12 of 1891, in the [Science Museum Group Collection](https://collection.sciencemuseumgroup.org.uk/objects/co206033/snow-plough-north-eastern-railway).
-- Tank engine: the Great Western 4500 class of 1906, Nos. 4555 and 4566, on [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:GWR_4500_Class).
-- Saddle tank: Peckett & Sons 0-6-0s, [No. 2000](https://commons.wikimedia.org/wiki/File:Peckett_2000_(5588105957).jpg), [No. 1636 "Fonmon"](https://commons.wikimedia.org/wiki/File:Peckett_0-6-0ST_1636_Fonmon_at_Spa_Valley_Railway.jpg) and No. 1940 "Henbury".
-- Coal wagon: the Gloucester company's 1913 photograph of Warwick Gas Light No. 6, whose board gives its measurements, and the [Charles Roberts wagon](https://commons.wikimedia.org/wiki/File:Charles_Roberts_%26_Company_(6136979127).jpg).
-- Goods van: Great Western Mink A [No. 101720](https://commons.wikimedia.org/wiki/File:GWR_MInk_A_101720.jpg) at Didcot.
-- Milk tank: Southern Railway [No. 4409](https://commons.wikimedia.org/wiki/File:SR_4409_6_Wheeled_Milk_Wagon_Didcot_Railway_Centre.jpg) and Great Western No. 3037.
-- Brake van: Great Western Toads [No. 56400](https://commons.wikimedia.org/wiki/File:GWR_wagon_AA3_TOAD_56400.jpg) and No. 68500.
-- Coach: Great Western "Toplights" [No. 2434](https://commons.wikimedia.org/wiki/File:GWR_C30_Third_2434_at_Totnes_(2023).JPG), [No. 3930](https://commons.wikimedia.org/wiki/File:GWR_C32_TK_3930_at_Kidderminster.jpg) and No. 9055, shortened by a sixth for the curves.
-- Express engine: London & South Western T9 [No. 30120](https://commons.wikimedia.org/wiki/File:LSWR_T9_Class_No_30120_and_5164_(8518145783).jpg) of 1899, with its eight-wheeled tender.
-- Hall class: Great Western [No. 4930](https://commons.wikimedia.org/wiki/File:GWR_4900_Class_4930_Hagley_Hall_Severn_Valley_Railway.jpg) and [No. 4953](https://commons.wikimedia.org/wiki/File:Pitchford_Hall_4953_(2620454827).jpg).
-- Allegheny: Chesapeake & Ohio H-8 [No. 1601](https://commons.wikimedia.org/wiki/File:Chesapeake_%26_Ohio_H-8_Class_Steam_Locomotive_No._1601_at_Henry_Ford_Museum,_February_2018.jpg) in the Henry Ford Museum, a seventh under scale to fit the tunnels.
-- Ballast hopper: British Railways "Dogfish" [No. 983290](https://commons.wikimedia.org/wiki/File:Dogfish_983290_at_Dunster.JPG) and No. 993592.
-- Breakdown crane and runner: Ransomes & Rapier cranes, [81S](https://commons.wikimedia.org/wiki/File:Ransomes_%26_Rapier_steam_crane_81S.jpg), at the [Nene Valley Railway](https://commons.wikimedia.org/wiki/File:Nene_Valley_Railway_-_7190325991.jpg) and on the Severn Valley Railway.
-
-The mountain is made up from photographs of several places in the Swiss Alps: the [spiral viaduct at Brusio](https://commons.wikimedia.org/wiki/File:Brusio_mit_Kreisviadukt_der_Rh%C3%A4tischen_Bahn.jpg),
-the [Landwasser viaduct](https://commons.wikimedia.org/wiki/File:LandwasserViaduct.jpg) running straight into its cliff, the Matterhorn, and the [church and chalets at Wassen](https://commons.wikimedia.org/wiki/File:Kirche_von_Wassen.jpg),
-which the Gotthard line passes three times.
-
 Sound sources and licences are in `tools/recordings/CREDITS.md`. The steam in the drain cocks and safety valves is adapted from
 a [Work With Sounds](https://commons.wikimedia.org/wiki/File:WWS_PrussianpassengersteamlocomotiveP-8.ogg) recording, CC BY 4.0, and
 the sounds of the controls, tools, bells and whistle are adapted from seven more by the same project, listed there. The typeface is Cabin (SIL Open Font License).

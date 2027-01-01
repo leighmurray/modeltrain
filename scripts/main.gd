@@ -27,6 +27,8 @@ const Passengers = preload("res://scripts/passengers.gd")
 const Harbour = preload("res://scripts/harbour.gd")
 const Mountain = preload("res://scripts/mountain.gd")
 const Alpine = preload("res://scripts/alpine.gd")
+const Airfield = preload("res://scripts/airfield.gd")
+const Flying = preload("res://scripts/flying.gd")
 const City = preload("res://scripts/city.gd")
 const Stories = preload("res://scripts/stories.gd")
 const Settings = preload("res://scripts/settings.gd")
@@ -74,6 +76,7 @@ var stories: Stories
 var upkeep: Upkeep
 var supply: Water
 var alpine: Alpine
+var flying: Flying
 var help_button: Button
 var tunnels: Tunnels
 var story_under := -1        # the little scene the pointer is on
@@ -207,6 +210,9 @@ func _ready() -> void:
 	alpine = Alpine.new()
 	add_child(alpine)
 	alpine.setup(self)
+	flying = Flying.new()
+	add_child(flying)
+	flying.setup(self)
 	upkeep = Upkeep.new()
 	add_child(upkeep)
 	upkeep.setup(self)
@@ -396,6 +402,24 @@ func add_city() -> void:
 	changed()
 
 
+## The airfield, with the depot for the maintenance trains.
+func add_airfield() -> void:
+	var why := Airfield.why_not(self)
+	if why != "":
+		say(why)
+		sounds.touch("refuse")
+		return
+	land.hush = true
+	Airfield.build(self)
+	scenery.clear_trees()
+	crew.signals.plant([Airfield.PLACE])
+	_show_all()
+	Airfield.trains(self)
+	say("The airfield and the works depot have been joined on")
+	sounds.touch("hammer")
+	changed()
+
+
 ## The mountain, beyond the mill.
 func add_mountain() -> void:
 	var why := Mountain.why_not(self)
@@ -464,6 +488,7 @@ func _lay_out(which: String) -> void:
 	upkeep.reset()
 	supply.reset()
 	alpine.reset()
+	flying.reset()
 	land.hush = true
 	var own := which != "bare"
 	_set_hill(own)
@@ -508,7 +533,8 @@ func _lay_out(which: String) -> void:
 	scenery.load_rows(layout.items if own else [["halt", 0, 38.1, 0]])
 	if own:
 		_add_train([["loco", 41], ["coach", 1], ["coach", 2]], 0, 1, 41.0)
-		_add_train([["loco", 56, "26272b"], ["open_wagon", 11], ["open_wagon", 12], ["van", 21]], 3, 1, 70.0)
+		if which != "harbour":               # four trains are enough for the whole railway
+			_add_train([["loco", 56, "26272b"], ["open_wagon", 11], ["open_wagon", 12], ["van", 21]], 3, 1, 70.0)
 	else:
 		_add_train([["loco", 41], ["coach", 1], ["coach", 2]], 0, 1, 70.0)
 		_add_train([["saddle", 7], ["open_wagon", 11], ["open_wagon", 12], ["van", 21]], 1, 1, 210.0)
@@ -522,12 +548,13 @@ func _lay_out(which: String) -> void:
 		if which == "harbour":
 			City.build(self)
 			Mountain.build(self)
+			Airfield.build(self)
 		scenery.clear_trees()
 		crew.signals.plant(land.boards.filter(func(b): return b != Vector2i.ZERO))
 		Harbour.trains(self)
 		if which == "harbour":
 			City.trains(self)
-			Mountain.trains(self)
+			Airfield.trains(self)
 		guards.reset()
 		people.reset()
 	_show_all()
@@ -646,6 +673,7 @@ func from_dict(d: Dictionary) -> void:
 	upkeep.from_dict(d.get("upkeep", {}))
 	supply.reset()
 	alpine.reset()
+	flying.reset()
 	life.hour = d.get("hour", 9.0)
 	tilt_shift = d.get("tilt_shift", true)
 	motion = d.get("motion", 1 if d.get("stop_motion", true) else 0)
@@ -1322,6 +1350,7 @@ func _props(delta: float) -> void:
 	upkeep.run(delta)
 	supply.run(delta)
 	alpine.run(delta)
+	flying.run(delta)
 	people.run(delta)
 	guards.run(delta)
 	jobs.run(delta)

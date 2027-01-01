@@ -10,6 +10,7 @@ const KINDS := {
 	"platform": {"label": "Long platform", "group": "Railway", "box": [39.0, -3.2, 0.0], "snap": 1.9, "role": "station", "reach": 39.0},
 	"terminus": {"label": "Terminus", "group": "Railway", "box": [22.5, -12.5, 10.4], "flat": true, "lamps": [[-9, 4.2, 8.6, 13.0, 7.0], [9, 4.2, 8.6, 13.0, 7.0], [0, 5.0, 9.6, 10.0, 5.0], [0, 6.0, -9.5, 18.0, 9.0]]},
 	"train_shed": {"label": "Station roof", "group": "", "box": [31.2, -18.2, 18.2], "over": true, "lamps": [[-20, 11.0, 0, 26.0, 13.0], [0, 11.0, 0, 26.0, 13.0], [20, 11.0, 0, 26.0, 13.0]]},
+	"engine_shed": {"label": "Engine shed", "group": "", "box": [13.4, -9.6, 9.6], "over": true, "lamps": [[-8, 5.6, 0, 14.0, 6.0], [6, 5.6, 0, 14.0, 6.0]]},
 	"turntable": {"label": "Turntable", "group": "Railway", "box": [11.6, -11.6, 11.6], "round": true, "level": true},
 	"signal_box": {"label": "Signal box", "group": "Railway", "box": [3.6, -2.2, 2.2], "flat": true, "lamps": [[0, 4.4, 0, 7.0, 4.0]]},
 	"signal": {"label": "Signal", "group": "Railway", "box": [0.3, -0.3, 0.3]},
@@ -40,6 +41,11 @@ const KINDS := {
 	"hay_barn": {"label": "Hay barn", "group": "Mountain", "box": [2.1, -1.9, 1.9], "flat": true},
 	"cable_station": {"label": "Cable car station", "group": "Mountain", "box": [3.0, -2.1, 2.1], "flat": true, "lamps": [[0.5, 3.4, 0, 8.0, 2.4]]},
 	"summit_cross": {"label": "Summit cross", "group": "Mountain", "box": [0.5, -0.5, 0.5]},
+	"hangar": {"label": "Hangar", "group": "Airfield", "box": [10.9, -8.3, 9.2], "flat": true, "lamps": [[-5, 4.6, 0, 11.0, 4.0], [5, 4.6, 0, 11.0, 4.0]]},
+	"watch_office": {"label": "Watch office", "group": "Airfield", "box": [7.6, -2.5, 3.4], "flat": true, "lamps": [[0, 3.9, 1.0, 9.0, 3.0]]},
+	"windsock": {"label": "Windsock", "group": "Airfield", "box": [0.5, -0.5, 0.5]},
+	"rapide": {"label": "Airliner", "group": "Airfield", "box": [5.5, -5.0, 5.0]},
+	"tiger_moth": {"label": "Biplane", "group": "Airfield", "box": [3.5, -3.5, 3.5]},
 	"barn": {"label": "Barn", "group": "Village", "box": [5.4, -3.0, 4.2], "flat": true},
 	"car": {"label": "Motor car", "group": "Village", "box": [2.1, -0.9, 0.9]},
 	"lorry": {"label": "Lorry", "group": "Village", "box": [3.3, -1.0, 1.0]},
@@ -322,6 +328,13 @@ func _stand(i: Dictionary) -> void:
 	var paint := {}
 	if i.kind == "car":
 		paint = {"Paint": ["27405e", "5c1f1c", "2f4a34", "22232a", "6d6146"][i.id % 5]}
+	elif i.kind in ["rapide", "tiger_moth"]:
+		paint = {"Paint": (["1b2f57", "a3301f", "1c3d2a"] if i.kind == "rapide" else ["e0a81e", "a3301f", "8d9aa5"])[i.id % 3]}
+	elif i.kind == "cow":                  # Swiss browns on the mountain, and a black one here and there below
+		if (game.land.deep.get(game.land.table_at(Vector2(i.x, i.z)), []) as Array).has("alpine"):
+			paint = {"CowRed": "2c1f15", "CowWhite": "3d2d20"}
+		elif i.id % 3 == 0:
+			paint = {"CowRed": "1b1a1a"}
 	elif i.kind == "bus":
 		paint = {"Paint": ["1f4672", "2f4a34", "5c1f1c"][i.id % 3]}
 	elif i.kind in ["lorry", "broken_lorry"]:

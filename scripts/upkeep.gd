@@ -94,15 +94,13 @@ func worn(p: Vector3) -> float:
 
 ## The most worn length of track there is, as [edge, distance along it], or [] if none is worse than `least`.
 func worst(least := TIRED) -> Array:
-	var most := least
-	var at := []
-	for k in wear:
-		if wear[k] > most:
-			var hit: Array = game.plan.nearest(Vector2((k.x + 0.5) * CELL, (k.z + 0.5) * CELL), CELL, 1 << 30, -1, k.y * 5.0, 3.5)
-			if not hit.is_empty():
-				most = wear[k]
-				at = [hit[1], hit[2]]
-	return at
+	var bad: Array = wear.keys().filter(func(k): return wear[k] > least)
+	bad.sort_custom(func(a, b): return wear[a] > wear[b])
+	for k in bad:
+		var hit: Array = game.plan.nearest(Vector2((k.x + 0.5) * CELL, (k.z + 0.5) * CELL), CELL, 1 << 30, -1, k.y * 5.0, 3.5)
+		if not hit.is_empty():
+			return [hit[1], hit[2]]
+	return []
 
 
 ## How much of the line, 0 to 1, still lies under snow.
@@ -392,10 +390,17 @@ func call_out(t) -> Array:
 	var near := []
 	for v in _wrecked():
 		var p: Vector3 = v.body.global_position
-		var hit: Array = game.plan.nearest(Vector2(p.x, p.z), 30.0)
+		var hit: Array = game.plan.nearest(Vector2(p.x, p.z), 150.0)
 		if not hit.is_empty() and (near.is_empty() or hit[0] < near[0]):
 			near = hit
 	return near
+
+
+## How far from the track it has ended up: a long way, sometimes, and then the crane has a long rope.
+func _off_line(o) -> float:
+	var p: Vector3 = o.body.global_position
+	var hit: Array = game.plan.nearest(Vector2(p.x, p.z), 150.0)
+	return hit[0] if not hit.is_empty() else 0.0
 
 
 ## Is it standing at its work?
@@ -432,9 +437,9 @@ func _crane(v, c: Dictionary, delta: float) -> void:
 	# it sets to when it has come to a stand within reach of something on its side
 	if c.job.is_empty() and game.railway.is_wrecked() and absf(t.speed) < 0.05 and not t.held:
 		var here: Vector3 = v.body.global_position
-		var near: Array = _wrecked().filter(func(o): return o.body.global_position.distance_to(here) < REACH)
-		c.wait = c.wait + delta if not near.is_empty() and near.all(func(o): return o.body.linear_velocity.length() < 0.5) else 0.0
-		if c.wait > 2.5:
+		var near: Array = _wrecked().filter(func(o): return o.body.global_position.distance_to(here) < maxf(REACH, _off_line(o) + 20.0))
+		c.wait = c.wait + delta if not near.is_empty() else 0.0
+		if c.wait > 2.5 and near.all(func(o): return o.body.linear_velocity.length() < 0.5) or c.wait > 9.0:     # one may never lie quite still
 			c.wait = 0.0
 			c.job = game.railway.rerail(3.4)
 			if c.job.is_empty():

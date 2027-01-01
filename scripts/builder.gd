@@ -109,7 +109,7 @@ func build_ui(ui: Control) -> void:
 	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
 	tabs.add_theme_constant_override("separation", 8)
 	col.add_child(tabs)
-	for row in [["Track", "track", ""], ["Railway", "place", "Railway"], ["Industry", "place", "Industry"], ["Village", "place", "Village"], ["Harbour", "place", "Harbour"], ["Mountain", "place", "Mountain"], ["Country", "place", "Country"], ["Roads", "road", ""], ["Land", "land", ""], ["Tables", "table", ""], ["Remove", "remove", ""]]:
+	for row in [["Track", "track", ""], ["Railway", "place", "Railway"], ["Industry", "place", "Industry"], ["Village", "place", "Village"], ["Harbour", "place", "Harbour"], ["Mountain", "place", "Mountain"], ["Airfield", "place", "Airfield"], ["Country", "place", "Country"], ["Roads", "road", ""], ["Land", "land", ""], ["Tables", "table", ""], ["Remove", "remove", ""]]:
 		game._plate(tabs, row[0], func(): pick(row[1], row[2]), 114)
 	game._plate(tabs, "Undo", undo, 104)
 	game._plate(tabs, "New", _ask_new, 104)
@@ -155,7 +155,7 @@ func pick(what: String, group := "") -> void:
 		s.value_changed.connect(func(v): brush_size = v)
 		shelf.add_child(s)
 	elif what == "table":
-		for row in [["fields", "Fields"], ["hills", "Hills"], ["lake", "Lake"], ["valley", "Valley"], ["harbour", "Harbour"], ["city", "City"], ["mountain", "Mountain"], ["deep", "Cut one deeper"], ["away", "Take one away"]]:
+		for row in [["fields", "Fields"], ["hills", "Hills"], ["lake", "Lake"], ["valley", "Valley"], ["harbour", "Harbour"], ["city", "City"], ["mountain", "Mountain"], ["airfield", "Airfield"], ["deep", "Cut one deeper"], ["away", "Take one away"]]:
 			game._plate(shelf, row[1], func(): _choose_land(row[0]), 190 if row[0] in ["away", "deep"] else 120)
 		style = "fields"
 		game.set_view(0)
@@ -169,6 +169,10 @@ func pick(what: String, group := "") -> void:
 func _choose_land(what: String) -> void:
 	if what == "harbour":            # two tables, which have a place of their own
 		game.add_harbour()
+		_show_places()
+		return
+	if what == "airfield":
+		game.add_airfield()
 		_show_places()
 		return
 	if what == "mountain":

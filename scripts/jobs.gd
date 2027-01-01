@@ -174,7 +174,7 @@ func _new_call() -> void:
 	var options := []
 	for a in goods:
 		for cargo in Scenery.KINDS[a.kind].makes:
-			var own: int = game.railway.vehicles.filter(func(v): return v.spec.get("carries", "") == cargo).size()
+			var own: int = game.railway.vehicles.filter(func(v): return v.spec.get("carries", "") == cargo and not (v.train != null and v.train.engines().any(func(e): return e.duty != ""))).size()
 			if own == 0:
 				continue
 			for b in goods:

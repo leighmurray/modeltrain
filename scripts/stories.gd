@@ -7,9 +7,10 @@ const Sounds = preload("res://scripts/sounds.gd")
 const CAST := {
 	"angler": [Vector3(0, 1.0, 0.3), 1.6], "wedding": [Vector3(0, 1.4, 0.4), 3.0], "broken_lorry": [Vector3(0.6, 1.2, 0), 2.6],
 	"harbour_crane": [Vector3(0, 4.2, 0), 3.4], "fishing_boat": [Vector3(0, 1.8, 0), 3.4], "puffer": [Vector3(0, 2.2, 0), 5.5],
-	"summit_cross": [Vector3(0, 1.6, 0), 3.2], "alpine_church": [Vector3(-1.5, 5.5, 0), 5.0], "mountain_hut": [Vector3(0, 2.4, 0), 3.6], "buoy": [Vector3(0, 0.8, 0), 1.5], "scarecrow": [Vector3(0, 1.3, 0), 1.5],
+	"summit_cross": [Vector3(0, 1.6, 0), 3.2], "rapide": [Vector3(0, 2.0, 0), 5.5], "tiger_moth": [Vector3(0, 1.8, 0), 4.0], "alpine_church": [Vector3(-1.5, 5.5, 0), 5.0], "mountain_hut": [Vector3(0, 2.4, 0), 3.6], "buoy": [Vector3(0, 0.8, 0), 1.5],
+	"terminus": [Vector3(0, 14.0, 4.5), 9.0], "bandstand": [Vector3(0, 2.2, 0), 3.4], "phone_box": [Vector3(0, 1.3, 0), 1.3], "scarecrow": [Vector3(0, 1.3, 0), 1.5],
 }
-const QUIET := ["rowing_boat", "lighthouse", "mill", "terminus"]      # these only move
+const QUIET := ["rowing_boat", "lighthouse", "mill"]      # these only move
 const CATCHES := ["fish", "boot", "fish", "fish", "boot"]
 
 var game
@@ -128,12 +129,7 @@ const TOWER := Vector3(-3.65, 9.4, -1.2)
 
 
 func _set_alpine_church(a: Dictionary) -> void:
-	a.doves = []
-	for k in 7:
-		var g: Node3D = game._put("gull", TOWER, 0.0, a.node)
-		g.scale = Vector3.ONE * 0.55
-		g.visible = false
-		a.doves.append([g, g.find_child("WingL*", true, false), g.find_child("WingR*", true, false), k * 0.9])
+	_flock(a, "dove", 7, TOWER)
 
 
 ## The bells ring out over the valley, and the doves go up from the tower, fly round it and settle again.
@@ -145,6 +141,19 @@ func _click_alpine_church(a: Dictionary) -> void:
 
 
 func _run_alpine_church(a: Dictionary, _delta: float) -> void:
+	_wheel_about(a, TOWER, 1.0)
+
+
+func _flock(a: Dictionary, kind: String, many: int, from: Vector3) -> void:
+	a.doves = []
+	for k in many:
+		var g: Node3D = game._put(kind, from, 0.0, a.node)
+		g.visible = false
+		a.doves.append([g, g.find_child("WingL*", true, false), g.find_child("WingR*", true, false), k * 0.9])
+
+
+## Birds that have been startled go up, round and round, and come down again.
+func _wheel_about(a: Dictionary, from: Vector3, wide: float) -> void:
 	var t: float = a.t
 	for d in a.doves:
 		var g: Node3D = d[0]
@@ -155,7 +164,7 @@ func _run_alpine_church(a: Dictionary, _delta: float) -> void:
 		var out := smoothstep(0.0, 2.5, s) * (1.0 - smoothstep(10.0, 13.0, s))
 		var round: float = s * 1.05 + d[3]
 		var was := g.position
-		g.position = TOWER + Vector3(cos(round) * (2.0 + 7.5 * out), 5.0 * out + 1.1 * sin(s * 0.9 + d[3]), sin(round) * (2.0 + 6.0 * out)) * lerpf(0.1, 1.0, out)
+		g.position = from + Vector3(cos(round) * (2.0 + 7.5 * out) * wide, 5.0 * out + 1.1 * sin(s * 0.9 + d[3]), sin(round) * (2.0 + 6.0 * out) * wide) * lerpf(0.1, 1.0, out)
 		var go := g.position - was
 		if Vector2(go.x, go.z).length() > 0.001:
 			g.rotation.y = -atan2(go.z, go.x)
@@ -174,6 +183,17 @@ func _click_mountain_hut(a: Dictionary) -> void:
 		for n in call:
 			_after(a, 0.1 + n[0] + echo * 1.7, func(): _blast(a, n[2], n[1] * 0.62, -3.0 - echo * 10.0))
 	_after(a, 9.0, func(): a.t = -1.0)
+
+
+## Contact! It goes up as soon as the field is clear.
+func _click_rapide(a: Dictionary) -> void:
+	a.t = -1.0
+	if not game.flying.go(a.item.id):
+		game.say("Already flying" if game.flying.planes.has(a.item.id) and game.flying.planes[a.item.id].away else "Not flying weather" if not game.flying.fit_to_fly() else "Waiting for the field to be clear")
+
+
+func _click_tiger_moth(a: Dictionary) -> void:
+	_click_rapide(a)
 
 
 ## Somebody has shouted on the summit.
@@ -551,13 +571,74 @@ func _set_terminus(a: Dictionary) -> void:
 			a.hands.append(pivot)
 
 
+## The quarters, and then the hour, which put up the pigeons from the station roof.
+func _click_terminus(a: Dictionary) -> void:
+	var notes := [1.26, 1.122, 1.0, 0.749]
+	var tune := [[0, 1, 2, 3], [2, 0, 1, 3], [2, 1, 0, 2], [0, 2, 1, 3]]
+	for p in 4:
+		for k in 4:
+			var pitch: float = notes[tune[p][k]] * 0.62
+			_after(a, 0.1 + p * 2.3 + k * 0.5, func(): _sound(a, "chime", 4.0, pitch, Vector3(0, 17, 4)))
+	var hour: float = game.life.hour if game.life.ticking else (20.0 if game.evening_on else 10.25)
+	var strikes := posmod(int(hour) - 1, 12) + 1
+	a.until = 10.5 + strikes * 1.5
+	for k in strikes:
+		_after(a, 10.2 + k * 1.5, func(): _sound(a, "chime", 7.0, 0.31, Vector3(0, 17, 4)))
+
+
 func _run_terminus(a: Dictionary, _delta: float) -> void:
+	if not a.has("doves"):
+		_flock(a, "pigeon", 12, Vector3(0, 12.0, 3.0))
+	var t: float = a.t
+	_wheel_about(a, Vector3(0, 12.0, 3.0), 1.9)
+	if t >= 0.0 and t < a.get("until", 0.0):
+		a.t = t                              # the birds are down again before it has finished striking twelve
 	var hour: float = game.life.hour if game.life.ticking else (20.0 if game.evening_on else 10.25)
 	for k in a.hands.size():
 		a.hands[k].rotation.z = -(fmod(hour, 1.0) if k % 2 == 0 else fmod(hour, 12.0) / 12.0) * TAU
 	a.face.emission_enabled = game.evening > 0.05
 	a.face.emission = Color("ffe2a8")
 	a.face.emission_energy_multiplier = 0.5 * game.evening
+
+
+func _set_bandstand(a: Dictionary) -> void:
+	a.players = []
+	var band: Node3D = game._put("band", Vector3(0, 0.7, 0), 0.0, a.node)
+	for k in 7:
+		a.players.append(band.find_child("Player%d*" % k, true, false))
+
+
+## The band strikes up.
+func _click_bandstand(a: Dictionary) -> void:
+	var p: AudioStreamPlayer3D = Sounds.source(game.sounds.bank.band)
+	a.node.add_child(p)
+	p.bus = "World"
+	p.volume_db = -50.0
+	p.play()
+	a.tune = p
+
+
+func _run_bandstand(a: Dictionary, _delta: float) -> void:
+	var playing: bool = a.t >= 0.0 and a.t < 33.4
+	var beat: float = maxf(a.t, 0.0) * 116.0 / 60.0
+	for k in a.players.size():
+		var p: Node3D = a.players[k]
+		if p:
+			p.rotation.x = 0.07 * sin(beat * PI + k * 0.5) if playing else 0.0
+			p.rotation.z = (0.05 * sin(beat * TAU) if k < 6 else 0.12 * sin(beat * TAU)) if playing else 0.0
+	if a.has("tune") and is_instance_valid(a.tune):
+		a.tune.volume_db = game.near(a.node.global_position) - 9.0
+		if not playing:
+			a.tune.queue_free()
+	if a.t > 34.0:
+		a.t = -1.0
+
+
+## Somebody is wanted on the telephone.
+func _click_phone_box(a: Dictionary) -> void:
+	for k in 3:
+		_after(a, 0.05 + k * 3.0, func(): _sound(a, "telephone", -2.0, 1.0, Vector3(0, 2, 0)))
+	_after(a, 9.0, func(): a.t = -1.0)
 
 
 func _set_mill(a: Dictionary) -> void:

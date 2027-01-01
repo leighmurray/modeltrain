@@ -198,11 +198,16 @@ func _viaduct(d0: float, d1: float) -> void:
 	for i in n + 1:
 		var d := d0 + l * i / n
 		if not even and i > 0 and i < n and _fouls(d):       # this one steps aside, and its arches are uneven
-			for shift in [0.7, -0.7, 1.4, -1.4, 2.1, -2.1, 2.8, -2.8, 3.5, -3.5]:
+			var clear := false
+			for shift in [0.7, -0.7, 1.4, -1.4, 2.1, -2.1, 2.8, -2.8, 3.5, -3.5, 4.2, -4.2]:
 				if not _fouls(d + shift) and d + shift - at[-1] > 4.6:
 					d += shift
+					clear = true
 					break
+			if not clear:                      # nowhere for it to stand: one wide arch goes right over
+				continue
 		at.append(d)
+	n = at.size() - 1
 	for i in n:
 		_arch(at[i], at[i + 1] - at[i], (at[i + 1] - at[i]) / 2.0 - PIER)
 	for i in n + 1:
