@@ -56,7 +56,7 @@ const KINDS := {
 
 # Trains that arrive made up, with a crew who know what they are for.
 const SETS := {
-	"plough": {"label": "Snowplough train", "about": "clears the line", "picture": "snowplough", "cars": [["snowplough", ""], ["loco", "26272b"], ["brake_van", ""]]},
+	"plough": {"label": "Snowplough train", "about": "clears the line", "picture": "snowplough", "cars": [["snowplough", ""], ["loco", "26272b"], ["snowplough", "", -1]]},
 	"ballast": {"label": "Ballast train", "about": "mends the track", "picture": "ballast_hopper", "cars": [["saddle", "26272b"], ["ballast_hopper", ""], ["ballast_hopper", ""], ["brake_van", ""]]},
 	"breakdown": {"label": "Breakdown train", "about": "goes to crashes", "picture": "steam_crane", "cars": [["jib_runner", ""], ["steam_crane", ""], ["van", "8c1a14"], ["loco", "26272b"]]},
 }
@@ -69,6 +69,9 @@ var colour := ""            # paint, as a hex string
 var load := {}              # what a wagon carries: { "cargo", "job" }
 var riders := {}            # who is in a coach: destination -> how many
 var crew := false           # an engine driven by its own crew
+var duty := ""              # what it is on call for: "plough", "ballast" or "breakdown"
+var home := Vector2.INF     # the end of the road where it waits for that
+var called := false         # and whether it is out on a call
 var kind := ""
 var spec: Dictionary
 var title: String:

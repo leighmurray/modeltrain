@@ -3269,6 +3269,341 @@ def m_summit_cross(c):
     p.done()
 
 
+def loft(p, mat, rows, n=20, square=.75, caps=True, sharp=40):
+    """A body along x through [(x, middle height, half height, half width)], between an oval and a box in section."""
+    t = bmesh.new()
+    rings = []
+    for x, zc, hh, hw in rows:
+        ring = []
+        for i in range(n):
+            a = TAU * i / n
+            c_, s_ = math.cos(a), math.sin(a)
+            ring.append(t.verts.new((x, hw * math.copysign(abs(c_) ** square, c_), zc + hh * math.copysign(abs(s_) ** square, s_))))
+        rings.append(ring)
+    for a, b in zip(rings, rings[1:]):
+        for i in range(n):
+            t.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]))
+    if caps:
+        t.faces.new(rings[0]), t.faces.new(rings[-1])
+    p.take(t, mat, True, True, sharp)
+
+
+def wing(p, mat, rows, thick=.11, both=True):
+    """Ribs [(out, leading edge x, trailing edge x, height)], from the root to the tip."""
+    prof = [(0, 0), (.04, .5), (.15, .9), (.32, 1.0), (.6, .72), (1, .04), (1, -.04), (.6, -.1), (.3, -.2), (.1, -.25), (.03, -.2)]
+    for s in ((-1, 1) if both else (1,)):
+        t = bmesh.new()
+        rings = [[t.verts.new((le + (te - le) * u, s * y, z + v_ * thick * (le - te))) for u, v_ in prof] for y, le, te, z in rows]
+        for a, b in zip(rings, rings[1:]):
+            for i in range(len(prof)):
+                j = (i + 1) % len(prof)
+                t.faces.new((a[i], a[j], b[j], b[i]))
+        t.faces.new(rings[0]), t.faces.new(rings[-1])
+        p.take(t, mat, True, True, 50)
+
+
+def airscrew(c, name, at, r, mat="Teak"):
+    p = Part(c, name, at)
+    for k in (0, 1):
+        a = PI * k
+        t = bmesh.new()
+        rows = []
+        for u in (0.05, .2, .45, .7, .9, 1.0):
+            w = r * (.05 + .085 * math.sin(PI * min(u * .9 + .08, 1)))
+            tw = .9 - .65 * u
+            y, z = r * u * math.cos(a), r * u * math.sin(a)
+            off = Vector((math.cos(tw), -math.sin(a) * math.sin(tw), math.cos(a) * math.sin(tw))) * w
+            rows.append([t.verts.new(Vector((0, y, z)) + off * q + Vector((d, 0, 0))) for q, d in ((-1, 0), (0, .035), (1, 0), (0, -.035))])
+        for q, w in zip(rows, rows[1:]):
+            for i in range(4):
+                t.faces.new((q[i], q[(i + 1) % 4], w[(i + 1) % 4], w[i]))
+        t.faces.new(rows[0]), t.faces.new(rows[-1])
+        p.take(t, mat, True, True, 50)
+    p.lathe("Steel", (0, 0, 0), [(.16, -.06), (.15, .06), (.09, .16), (0, .2)], "x", 14)
+    p.done()
+
+
+def m_rapide(c):
+    """De Havilland's Dragon Rapide of 1934, from the three-view drawing on Wikimedia Commons and photographs of G-AKIF: 34 ft 6 in
+    long and 48 ft across. It stands on its wheels at the origin, level, with its nose to +X."""
+    p = Part(c, "Body")
+    k = 1 / 34.05
+    X, Z = lambda q: (320 - q) * k, lambda q: (177 - q) * k
+    body = [(216, 100, 2, 2), (220, 99, 9, 8), (232, 98, 15, 14), (246, 98, 19, 19), (262, 97, 22, 23), (285, 94, 30, 25.5), (330, 94, 32, 26), (392, 97, 31, 25), (450, 95, 25.5, 20), (520, 91, 17.5, 12), (590, 87, 9, 4), (612, 87, 4, 1.5)]
+    loft(p, "Paint", [(X(x), Z(z), h * k, w * k) for x, z, h, w in body])
+    # the cockpit: a long raked windscreen of many panes, in a light frame
+    loft(p, "Interior", [(X(244), Z(84), 4 * k, 15 * k), (X(254), Z(79), 10 * k, 19.5 * k), (X(266), Z(77), 14.5 * k, 22.5 * k), (X(284), Z(76), 14.6 * k, 24.5 * k)])
+    for s in (-1, 1):
+        for x0, x1, w in ((288, 306, 26.6), (309, 327, 27), (330, 348, 27), (351, 369, 26.4), (372, 389, 25.8)):
+            p.box("Interior", X(x1), X(x0), *sorted((s * (w - 1.5) * k, s * w * k)), Z(88), Z(74), .01)
+        for z0, z1 in ((97.5, 96), (101.5, 100)):  # the cheat line along the side
+            for (x0, a, _, w0), (x1, b, _, w1) in zip(body[3:-2], body[4:-1]):
+                p.tube("White", [(X(x0), s * (w0 + .2) * k, Z(z0 - (x0 - 250) * .018)), (X(x1), s * (w1 + .2) * k, Z(z0 - (x1 - 250) * .018))], .022, 4)
+        p.text("White", "G-ELDW", (X(440), s * 21.6 * k, Z(91)), .42, s)
+        for q in ((250, 19.5, 68), (262, 23, 64.5), (274, 25, 62.5)):
+            p.tube("Paint", [(X(q[0]), s * q[1] * k, Z(86)), (X(q[0] + 4), s * q[1] * .72 * k, Z(q[2] + 2)), (X(q[0] + 5), 0, Z(q[2] - .5))], .03, 5)
+        # engines, their cowlings running down into trousers over the wheels
+        y = s * 71 * k
+        loft_at = [(263, 122, 8, 7), (268, 121, 11, 10), (300, 124, 14, 11.5), (340, 128, 15, 11), (372, 127, 10, 7), (392, 124, 2, 1)]
+        t = bmesh.new()
+        rings = [[t.verts.new((X(x), y + w * k * math.copysign(abs(math.cos(TAU * i / 16)) ** .7, math.cos(TAU * i / 16)), Z(z) + h * k * math.copysign(abs(math.sin(TAU * i / 16)) ** .7, math.sin(TAU * i / 16)))) for i in range(16)] for x, z, h, w in loft_at]
+        for a, b in zip(rings, rings[1:]):
+            for i in range(16):
+                t.faces.new((a[i], a[(i + 1) % 16], b[(i + 1) % 16], b[i]))
+        t.faces.new(rings[0]), t.faces.new(rings[-1])
+        p.take(t, "Paint", True, True, 40)
+        p.prism("Paint", [(X(276), Z(132)), (X(300), Z(152)), (X(302), Z(164)), (X(338), Z(164)), (X(376), Z(132))], y - 8 * k, y + 8 * k, "y", .06)
+        p.cyl("Rubber", (X(320), y, 15 * k), 15 * k, .2, "y", seg=24, bevel=.05)
+        p.cyl("Steel", (X(320), y, 15 * k), .16, .22, "y", seg=14)
+        p.tube("Iron", [(X(300), y + s * .34, Z(138)), (X(338), y + s * .36, Z(146))], .05, 8)
+        p.box("Interior", X(264), X(262), y - .12, y + .12, Z(126), Z(117), .01)
+    # two pairs of long, tapering, round-tipped wings, with a little dihedral
+    for z0, rise in ((57, 7), (123, 7)):
+        rows = []
+        for out, le, te in ((0, 311, 392), (60, 312, 388), (118, 315, 381), (222, 322, 369), (262, 326, 363), (276, 330, 358), (284, 337, 350)):
+            rows.append((max(out, 18) * k, X(le), X(te), Z(z0) + rise * k * out / 284))
+        wing(p, "WingCloth", rows, .10)
+    for s in (-1, 1):
+        for out in (118, 222):
+            zl, zu = Z(123) + 7 * k * out / 284, Z(57) + 7 * k * out / 284
+            for x in (328, 358):
+                p.tube("Paint", [(X(x), s * out * k, zl + .1), (X(x), s * out * k, zu)], .05, 6)
+        for a, b, x in ((72, 118, 330), (72, 118, 356), (118, 222, 330), (222, 118, 356)):
+            p.tube("Steel", [(X(x), s * a * k, Z(121) + 7 * k * a / 284), (X(x), s * b * k, Z(58) + 7 * k * b / 284)], .013, 4)
+        for x in (322, 350):
+            p.tube("Paint", [(X(x), s * 71 * k, Z(112)), (X(x), s * 20 * k, Z(66))], .05, 6)
+    # the tail
+    fin = [(552, 74), (566, 52), (580, 26), (592, 12), (604, 7), (614, 9), (622, 20), (625, 40), (624, 62), (618, 80), (606, 92), (590, 92)]
+    p.prism("Paint", [(X(x), Z(z)) for x, z in fin], -.05, .05, "y", .02)
+    for s in (-1, 1):
+        o = [(556, 4), (556, 22), (564, 48), (578, 70), (592, 78), (602, 74), (608, 56), (607, 24), (596, 4)]
+        t = bmesh.new()
+        e = [[t.verts.new((X(x), s * y * k, Z(76) + d)) for x, y in o] for d in (-.04, .04)]
+        t.faces.new(e[0]), t.faces.new(e[1])
+        for i in range(len(o)):
+            t.faces.new((e[0][i], e[0][(i + 1) % len(o)], e[1][(i + 1) % len(o)], e[1][i]))
+        p.take(t, "WingCloth", True, True, 30)
+        p.tube("Steel", [(X(585), s * 50 * k, Z(76)), (X(588), 0, Z(36))], .014, 4)
+    p.tube("Iron", [(X(594), 0, Z(94)), (X(606), 0, Z(99))], .05, 6), p.cyl("Rubber", (X(609), 0, Z(100)), .15, .09, "y", seg=14)
+    p.done()
+    for i, s in enumerate((-1, 1)):
+        airscrew(c, f"Prop{i}", (X(262), s * 71 * k, Z(121)), 42 * k)
+
+
+def m_tiger_moth(c):
+    """De Havilland's Tiger Moth of 1931, from photographs at Duxford and in the air: 24 ft long and 29 ft 4 in across."""
+    p = Part(c, "Body")
+    body = [(2.35, 1.5, .14, .12), (2.28, 1.48, .30, .24), (2.0, 1.48, .44, .32), (1.4, 1.5, .50, .36), (.7, 1.5, .52, .40), (-.6, 1.52, .50, .40), (-1.6, 1.52, .44, .34), (-3.4, 1.56, .28, .18), (-5.0, 1.62, .14, .06)]
+    loft(p, "Paint", body, 16, .6)
+    for x in (-.15, -1.25):  # two open cockpits with little windscreens, and somebody in each
+        p.lathe("Leather", (x, 0, 2.0), [(.27, -.05), (.33, -.03), (.33, .05), (.27, .06)], "z", 20)
+        p.cyl("Interior", (x, 0, 2.0), .27, .04, seg=18)
+        p.prism("Glass", [(-.24, 2.02), (.24, 2.02), (.17, 2.3), (-.17, 2.3)], x + .36, x + .375)
+        p.ball("Leather", (x - .05, 0, 2.3), .17, (1, .9, 1.1), 2)
+        p.ball("Skin", (x + .04, 0, 2.27), .13, (.9, .8, 1), 2)
+        for s in (-1, 1):
+            p.ball("Steel", (x + .13, s * .06, 2.33), .045)
+    # the wings: the top pair swept back on a tank between them, both pairs cloth over ribs
+    top = [(.25, 1.55, .25, 3.0), (2.5, 1.2, -.1, 3.1), (4.5, .87, -.42, 3.2), (4.95, .7, -.4, 3.22), (5.13, .4, -.15, 3.22)]
+    low = [(.36, 1.05, -.25, 1.05), (2.5, .85, -.45, 1.2), (4.4, .66, -.62, 1.33), (4.85, .5, -.6, 1.36), (5.02, .2, -.35, 1.37)]
+    wing(p, "WingCloth", top, .09), wing(p, "WingCloth", low, .09)
+    p.prism("Paint", [(1.62, 2.96), (1.5, 3.12), (.9, 3.2), (.35, 3.1), (.2, 2.98), (.9, 2.9)], -.3, .3, "y", .04)
+    for s in (-1, 1):
+        for x, a, b in ((.95, .36, .28), (.35, .36, .28)):
+            p.tube("Teak", [(x, s * a, 1.9), (x + .25, s * b, 2.98)], .035, 6)
+        for d in (-.35, .35):
+            p.tube("Teak", [(.25 + d, s * 3.5, 1.28), (.45 + d, s * 3.5, 3.12)], .045, 6)
+        for a, b in (((.4, .4, 1.2), (.4, 3.5, 3.1)), ((.1, 3.5, 1.3), (.5, .3, 2.95))):
+            p.tube("Steel", [(a[0], s * a[1], a[2]), (b[0], s * b[1], b[2])], .011, 4)
+        # undercarriage
+        for x in (1.15, .3):
+            p.tube("Paint", [(x, s * .3, 1.05), (.85, s * .82, .38)], .045, 6)
+        p.cyl("Rubber", (.85, s * .92, .38), .38, .2, "y", seg=24, bevel=.06), p.cyl("Steel", (.85, s * .92, .38), .17, .22, "y", seg=14)
+        o = [(-4.1, .05), (-4.15, .9), (-4.4, 1.45), (-4.85, 1.62), (-5.2, 1.4), (-5.25, .5), (-5.0, .05)]
+        t = bmesh.new()
+        e = [[t.verts.new((x, s * y, 1.72 + d)) for x, y in o] for d in (-.03, .03)]
+        t.faces.new(e[0]), t.faces.new(e[1])
+        for i in range(len(o)):
+            t.faces.new((e[0][i], e[0][(i + 1) % len(o)], e[1][(i + 1) % len(o)], e[1][i]))
+        p.take(t, "WingCloth", True, True, 30)
+        p.text("Black", "G-TOBY", (-2.6, s * .31, 1.56), .30, s)
+    p.tube("Iron", [(.85, -.9, .38), (.85, .9, .38)], .04, 6)
+    p.prism("Paint", [(-4.2, 1.72), (-4.5, 2.2), (-4.9, 2.72), (-5.25, 2.85), (-5.6, 2.62), (-5.72, 2.1), (-5.6, 1.6), (-5.1, 1.5)], -.035, .035, "y", .012)
+    p.tube("Iron", [(-4.9, 0, 1.5), (-5.25, 0, 1.22)], .035, 6)
+    p.tube("Iron", [(1.9, .36, 1.2), (1.0, .42, 1.02)], .05, 8)
+    p.done()
+    airscrew(c, "Prop0", (2.42, 0, 1.5), 1.1)
+
+
+def m_hangar(c):
+    """After the sheds in a row at Old Warden: black corrugated iron, with tall green doors that slide along the front (-Y)."""
+    p = Part(c, "Hangar")
+    w, d, h, r_ = 10.5, 8.0, 5.4, 3.2
+    p.box("Flag", -w - .3, w + .3, -d - 1.0, d + .2, -1.5, .06, .02)
+    for s in (-1, 1):
+        for y in span(-d, d, .32)[:-1]:  # corrugations
+            p.cyl("TarBoard", (s * w, y + .16, h / 2), .17, h, seg=6)
+        p.box("TarBoard", *sorted((s * (w - .1), s * w)), -d, d, 0, h, 0)
+        for y in (-5, 0, 5):
+            casement(p, y, 3.0, s * (w + .16), .9, .6, s, None, "x")
+    for x in span(-w, w, .32)[:-1]:
+        k = h + r_ * (1 - abs(x + .16) / w)
+        p.cyl("TarBoard", (x + .16, d, k / 2), .17, k, seg=6)
+    gab = [(-w, h), (w, h), (0, h + r_)]
+    p.prism("TarBoard", gab, -d, -d + .15, "y"), p.prism("TarBoard", gab, d - .15, d, "y")
+    for x in span(-w + .6, w - .6, .6):
+        k = r_ * (1 - abs(x) / w)
+        p.box("WoodGrey", x - .03, x + .03, -d - .04, -d, h, h + k, 0)
+    for s in (-1, 1):  # the roof, in sheets
+        L = math.hypot(w + .5, r_ * (w + .5) / w)
+        for k in range(5):
+            a, b = k / 5, (k + 1) / 5 + .01
+            f = lambda u: (s * (w + .5) * (1 - u), h - r_ * .5 / w + r_ * (w + .5) / w * u + .1 + .03 * (k % 2))
+            p.prism("RoofGrey", [f(a), f(b), (f(b)[0], f(b)[1] - .08), (f(a)[0], f(a)[1] - .08)], -d - .4, d + .3, "y")
+    p.box("Iron", -w - .8, w + .8, -d - .35, -d - .1, h - .12, h + .05, .01)
+    for i, x in enumerate((-9.1, -6.3, 6.3, 9.1)):  # doors drawn back to either side
+        y = -d - .16 - .1 * (i in (1, 2))
+        p.box("DoorPaint", x - 1.4, x + 1.4, y - .05, y + .05, .08, h - .12, .01)
+        for q in span(x - 1.2, x + 1.2, .4):
+            p.box("DoorPaint", q - .03, q + .03, y - .09, y - .05, .1, h - .14, 0)
+        p.box("Glass", x - 1.1, x + 1.1, y - .07, y - .06, 3.9, 4.7, 0)
+    p.box("PaperCream", -4.6, 4.6, -d - .09, -d - .05, h + .25, h + 1.05, .01)
+    p.text("Black", "LARKFIELD FLYING CLUB", (0, -d - .095, h + .65), .42, -1)
+    for x in (-5, 0, 5):
+        p.cyl("Lamp", (x, 0, h - .1), .25, .05, seg=14)
+    for x in (-5.2, 5.2):
+        for y in span(-d + 1, d - 1, 3.4):
+            p.tube("IronPaint", [(x - 4.8, y, h - .1), (x, y, h + 1.2), (x + 4.8, y, h - .1)], .06, 5)
+    p.box("Wood", 7.5, 9.8, 5.0, 6.2, 0, 1.0, .02), p.box("PillarRed", -9.6, -8.2, 5.2, 6.4, 0, 1.2, .03)
+    p.done()
+
+
+def m_watch_office(c):
+    """After the watch office of 1939 at West Malling: white walls with round ends, a balcony, and a glass lantern on top."""
+    p = Part(c, "Tower")
+    def block(mat, hx, y0, y1, r, z0, z1, bev=.02):
+        o = [(-hx, y1), (-hx, y0 + r)] + [(-hx + r - r * math.cos(t), y0 + r - r * math.sin(t)) for t in span(0, PI / 2, PI / 12)] + [(hx - r + r * math.sin(t), y0 + r - r * math.cos(t)) for t in span(0, PI / 2, PI / 12)] + [(hx, y0 + r), (hx, y1)]
+        t = bmesh.new()
+        e = [[t.verts.new((x, y, z)) for x, y in o] for z in (z0, z1)]
+        t.faces.new(e[0]), t.faces.new(e[1])
+        for i in range(len(o)):
+            t.faces.new((e[0][i], e[0][(i + 1) % len(o)], e[1][(i + 1) % len(o)], e[1][i]))
+        p.take(t, mat, True, True, 30)
+        return o
+    block("Limewash", 3.6, -2.4, 2.4, .05, -1.5, 2.5)
+    for s in (-1, 1):  # low wings either side
+        p.box("Limewash", *sorted((s * 3.4, s * 7.4)), -1.0, 2.2, -1.5, 2.9, .02)
+        p.box("Flag", *sorted((s * 3.4, s * 7.5)), -1.1, 2.3, 2.9, 3.0, .01)
+        for x in (4.6, 5.5, 6.4):
+            casement(p, s * x, 1.7, -1.0, .28, .3, shutters=None)
+        for k in range(14):
+            p.ball("Hedge", (s * (4.2 + .22 * k), -1.5, .35), .38, (1, .9, 1), 1, .2, k)
+    for x in (-2.2, 0, 2.2):  # big metal windows
+        p.box("Interior", x - .9, x + .9, -2.42, -2.38, .75, 2.05, 0)
+        p.box("Glass", x - .9, x + .9, -2.45, -2.445, .75, 2.05, 0)
+        for q in span(x - .9, x + .9, .45):
+            p.box("White", q - .02, q + .02, -2.47, -2.4, .73, 2.07, .004)
+        for z in span(.75, 2.05, .325):
+            p.box("White", x - .92, x + .92, -2.465, -2.4, z - .015, z + .015, .004)
+    block("Flag", 4.3, -3.2, 2.4, .9, 2.5, 2.66)
+    block("Limewash", 3.0, -2.1, 2.2, 1.2, 2.66, 3.3)
+    o = block("Interior", 2.94, -2.04, 2.14, 1.17, 3.3, 4.45)
+    block("Limewash", 3.0, -2.1, 2.2, 1.2, 4.45, 5.3), block("Flag", 3.08, -2.18, 2.28, 1.25, 5.3, 5.38)
+    front = [(x, y) for x, y in o if y < 1.8]
+    q = [(-2.98, 1.6), (-2.98, .9), (-2.98, .1)] + [(x * 1.014, y * 1.014) for x, y in front[1:]] + [(2.98, .1), (2.98, .9), (2.98, 1.6)]
+    line = [Vector((x, y, 0)) for x, y in q]
+    for z in (3.32, 3.7, 4.08, 4.43):
+        p.tube("White", [(x, y, z) for x, y in q], .025, 5)
+    done_, step_ = 0.0, .42
+    for a, b in zip(line, line[1:]):
+        L = (b - a).length
+        while done_ <= L:
+            at = a.lerp(b, done_ / L) if L else a
+            p.box("White", at.x - .02, at.x + .02, at.y - .02, at.y + .02, 3.3, 4.45, 0)
+            done_ += step_
+        done_ -= L
+    rail = [(-4.2, 2.2), (-4.2, -2.3)] + [(-4.2 + .85 * (1 - math.cos(t)), -2.3 - .85 * math.sin(t)) for t in span(.2, PI / 2, .25)] + [(3.35 + .85 * math.sin(t), -2.3 - .85 * math.cos(t)) for t in span(0, PI / 2 - .2, .25)] + [(4.2, -2.3), (4.2, 2.2)]
+    for z in (2.95, 3.2, 3.45):
+        p.tube("Iron", [(x, y, z) for x, y in rail], .022, 5)
+    for x, y in rail[::2]:
+        p.cyl("Iron", (x, y, 3.05), .025, .8, seg=6)
+    p.box("Interior", -1.7, 1.7, -.9, 1.4, 5.38, 6.0, 0)
+    for x in span(-1.7, 1.7, .56):
+        for y in (-.9, 1.4):
+            p.box("White", x - .03, x + .03, y - .03, y + .03, 5.38, 6.0, 0)
+    p.box("Black", -2.0, 2.0, -1.2, 1.7, 6.0, 6.14, .02)
+    p.tube("Steel", [(1.2, 1.2, 6.1), (1.2, 1.2, 8.3)], .03, 6)
+    p.box("PaperCream", -1.9, 1.9, -2.16, -2.1, 4.66, 5.1, .01)
+    p.text("Black", "LARKFIELD", (0, -2.165, 4.88), .3, -1)
+    p.done()
+
+
+def m_windsock(c):
+    """The sock hangs from the origin of "Sock", and blows along +X."""
+    p = Part(c, "Pole")
+    p.tube("White", [(0, 0, -.5), (0, 0, 5.6)], .06, 8)
+    for z in (1.0, 2.6, 4.2):
+        p.cyl("PillarRed", (0, 0, z), .068, .55, seg=10)
+    p.done()
+    p = Part(c, "Sock", (0, 0, 5.3))
+    for k in range(5):
+        a, b = .15 + k * .42, .15 + (k + 1) * .42
+        p.lathe("FloatOrange" if k % 2 == 0 else "White", (0, 0, 0), [(.34 - .045 * k, a), (.34 - .045 * (k + 1), b), (.32 - .045 * (k + 1), b), (.32 - .045 * k, a)], "x", 14)
+    p.lathe("Iron", (0, 0, 0), [(.33, .12), (.36, .12), (.36, .17), (.33, .17)], "x", 16)
+    p.tube("Iron", [(0, 0, 0), (.14, .33, 0)], .015, 4), p.tube("Iron", [(0, 0, 0), (.14, -.33, 0)], .015, 4)
+    p.done()
+
+
+def m_engine_shed(c):
+    """After the running shed at Didcot: brick sides, and two corrugated gables with crimson barge boards over three roads that come
+    in from -X. The roads are 5.2 cm apart, the middle one on the axis."""
+    p = Part(c, "Shed")
+    W, L0, L1, h = 9.0, -13.0, 13.0, 6.6
+    for s in (-1, 1):
+        for k in range(6):  # brick piers, with iron-framed windows between
+            x0 = L0 + k * (L1 - L0) / 6
+            x1 = x0 + (L1 - L0) / 6
+            p.box("Brick", x0, x0 + .7, *sorted((s * W, s * (W + .45))), -1.0, h, .02)
+            p.box("Brick", x0, x1, *sorted((s * W, s * (W + .3))), -1.0, 1.9, .01), p.box("Brick", x0, x1, *sorted((s * W, s * (W + .3))), 4.9, h, .01)
+            p.box("Glass", x0 + .7, x1, *sorted((s * (W + .14), s * (W + .15))), 1.9, 4.9, 0)
+            for q in span(x0 + .7, x1, .6):
+                p.box("White", q - .03, q + .03, *sorted((s * (W + .1), s * (W + .2))), 1.9, 4.9, 0)
+            for z in span(1.9, 4.9, .6):
+                p.box("White", x0 + .7, x1, *sorted((s * (W + .1), s * (W + .2))), z - .03, z + .03, 0)
+        p.box("Brick", L1 - .7, L1, *sorted((s * W, s * (W + .45))), -1.0, h, .02)
+    p.box("Brick", L1 - .35, L1, -W, W, -1.0, h, .01)
+    for yc in (-W / 2, W / 2):  # two ridges side by side
+        half, r_ = W / 2, 2.1
+        gab = [(yc - half, h), (yc + half, h), (yc, h + r_)]
+        for x in (L0, L1 - .12):
+            p.prism("WagonGrey", gab, x, x + .12)
+            for y in span(yc - half + .25, yc + half - .25, .25):
+                k = r_ * (1 - abs(y - yc) / half)
+                p.box("WagonGrey", x - .04, x + .16, y - .05, y + .05, h, h + k, 0)
+        for s in (-1, 1):
+            p.prism("PillarRed", [(yc + s * (half + .1), h - .1), (yc + s * (half + .1), h + .2), (yc, h + r_ + .25), (yc, h + r_ - .05)], L0 - .15, L0 - .03)
+            o = [(yc + s * (half + .1), h), (yc + s * (half + .1), h + .1), (yc, h + r_ + .12), (yc, h + r_ + .02)]
+            p.prism("Slate", o, L0 - .05, L1 + .15)
+            a, b = .34, .72  # roof lights
+            f = lambda u, d: (yc + s * (half + .1) * (1 - u), h + (r_ + .02) * u + d)
+            for k in range(5):
+                x = L0 + 2.0 + k * 4.9
+                p.prism("Glass", [f(a, .13), f(b, .13), f(b, .15), f(a, .15)], x, x + 3.0)
+        p.box("RoofGrey", L0 + 1, L1 - 1, yc - .45, yc + .45, h + r_ + .05, h + r_ + .6, .02)  # smoke vents
+        p.prism("RoofGrey", [(yc - .6, h + r_ + .6), (yc + .6, h + r_ + .6), (yc, h + r_ + .9)], L0 + .9, L1 - .9)
+    p.box("PillarRed", L0 - .1, L0 + .12, -W, W, h - .35, h, .01)
+    for y in (-2.6, 2.6):
+        for x in span(L0, L1, 6.5):
+            p.box("IronPaint", x - .12, x + .12, y - .12, y + .12, 0, h, .01)
+    for y in (-W + .3, W - .3):  # tall doors folded back
+        for k in range(2):
+            p.box("PillarRed", L0 - 1.6 + .8 * k, L0 - .85 + .8 * k, y - .07, y + .07, .1, h - .4, .01)
+    for x in (-8, 0, 8):
+        for y in (-5.2, 0, 5.2):
+            p.cyl("Lamp", (x, y + 1.3, h - .25), .2, .05, seg=12)
+    p.done()
+
+
 def m_cottage(c):  # low, thick-walled and thatched
     p = Part(c, "House")
     w, d, h = 3.5, 2.1, 2.75

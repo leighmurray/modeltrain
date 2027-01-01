@@ -121,6 +121,9 @@ func _photograph(b: Button, kind: String, colour: String) -> void:
 func bring_set(which: String) -> bool:
 	var s: Dictionary = Vehicle.SETS[which]
 	var made: Array = s.cars.map(func(row): return game.make_vehicle(row[0], _free_number(row[0]), row[1]))
+	for i in made.size():                   # some are coupled back to front
+		if s.cars[i].size() > 2:
+			made[i].face = s.cars[i][2]
 	return lower(made, s.label, true)
 
 

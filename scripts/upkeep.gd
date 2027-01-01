@@ -92,6 +92,34 @@ func worn(p: Vector3) -> float:
 	return wear.get(_key(p), 0.0)
 
 
+## The most worn length of track there is, as [edge, distance along it], or [] if none is worse than `least`.
+func worst(least := TIRED) -> Array:
+	var most := least
+	var at := []
+	for k in wear:
+		if wear[k] > most:
+			var hit: Array = game.plan.nearest(Vector2((k.x + 0.5) * CELL, (k.z + 0.5) * CELL), CELL, 1 << 30, -1, k.y * 5.0, 3.5)
+			if not hit.is_empty():
+				most = wear[k]
+				at = [hit[1], hit[2]]
+	return at
+
+
+## How much of the line, 0 to 1, still lies under snow.
+func unswept() -> float:
+	var n := 0
+	var white := 0
+	for e in game.plan.alive():
+		var d := 15.0
+		while d < game.plan.edges[e].len - 15.0:
+			if game.plan.way(e, d) != 2 and not game.first_tunnel(game.plan.at(e, d)):
+				var p: Vector2 = game.plan.at(e, d)
+				n += 1
+				white += 0 if is_swept(Vector3(p.x, 0, p.y)) else 1
+			d += 30.0
+	return float(white) / maxf(n, 1)
+
+
 ## Made good again, for a little way either side.
 func mend(p: Vector3) -> void:
 	var k := _key(p)

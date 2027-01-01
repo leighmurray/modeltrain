@@ -59,7 +59,7 @@ var life: Life
 var crew: Crew
 var shop: Shop
 var tidy: Tidy
-var slip: Label               # what the train you are with is doing
+var slip: Label               # what the train under the pointer is doing
 var slip_in := 0.0
 var tables: Turntables
 var boards: Boards
@@ -603,6 +603,8 @@ func from_dict(d: Dictionary) -> void:
 	scenery.from_dict(d.scenery)
 	if land.boards.size() > 1 or not d.hill:      # the first table stays as it was first built
 		scenery.clear_trees()
+	if Mountain.PLACE in land.boards:
+		Alpine.clear_ropes(self)
 	tables.refresh()
 	var made := []
 	for row in d.railway.vehicles:
@@ -616,6 +618,9 @@ func from_dict(d: Dictionary) -> void:
 		v.pressure = row.pressure
 		v.water = row.get("water", 0.9)
 		v.face = row.face
+		v.duty = row.get("duty", "")
+		v.home = row.get("home", Vector2.INF)
+		v.called = row.get("called", false)
 		made.append(v)
 	for row in d.railway.trains:
 		var cars: Array = row.cars.map(func(i): return made[i])
@@ -1883,7 +1888,7 @@ func _build_ui() -> void:
 	note.visible = false
 	tidy = Tidy.new()
 	tidy.setup(self, ui)
-	# the order slip: what the train you are with is doing
+	# what the train under the pointer is doing
 	slip = Label.new()
 	var s := StyleBoxFlat.new()
 	s.bg_color = Color("e9dfc6")
@@ -1897,7 +1902,9 @@ func _build_ui() -> void:
 	s.shadow_size = 3
 	slip.add_theme_stylebox_override("normal", s)
 	slip.add_theme_color_override("font_color", Color("2b2115"))
-	slip.add_theme_font_size_override("font_size", 20)
+	slip.add_theme_font_size_override("font_size", 18)
+	slip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slip.visible = false
 	ui.add_child(slip)
 	# The one thing left when everything is hidden. It shows itself only when the pointer goes to the
 	# top of the screen, and for a moment at first so that the way back is known.
@@ -1972,21 +1979,27 @@ func _show_consoles() -> void:
 			console_buttons[i].text = "Shown" if wanted[i] else "Hidden"
 
 
-func _write_slip(delta: float) -> void:
+## Point at a train, and a small label beside the pointer says which it is and what it is about.
+func _write_slip(delta: float, at := get_viewport().get_mouse_position()) -> void:
 	slip_in -= delta
-	if slip_in > 0.0 or engines.is_empty() or consoles.size() < 2:
-		return
-	slip_in = 0.25
-	slip.visible = not shop.panel.visible and not builder.open and not options.visible
-	var e = engine()
-	var words := "No. %d    %s" % [e.number, crew.orders(e.train)]
-	if slip.text != words:
-		slip.text = words
-		slip.reset_size()
-	var cab: Control = consoles[1]
-	var wide: float = ui.size.x
-	var left: float = cab.position.x if cab.visible else wide - slip.size.x - 18.0
-	slip.position = Vector2(clampf(left, 18.0, maxf(18.0, wide - slip.size.x - 18.0)), (cab.position.y if cab.visible else ui.size.y - 18.0) - slip.size.y + (34.0 if cab.visible else -6.0))
+	if slip_in <= 0.0:
+		slip_in = 0.2
+		var v = null
+		if drag == "" and ui.visible and not builder.open and not tidy.visible and get_viewport().gui_get_hovered_control() == null and get_viewport().get_visible_rect().has_point(at):
+			v = tidy.vehicle_at(at)
+		slip.visible = v != null and v.train != null
+		if slip.visible:
+			var e = crew._driver(v.train)
+			var all: Array = v.train.engines()
+			if e == null and not all.is_empty():
+				e = all[0]
+			var words := "No. %d    %s" % [e.number, crew.orders(v.train)] if e != null else crew.orders(v.train)
+			if slip.text != words:
+				slip.text = words
+				slip.reset_size()
+	if slip.visible:
+		var p: Vector2 = ui.get_global_transform().affine_inverse() * at
+		slip.position = (p + Vector2(18, -slip.size.y - 12)).clamp(Vector2(8, 8), (ui.size - slip.size - Vector2(8, 8)).max(Vector2(8, 8)))
 
 
 func toggle_jobs() -> void:

@@ -217,6 +217,7 @@ static func _furnish(game) -> void:
 	var way := -(b - a).angle()
 	Harbour._put(game, "cable_station", a.x, a.y, way)
 	Harbour._put(game, "cable_station", b.x, b.y, way + PI)
+	Alpine.clear_ropes(game)
 	game.scenery.add("summit_cross", PEAK.x, PEAK.y, 0.4)
 	for row in [[Vector2(163, -82), Vector2(171, -98), 1.6], [Vector2(171, -98), Vector2(184, -113), 1.5], [Vector2(177, -86), Vector2(166, -92), 1.3], [Vector2(151, -86), Vector2(143, -92), 1.4], [Vector2(143, -92), Vector2(146, -126), 1.3], [Vector2(146, -126), Vector2(166, -142), 1.3], [Vector2(312, -96), Vector2(322, -99), 1.4]]:
 		land.pave(row[0], row[1], row[2])

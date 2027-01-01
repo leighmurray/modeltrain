@@ -7,7 +7,7 @@ const Sounds = preload("res://scripts/sounds.gd")
 const CAST := {
 	"angler": [Vector3(0, 1.0, 0.3), 1.6], "wedding": [Vector3(0, 1.4, 0.4), 3.0], "broken_lorry": [Vector3(0.6, 1.2, 0), 2.6],
 	"harbour_crane": [Vector3(0, 4.2, 0), 3.4], "fishing_boat": [Vector3(0, 1.8, 0), 3.4], "puffer": [Vector3(0, 2.2, 0), 5.5],
-	"summit_cross": [Vector3(0, 1.6, 0), 3.2], "buoy": [Vector3(0, 0.8, 0), 1.5], "scarecrow": [Vector3(0, 1.3, 0), 1.5],
+	"summit_cross": [Vector3(0, 1.6, 0), 3.2], "alpine_church": [Vector3(-1.5, 5.5, 0), 5.0], "mountain_hut": [Vector3(0, 2.4, 0), 3.6], "buoy": [Vector3(0, 0.8, 0), 1.5], "scarecrow": [Vector3(0, 1.3, 0), 1.5],
 }
 const QUIET := ["rowing_boat", "lighthouse", "mill", "terminus"]      # these only move
 const CATCHES := ["fish", "boot", "fish", "fish", "boot"]
@@ -120,6 +120,60 @@ func _rope(into: Node3D, thick := 0.03) -> MeshInstance3D:
 func _stretch(rope: MeshInstance3D, top: Vector3, long: float) -> void:
 	rope.position = top + Vector3.DOWN * long / 2.0
 	rope.scale.y = maxf(long, 0.01)
+
+
+# --- on the mountain --------------------------------------------------------
+
+const TOWER := Vector3(-3.65, 9.4, -1.2)
+
+
+func _set_alpine_church(a: Dictionary) -> void:
+	a.doves = []
+	for k in 7:
+		var g: Node3D = game._put("gull", TOWER, 0.0, a.node)
+		g.scale = Vector3.ONE * 0.55
+		g.visible = false
+		a.doves.append([g, g.find_child("WingL*", true, false), g.find_child("WingR*", true, false), k * 0.9])
+
+
+## The bells ring out over the valley, and the doves go up from the tower, fly round it and settle again.
+func _click_alpine_church(a: Dictionary) -> void:
+	for round in 5:
+		for k in 4:
+			var note: float = [0.84, 0.70, 0.63, 0.47][(k + round) % 4]
+			_after(a, 0.1 + round * 2.2 + k * 0.52, func(): _sound(a, "chime", 4.0, note, TOWER))
+
+
+func _run_alpine_church(a: Dictionary, _delta: float) -> void:
+	var t: float = a.t
+	for d in a.doves:
+		var g: Node3D = d[0]
+		var s: float = t - 0.4 - d[3] * 0.35
+		g.visible = t >= 0.0 and s > 0.0 and s < 13.0
+		if not g.visible:
+			continue
+		var out := smoothstep(0.0, 2.5, s) * (1.0 - smoothstep(10.0, 13.0, s))
+		var round: float = s * 1.05 + d[3]
+		var was := g.position
+		g.position = TOWER + Vector3(cos(round) * (2.0 + 7.5 * out), 5.0 * out + 1.1 * sin(s * 0.9 + d[3]), sin(round) * (2.0 + 6.0 * out)) * lerpf(0.1, 1.0, out)
+		var go := g.position - was
+		if Vector2(go.x, go.z).length() > 0.001:
+			g.rotation.y = -atan2(go.z, go.x)
+		var beat := sin(s * 15.0 + d[3]) * 0.75
+		if d[1] and d[2]:
+			d[1].rotation.x = beat
+			d[2].rotation.x = -beat
+	if t > 16.0:
+		a.t = -1.0
+
+
+## Somebody at the hut blows the long horn, and the mountains answer.
+func _click_mountain_hut(a: Dictionary) -> void:
+	var call := [[0.0, 0.50, 0.7], [1.0, 0.75, 0.5], [1.8, 1.0, 0.5], [2.6, 0.75, 1.3]]
+	for echo in 3:
+		for n in call:
+			_after(a, 0.1 + n[0] + echo * 1.7, func(): _blast(a, n[2], n[1] * 0.62, -3.0 - echo * 10.0))
+	_after(a, 9.0, func(): a.t = -1.0)
 
 
 ## Somebody has shouted on the summit.

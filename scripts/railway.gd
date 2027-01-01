@@ -56,7 +56,7 @@ func split_edge(edge: int, dist: float) -> int:
 
 func to_dict() -> Dictionary:
 	var rows := vehicles.map(func(v): return {"kind": v.kind, "id": v.id, "number": v.number, "colour": v.colour, "face": v.face, "load": v.load.duplicate(),
-		"riders": v.riders.duplicate(), "crew": v.crew, "reverser": v.reverser, "pressure": v.pressure, "water": v.water})
+		"riders": v.riders.duplicate(), "crew": v.crew, "reverser": v.reverser, "pressure": v.pressure, "water": v.water, "duty": v.duty, "home": v.home, "called": v.called})
 	return {"vehicles": rows, "trains": trains.map(func(t): return {"cars": t.cars.map(func(c): return vehicles.find(c)), "segs": t.segs.duplicate(true), "offset": t.offset})}
 
 

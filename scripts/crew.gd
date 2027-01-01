@@ -98,6 +98,8 @@ func orders(t) -> String:
 	if s.is_empty():
 		return "Raising steam" if not e.boiler_ready() else "Getting ready"
 	var still: bool = absf(t.speed) < 0.05
+	if e.duty != "" and not e.called:
+		return "Standing by at the depot" if e.reverser == 0.0 else "Going back to the depot"
 	if game.upkeep.lifting(t):
 		return "Lifting a train back on to the rails"
 	if s.get("drink") != null:
@@ -217,6 +219,8 @@ func _to(edge: int, x: float, out: int, goal: int, goal_x: float) -> float:
 ## What there is for these wagons to do: [wagon, place].
 func _errands(t) -> Array:
 	var out := []
+	if t.engines().any(func(e): return e.duty != ""):       # maintenance trains have work of their own
+		return out
 	var items: Dictionary = game.scenery.items
 	for v in t.cars:
 		if not v.spec.has("carries"):
@@ -855,10 +859,82 @@ func _goals(t) -> Array:
 	var crash: Array = game.upkeep.call_out(t)
 	if not crash.is_empty():
 		return [[crash[1], crash[2]]]
+	for e in t.engines():
+		if e.duty != "" and not e.called:
+			var road := _road_home(e)
+			return [[road[1], road[2]]] if not road.is_empty() else []
+		if e.duty == "ballast":
+			var worst: Array = game.upkeep.worst()
+			return [worst] if not worst.is_empty() else []
 	var heap: Dictionary = game.alpine.heap
 	if not heap.is_empty() and t.cars.any(func(c): return c.kind == "snowplough"):
 		return [[heap.edge, heap.along]]
 	return game.supply.places() if game.supply.desperate(t) else []
+
+
+# --- on call ------------------------------------------------------------------------
+
+## The end of the road where a maintenance train lives, as a place on the track, or [].
+func _road_home(e) -> Array:
+	if e.home == Vector2.INF:
+		return []
+	var hit: Array = game.plan.nearest(e.home, 3.0)
+	if hit.is_empty():
+		return []
+	var l: float = game.plan.edges[hit[1]].len
+	return [hit[0], hit[1], clampf(hit[2], 2.0, l - 2.0)]
+
+
+## Is there something for it to do out on the line?
+func _wanted(e) -> bool:
+	match e.duty:
+		"plough":
+			return not game.alpine.heap.is_empty() or game.weather.snow > 0.3 and game.upkeep.unswept() > (0.25 if e.called else 0.6)
+		"breakdown":
+			return game.railway.is_wrecked()
+		"ballast":
+			return not game.upkeep.worst(0.3 if e.called else 0.8).is_empty()
+	return false
+
+
+const CALLS := {"plough": "The snowplough has been called out", "breakdown": "The breakdown train has been called out", "ballast": "The ballast train is going out to mend the track"}
+
+
+## Waiting at home until there is a call. True while it should stand still.
+func _standing_by(e, t, s: Dictionary, delta: float) -> bool:
+	var due := _wanted(e)
+	if due != e.called:
+		s.turn_out = s.get("turn_out", 0.0) + delta
+		if s.turn_out > 2.0:
+			s.turn_out = 0.0
+			e.called = due
+			s.may = []
+			if due:
+				game.say(CALLS[e.duty])
+				game.sounds.toot(e)
+	else:
+		s.turn_out = 0.0
+	if e.called:
+		return false
+	var road := _road_home(e)
+	if road.is_empty():
+		return false
+	var there := false
+	for front in [true, false]:
+		var end: Array = t.end_at(front)
+		there = there or end[0] == road[1] and absf(end[1] - road[2]) < 7.0
+	if not there or absf(t.speed) > 0.5:
+		return false
+	e.regulator = 0.0
+	e.brake = 0.7
+	e.reverser = 0.0
+	e.water = minf(1.0, e.water + delta * 0.02)        # kept in steam, with a full tank
+	signals.drop(t)
+	s.trip = []
+	s.wait_for = null
+	s.stuck = 0.0
+	s.at_home = true
+	return true
 
 
 ## What it has to get to lies the other way: stop, and go back.
@@ -885,6 +961,8 @@ func _drive(e, t, delta: float, think: bool) -> void:
 	if not state.has(e):
 		state[e] = {"served": -1, "wait": 0.0, "stuck": 0.0, "hold": -1, "wait_for": null, "waited": 0.0, "go": {}, "picked": {}, "may": [], "trip": [], "task": {}, "why": [], "idle": 0, "wish": 0.0, "linger": 0.0, "press": 0.0, "rest": 0.0, "hops": {}, "merges": {}}
 	var s: Dictionary = state[e]
+	if e.duty != "" and _standing_by(e, t, s, delta):
+		return
 	if e.reverser == 0.0:
 		e.reverser = 1.0
 	var front: bool = signf(e.reverser) * e.face > 0.0

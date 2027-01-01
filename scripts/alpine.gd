@@ -7,9 +7,11 @@ extends Node3D
 const Mountain = preload("res://scripts/mountain.gd")
 const Scenery = preload("res://scripts/scenery.gd")
 const SIDE := 1.06            # from the middle of a cable car station to either of its ropes
+const HANG := 3.2             # from the rope to the floor of a car
 const TRIP := 34.0            # seconds from one end to the other
 const STAND := 11.0
 const DIG := 150.0            # how long the gang takes
+const LATER := 300.0          # they hold off so long if there is a plough on call
 const LEDGE := Vector2(264.5, -117.8)
 const FALL := [Vector2(262, -147), Vector2(256, -142), Vector2(250, -137), Vector2(244, -132), Vector2(239, -128), Vector2(235, -125)]
 
@@ -135,9 +137,7 @@ func _string(a: Dictionary, b: Dictionary) -> void:
 	add_child(node)
 	var l := {"node": node, "ropes": [], "cars": []}
 	for s in [-1.0, 1.0]:
-		var ends := []
-		for row in [[a, s], [b, -s]]:
-			ends.append(game.scenery.place(row[0]) * Vector3(2.6, 4.12, SIDE * row[1]))
+		var ends := _ends(game, a, b, s)
 		l.ropes.append(ends)
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -157,6 +157,48 @@ func _string(a: Dictionary, b: Dictionary) -> void:
 		car.rotation.y = -atan2(ends[1].z - ends[0].z, ends[1].x - ends[0].x)
 		l.cars.append(car)
 	lines.append(l)
+
+
+## Where one of the two ropes begins and ends.
+static func _ends(g, a: Dictionary, b: Dictionary, s: float) -> Array:
+	return [g.scenery.place(a) * Vector3(2.6, 4.12, SIDE * s), g.scenery.place(b) * Vector3(2.6, 4.12, -SIDE * s)]
+
+
+## How far the cars clear the land, at the tightest place on the whole ride.
+static func clearance(g, a: Dictionary, b: Dictionary) -> float:
+	var least := INF
+	for s in [-1.0, 1.0]:
+		var ends := _ends(g, a, b, s)
+		var way := Vector2(ends[1].x - ends[0].x, ends[1].z - ends[0].z).normalized()
+		for k in 201:
+			var p := _on(ends, lerpf(0.015, 0.985, k / 200.0))
+			for off in [Vector2.ZERO, way, -way, way.orthogonal() * 0.75, -way.orthogonal() * 0.75]:
+				least = minf(least, p.y - HANG - g.land.at(p.x + off.x, p.z + off.y))
+	return least
+
+
+## Cut the edge of the cliff back, where the cars come up over it.
+static func clear_ropes(g) -> void:
+	var all: Array = g.scenery.of("cable_station")
+	var land = g.land
+	for n in range(0, all.size() - 1, 2):
+		if clearance(g, all[n], all[n + 1]) > 0.45:
+			continue
+		for s in [-1.0, 1.0]:
+			var ends := _ends(g, all[n], all[n + 1], s)
+			for k in 161:
+				var p := _on(ends, k / 160.0)
+				var c: Rect2i = land._cells(Vector2(p.x, p.z), 4.2)
+				for j in range(c.position.y, c.end.y):
+					for i in range(c.position.x, c.end.x):
+						var far := Vector2(land.X0 + i * land.STEP, land.Z0 + j * land.STEP).distance_to(Vector2(p.x, p.z))
+						var most := p.y - HANG - 0.75 + maxf(0.0, far - 2.2) * 1.5
+						var at: int = j * land.W + i
+						if far < 4.2 and land.base[at] > most:
+							land.base[at] = most
+							land._settle(at)
+	land.push()
+	land.solidify()
 
 
 ## A rope sags a little, and more in the middle.
@@ -220,6 +262,9 @@ func _snow(delta: float) -> void:
 				_meet(v)
 				if heap.is_empty():
 					return
+		if heap.time < DIG * 0.3 and heap.get("held", 0.0) < LATER and game.engines.any(func(e): return e.duty == "plough" and e.crew):
+			heap.held = heap.get("held", 0.0) + delta
+			heap.time = minf(heap.time, DIG * 0.25)
 		if heap.time > DIG * 0.35:                  # the gang climbs up to it with shovels
 			_dig(delta)
 		if heap.time > DIG:

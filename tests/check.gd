@@ -980,6 +980,19 @@ func _working(m) -> void:
 	ok(m.tidy.take(one) and m.scenery.items.size() == things - 1, "scenery goes too")
 	m.tidy.bring_back()
 	ok(m.scenery.items.size() == things and m.tidy.visible == false, "and comes back")
+	# point at a train, and a label says what it is about
+	var seen = m.railway.trains[0].engines()[0] if not m.railway.trains[0].engines().is_empty() else m.engines[0]
+	m._pose_all()
+	var look: Vector3 = seen.body.global_position + Vector3.UP * 2.4
+	m.cam.look_at_from_position(look + Vector3(1, 44, 5), look)
+	await physics_frame
+	await physics_frame
+	m.cam.look_at_from_position(look + Vector3(1, 44, 5), look)
+	var mid: Vector2 = m.cam.unproject_position(look)
+	m._write_slip(1.0, mid)
+	ok(m.slip.visible and m.slip.text.begins_with("No. %d " % seen.number), "a label comes up beside the pointer: %s" % m.slip.text)
+	m._write_slip(1.0, Vector2(4, 4))
+	ok(not m.slip.visible, "and goes when it moves off")
 	ok(m.shop.bring("hall"), "the crimson express fits on the track")
 	var hall = m.engine()
 	ok(hall.kind == "hall" and hall.train.cars[1].kind == "hall_tender" and m._fixed(hall.train, 0), "with its own tender, and %d coaches" % (hall.train.cars.size() - 2))
@@ -1548,7 +1561,7 @@ func _stories(m) -> void:
 	for id in s.acts:
 		if not by.has(s.acts[id].kind):
 			by[s.acts[id].kind] = id
-	var due: Array = s.CAST.keys().filter(func(k): return k != "summit_cross")      # that is on the mountain
+	var due: Array = s.CAST.keys().filter(func(k): return not k in ["summit_cross", "alpine_church", "mountain_hut"])      # those are on the mountain
 	ok(due.all(func(k): return by.has(k)), "all %d little scenes are out on the layout" % due.size())
 	var caught := []
 	for k in 2:
@@ -1941,10 +1954,19 @@ func _mountain(m) -> void:
 		a.run(0.25)
 		var c: Array = a.lines[0].cars
 		high = maxf(high, absf(c[0].position.y - c[1].position.y))
-		for k in c:
-			if k.position.y - 3.2 < land.at(k.position.x, k.position.z) - 0.4 and k.position.distance_to(a.lines[0].ropes[0][0]) > 8.0 and k.position.distance_to(a.lines[0].ropes[0][1]) > 8.0:
-				high = -999.0
-	ok(high > 25.0, "and its cars balance one another, clear of the rock")
+	var ends: Array = m.scenery.of("cable_station")
+	ok(a.clearance(m, ends[0], ends[1]) > 0.3, "the cars clear the rock all the way (%.1f cm)" % a.clearance(m, ends[0], ends[1]))
+	ok(high > 25.0, "and its cars balance one another")
+	var s = m.stories
+	s.run(DT)
+	var bells: int = s.acts.keys().filter(func(id): return s.acts[id].kind == "alpine_church")[0]
+	s.click(bells)
+	for i in 60 * 5:
+		s.run(DT)
+	var up: int = s.acts[bells].doves.filter(func(d): return d[0].visible and d[0].position.y > 10.0).size()
+	for i in 60 * 14:
+		s.run(DT)
+	ok(up > 4 and s.acts[bells].t < 0.0 and s.acts[bells].doves.all(func(d): return not d[0].visible), "the bells ring, and doves go up from the tower and settle again")
 	var kept: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
 	m.start_again("bare")
 	ok(not m.alpine.alps(), "a bare board has no mountain about it")
