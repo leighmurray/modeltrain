@@ -987,6 +987,46 @@ func _sounds(m) -> void:
 	ok(not before and m.rate.visible and m.rate_button.text == "Shown" and m.to_dict().show_rate, "the frame rate can be shown, and is remembered")
 	m.rate_button.pressed.emit()
 	ok(not m.rate.visible, "and hidden again")
+	m.choose(0)
+	m._pose_all()
+	for i in 3:
+		await physics_frame
+	var other = m.engines[1]
+	m.cam.look_at_from_position(other.body.global_position + Vector3(2, 26, 9), other.body.global_position + Vector3.UP * 2.5)
+	ok(m._engine_at(m.cam.unproject_position(other.body.global_position + Vector3.UP * 2.5)) == other, "an engine can be picked by clicking on it")
+	var wagon = other.train.cars[-1].body
+	m.cam.look_at_from_position(wagon.global_position + Vector3(2, 26, 9), wagon.global_position + Vector3.UP * 2.0)
+	ok(m._engine_at(m.cam.unproject_position(wagon.global_position + Vector3.UP * 2.0)) == other, "or on anything in its train")
+	m.choose(1)
+	ok(m.engine() == other and m._engine_at(m.cam.unproject_position(wagon.global_position + Vector3.UP * 2.0)) == null, "and then it is the one being driven")
+	m.choose(0)
+	# the wheel over a panel belongs to the panel
+	var zooms := []
+	for shown in [false, true]:
+		if shown != m.shop.panel.visible:
+			m.toggle_shop()
+		await process_frame
+		await process_frame
+		var at: Vector2 = m.get_viewport().get_visible_rect().size * Vector2(0.5, 0.45)
+		var move := InputEventMouseMotion.new()
+		move.position = at
+		move.global_position = at
+		root.push_input(move, true)
+		await process_frame
+		var was: float = m.distance
+		for k in 2:
+			for down in [true, false]:
+				var turn := InputEventMouseButton.new()
+				turn.button_index = MOUSE_BUTTON_WHEEL_DOWN if k else MOUSE_BUTTON_WHEEL_UP
+				turn.pressed = down
+				turn.position = at
+				turn.global_position = at
+				root.push_input(turn, true)
+			if k == 0:
+				zooms.append(absf(m.distance - was))
+	if m.shop.panel.visible:
+		m.toggle_shop()
+	ok(zooms[0] > 0.5 and zooms[1] < 0.001, "the wheel zooms over the layout, but not over the train menu (%.1f, %.1f)" % zooms)
 	var w = m.weather
 	var took := []
 	for left in [true, false]:
@@ -1168,6 +1208,8 @@ func _initialize() -> void:
 		await _works(m)
 	if half.is_empty() or half.has("water"):
 		await _water(m)
+	if half.is_empty() or half.has("signals"):
+		await _signals(m)
 	print("%d failed" % fails)
 	quit(1 if fails else 0)
 
@@ -1259,7 +1301,7 @@ func _third(m) -> void:
 	_turning(m)
 	await process_frame
 	await _working(m)
-	_sounds(m)
+	await _sounds(m)
 	await _controls(m)
 
 
@@ -1990,3 +2032,104 @@ func _water(m) -> void:
 	var kept: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
 	m.from_dict(kept)
 	ok(m.engines.any(func(x): return absf(x.water - 0.42) < 0.001), "how much is left is saved")
+
+
+## Signalling: one train to a junction, nobody sent to meet another on single line, and arms that say so.
+func _signals(m) -> void:
+	m.start_again("elderwick")
+	var g = m.crew.signals
+	g.measure()
+	g._fit_posts()
+	ok(m.scenery.of("signal").size() == 2 and g.posts.size() == 2, "Elderwick has the two signals it always had, and both are in use")
+	passenger = m.railway.trains[0].cars.duplicate()
+	goods = m.railway.trains[1].cars.duplicate()
+	# two trains coming up to the same points
+	lay(m, [[passenger, 0, 1, 100.0], [goods, 2, 1, 60.0]])
+	m.crew.forget()
+	g.measure()
+	var a = m.railway.trains[0]
+	var b = m.railway.trains[1]
+	passenger[0].crew = true
+	goods[0].crew = true
+	passenger[0].reverser = 1.0
+	goods[0].reverser = 1.0
+	m.crew._measure()
+	m.crew._survey()
+	g.run(DT)
+	var wa: Dictionary = m.crew._ways(a.end_at(true)[0], a.end_at(true)[1], a.end_at(true)[2])[0]
+	var wb: Dictionary = m.crew._ways(b.end_at(true)[0], b.end_at(true)[1], b.end_at(true)[2])[0]
+	var first: Array = g.road(a, wa)
+	var second: Array = g.road(b, wb)
+	ok(first[1] == null and second[1] == a and second[0] < 60.0, "of two trains at the same points, one has the road and the other waits (%.1f cm)" % second[0])
+	ok(g.clear(Vector2i(0, 1)) and not g.clear(Vector2i(2, 1)), "the arm is off for the one and on for the other")
+	var held := Vector2i(-1, -1)
+	for end in m.plan.points:
+		if g.locked(end, b):
+			held = end
+	ok(held.x >= 0 and not m.set_points(held, 1 - m.plan.points[held], b), "and nobody else can move the points under it")
+	# coming the other way along single line
+	lay(m, [[passenger, 0, 1, 100.0], [goods, 5, -1, 120.0]])
+	m.crew.forget()
+	g.measure()
+	a = m.railway.trains[0]
+	b = m.railway.trains[1]
+	g.run(DT)
+	wa = m.crew._ways(0, 100.0, 1)[0]
+	ok(g._need(Vector2i(4, 0), a)[0] == null or g._need(Vector2i(4, 0), a)[0].size() < 3, "a train is not sent to meet another where they could not pass")
+	# the signal a player passes
+	m.start_again("harbour")
+	g.measure()
+	g._fit_posts()
+	var wanting := 0
+	for end in g.zone_of:
+		wanting += 1
+	ok(g.posts.size() >= 12, "there are signals at the junctions of the harbour and the city (%d for %d ways in)" % [g.posts.size(), wanting])
+	var clear := true
+	for i in m.scenery.of("signal"):
+		var near: Array = m.plan.nearest(Vector2(i.x, i.z), 1.7)
+		clear = clear and near.is_empty()
+	ok(clear, "and none of them stands too near the rails")
+	ok(m.plan.open_ends().all(func(q): return m.plan.links.keys().all(func(o): return o.x == q.x or m.plan.end_pos(o).distance_to(m.plan.end_pos(q)) > 0.5)), "every line that should be joined is joined, the city goods line too")
+	# a layout saved before that was put right
+	var goods_line := -1
+	for e in m.plan.alive():
+		if absf(m.plan.end_pos(Vector2i(e, 1)).y - 89.6) < 0.5 and m.plan.end_pos(Vector2i(e, 1)).x > 500.0:
+			goods_line = e
+	var d: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
+	var root_end: Vector2i = m.plan.links[Vector2i(goods_line, 0)][0]
+	d.plan.edges[goods_line].up = PackedFloat32Array()
+	d.plan.links[Vector2i(goods_line, 0)] = []
+	d.plan.links[root_end] = d.plan.links[root_end].filter(func(q): return q.x != goods_line)
+	m.from_dict(d)
+	ok(m.plan.links[Vector2i(goods_line, 0)].size() == 1 and absf(m.plan.end_up(Vector2i(goods_line, 0)) - m.plan.end_up(root_end)) < 0.01, "and an older layout is mended when it is opened")
+	# everybody out at once, and never two on one junction
+	m.start_again("harbour")
+	for e in m.engines:
+		e.crew = true
+	var shared := 0
+	var ups := {}
+	for i in 60 * 110:
+		m.crew.run(DT)
+		m.railway.step(DT)
+		m._pose_all()
+		m._props(DT)
+		if i % 15 == 0:
+			var on := {}
+			for t in m.railway.trains:
+				for s in t.segs:
+					var z: int = g.chains[g.chain_of[s[0]]].zone
+					if z >= 0:
+						if on.has(z) and on[z] != t:
+							shared += 1
+						on[z] = t
+			for id in g.posts:
+				if g.clear(g.posts[id]):
+					ups[id] = true
+	ok(shared == 0 and not m.railway.is_wrecked(), "five crews never have two trains on one junction (%d)" % shared)
+	ok(ups.size() >= 5, "and the signals work for them (%d have been cleared, trains at %s)" % [ups.size(), m.engines.map(func(x): return x.body.global_position.round())])
+	# one that the player puts up
+	m.start_again("bare")
+	m.builder.kind = "signal"
+	m.builder.under = Vector2(10, 43)
+	var spot: Array = m.builder._spot()
+	ok(absf(m.plan.nearest(spot[0], 9.0)[0] - 2.6) < 0.1, "a signal put up beside the track stands in its proper place")

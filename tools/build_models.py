@@ -528,9 +528,9 @@ def m_coach(c):
 
 # --- goods stock -----------------------------------------------------------
 
-def underframe(p, L, ends=(1, -1)):
+def underframe(p, L, ends=(1, -1), front=None):
     for y in (-.62, .62, -1.28, 1.28):
-        p.box("Black", -L, L, y - .05, y + .05, 1.05, 1.34, .012)
+        p.box("Black", -L, front or L, y - .05, y + .05, 1.05, 1.34, .012)
     for d in ends:
         buffers(p, d * L, d, 1.2, "Black", 1.33)
     for s in (-1, 1):
@@ -3387,8 +3387,8 @@ def m_bandstand(c):
 def m_snowplough(c):  # the blade is at +X
     L = 3.35
     p = Part(c, "Body")
-    underframe(p, L, (-1,))
-    p.box("WoodGrey", -L, L, -1.4, 1.4, 1.34, 1.44, .008)
+    underframe(p, L, (-1,), 2.0)  # the frame stops behind the blade
+    p.box("WoodGrey", -L, 1.95, -1.4, 1.4, 1.34, 1.44, .008)
     p.box("VanBrown", -L + .05, 1.9, -1.3, 1.3, 1.44, 3.5, .02)
     for s in (-1, 1):
         planks(p, "VanBrown", -L, 1.95, *sorted((s * 1.3, s * 1.38)), 1.44, 3.5, 9, 31 + s)
@@ -3407,7 +3407,7 @@ def m_snowplough(c):  # the blade is at +X
             for k in range(m + 1):
                 g = k / m
                 x = 5.25 - 3.3 * f ** 1.25 - .75 * math.sin(g * PI / 2) * (1 - f * .6)
-                y = s * (.02 + 1.62 * f + .32 * f * math.sin(g * PI / 2) ** 2)
+                y = s * (1.62 * f + .32 * f * math.sin(g * PI / 2) ** 2)
                 row.append(t.verts.new((x, y, .1 + 3.5 * g * (.72 + .28 * f))))
             rows.append(row)
         for a, b in zip(rows, rows[1:]):

@@ -71,6 +71,7 @@ var help_button: Button
 var tunnels: Tunnels
 var story_under := -1        # the little scene the pointer is on
 var table_under := -1        # the turntable the pointer is on
+var train_under = null       # the engine of the train it is on, if that is not the one being driven
 var points_under := Vector2i(-1, -1)   # and the points
 var hill_parts: Array = []   # portals and tunnel lining, there only with the hill
 var next_vehicle := 1
@@ -358,6 +359,7 @@ func add_harbour() -> void:
 		return
 	land.hush = true
 	Harbour.build(self, false)
+	crew.signals.plant([Harbour.VALLEY, Harbour.PORT])
 	_show_all()
 	Harbour.trains(self)
 	for e in railway.trains[-1].engines() + railway.trains[-2].engines():
@@ -376,6 +378,7 @@ func add_city() -> void:
 		return
 	land.hush = true
 	City.build(self)
+	crew.signals.plant([City.PLACE])
 	_show_all()
 	City.trains(self)
 	say("The city has been joined on")
@@ -489,6 +492,7 @@ func _lay_out(which: String) -> void:
 		Harbour.build(self)
 		if which == "harbour":
 			City.build(self)
+		crew.signals.plant(land.boards.filter(func(b): return b != Vector2i.ZERO))
 		Harbour.trains(self)
 		if which == "harbour":
 			City.trains(self)
@@ -555,6 +559,7 @@ func from_dict(d: Dictionary) -> void:
 		if i.kind == "turntable":
 			land.mark(Vector2(i.x, i.z), true)
 			plan.rims.append(Vector2(i.x, i.z))
+	builder.mend_gaps()
 	for e in plan.alive():
 		if plan.edges[e].laid:
 			land.lay(plan.edges[e])
@@ -1216,7 +1221,9 @@ func choose(i: int) -> void:
 
 
 ## A crew changing points for itself. False if a train is on them.
-func set_points(end: Vector2i, to: int) -> bool:
+func set_points(end: Vector2i, to: int, by = null) -> bool:
+	if crew.signals.locked(end, by):
+		return false
 	var at := plan.end_pos(end)
 	for t in railway.trains:
 		for p in t.samples():
@@ -1228,6 +1235,10 @@ func set_points(end: Vector2i, to: int) -> bool:
 
 
 func throw_points(end: Vector2i) -> void:
+	if crew.signals.locked(end, engine().train):
+		say("Those points are locked: a train has been given the road")
+		sounds.touch("refuse")
+		return
 	var at := plan.end_pos(end)
 	for t in railway.trains:
 		for p in t.samples():
@@ -1320,7 +1331,7 @@ func _process(delta: float) -> void:
 	help_button.visible = not rerail_button.visible and supply.stranded()
 	# A hand shows that a coupling can be parted; the couplings themselves say nothing.
 	var parting: bool = not hook.is_empty() and drag == "" and hook[0] in railway.trains and hook[1] < hook[0].cars.size() - 1
-	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if parting or (table_under >= 0 or points_under.x >= 0 or story_under >= 0 and not builder.open) and drag == "" else Input.CURSOR_ARROW)
+	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if parting or (train_under != null or table_under >= 0 or points_under.x >= 0 or story_under >= 0 and not builder.open) and drag == "" else Input.CURSOR_ARROW)
 	var goal: float = life.dusk() if life.ticking else (1.0 if evening_on else 0.0)
 	sun.rotation_degrees.x = lerpf(-41.0, -9.0 - 44.0 * sin(PI * clampf((life.hour - 5.0) / 16.0, 0.12, 0.88)), 1.0) if life.ticking else -41.0
 	sun.rotation_degrees.y = lerpf(80.0, -40.0, clampf((life.hour - 5.0) / 16.0, 0.0, 1.0)) if life.ticking else 38.0
@@ -1438,6 +1449,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if builder.open and builder.input(e):
 		return
+	# turning the wheel over a panel is for the panel, even when it has nowhere further to go
+	var wheel: bool = e is InputEventMouseButton and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT]
+	if (wheel or e is InputEventMagnifyGesture or e is InputEventPanGesture) and get_viewport().gui_get_hovered_control() != null:
+		return
 	if e is InputEventMouseButton:
 		if e.button_index == MOUSE_BUTTON_LEFT:
 			if e.pressed:
@@ -1445,6 +1460,11 @@ func _unhandled_input(e: InputEvent) -> void:
 				_find_hook(e.position)
 			elif e.position.distance_to(press_at) < 6.0 and not hook.is_empty():
 				uncouple(hook[0], hook[1])
+			elif e.position.distance_to(press_at) < 6.0 and train_under != null and train_under in engines:
+				choose(engines.find(train_under))
+				say(train_under.title)
+				sounds.touch("press")
+				train_under = null
 			elif e.position.distance_to(press_at) < 6.0 and points_under.x >= 0:
 				throw_points(points_under)
 			elif e.position.distance_to(press_at) < 6.0 and table_under >= 0:
@@ -1530,6 +1550,7 @@ func _hook_place(t, i: int) -> Vector3:
 func _find_hook(at: Vector2) -> void:
 	hook = []
 	var spot: Vector2 = builder.on_land(at) if not tables.ids().is_empty() else Vector2.INF
+	train_under = null if builder.open else _engine_at(at)
 	table_under = tables.under(spot) if spot != Vector2.INF else -1
 	points_under = works.points_at(cam, at)
 	story_under = stories.find(cam, at)
@@ -1566,6 +1587,23 @@ func uncouple(t, i: int) -> void:
 	railway.trains.append(t.cut(i))
 	hook = []
 	say("Uncoupled")
+
+
+## The engine of whichever train is at this place on the screen, unless something stands in front of it, or it
+## is the one being driven already.
+func _engine_at(at: Vector2):
+	var from := cam.project_ray_origin(at)
+	var ray := PhysicsRayQueryParameters3D.create(from, from + cam.project_ray_normal(at) * 1400.0)
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	if not hit or not hit.collider.has_meta("vehicle"):
+		return null
+	var v = hit.collider.get_meta("vehicle")
+	if v.train == null or v.wrecked or engine().train == v.train and (v == engine() or not v in engines):
+		return null
+	if v in engines:
+		return v
+	var all: Array = v.train.engines()
+	return all[0] if not all.is_empty() else null
 
 
 ## Cut the engine off from whatever it is hauling.

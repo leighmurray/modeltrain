@@ -10,6 +10,7 @@ extends RefCounted
 ## train at a time may do this, the one that has waited longest; the rest keep out of its way.
 
 const Scenery = preload("res://scripts/scenery.gd")
+const Signals = preload("res://scripts/signals.gd")
 const PACE := 11.0
 const LOOK := 130.0
 var horizon := 600.0          # how far ahead they plan: further on a long line
@@ -26,12 +27,13 @@ var shorts := {}              # points -> how far short of them is clear
 var fresh := 0.0
 var known := 0                # what the track was like when it was last measured
 var turn := 0                 # whose go it is to think
-var claims := {}              # points -> the engine that is to go over them first
+var signals                   # who has the road over each junction
 var stops := {}               # station -> where its platform is on the track
 
 
 func _init(g) -> void:
 	game = g
+	signals = Signals.new(g)
 
 
 func run(delta: float) -> void:
@@ -51,7 +53,9 @@ func run(delta: float) -> void:
 		if now.hash() != known:
 			known = now.hash()
 			_measure()
+			signals.measure()
 	_survey()
+	signals.run(delta)
 	turn += 1
 	var n := 0
 	var many: int = game.railway.trains.filter(func(t): return _driver(t) != null).size()
@@ -74,8 +78,9 @@ func run(delta: float) -> void:
 ## Distance along the route from one spot to another, or INF if it is not reached.
 func forget() -> void:
 	state.clear()
-	claims.clear()
 	shunter = null
+	signals.forget()
+	known = 0
 	fresh = 0.0
 
 
@@ -287,7 +292,7 @@ func _work(e, t, s: Dictionary, front: bool, delta: float) -> bool:
 		if s.trip.is_empty():
 			s.task = {"wagon": s.goal[0], "empty": s.goal[0].load.is_empty(), "time": 0.0}
 			return true
-		e.reverser = -e.reverser
+		e.reverser = -e.reverser; signals.drop(t)
 		s.merge({"stuck": 0.0, "wait_for": null, "waited": 0.0, "go": {}, "picked": {}}, true)
 	return false
 
@@ -494,27 +499,6 @@ func _short_of(merge: Array) -> float:
 	return back + 1.5
 
 
-## If we stop short of these points, can a train coming the other way get past us?
-func _room_to_pass(merge: Array, t) -> bool:
-	for o in game.plan.links[merge[0]]:
-		if o == merge[1]:
-			continue
-		var l: float = game.plan.edges[o.x].len
-		for w in _ways(o.x, 0.0 if o.y == 0 else l, 1 if o.y == 0 else -1):
-			if w.dead < t.length + 90.0:
-				continue
-			var met := false
-			for h in w.hops:
-				if h[3] < t.length + 90.0:
-					for x in on.get(h[0], []):
-						var d: float = h[3] + (x[0] - h[1]) * h[2]
-						if x[1] == t and d > h[3] - 0.5 and d < t.length + 90.0:
-							met = true
-			if not met:
-				return true
-	return false
-
-
 ## Choose the way on, set the points for it, and say how far we may go: [distance, why, which train].
 func _plan(e, t, s: Dictionary, front: bool) -> Array:
 	var nose: Array = t.end_at(front)
@@ -534,6 +518,10 @@ func _plan(e, t, s: Dictionary, front: bool) -> Array:
 				far += 150.0                      # it is going our way, and will move on
 			reach = minf(reach, far)
 		var score := reach - (220.0 if w.dead < horizon else 0.0)
+		if signals.road(t, w, false)[0] < INF:          # the signal is against it that way
+			score -= 260.0
+		if not signals.keeps(t, w):
+			score -= 50000.0
 		if not s.trip.is_empty() and not s.trip[0].is_empty():
 			var d := _leg(w, s.trip[0])
 			if d < INF:
@@ -581,8 +569,9 @@ func _plan(e, t, s: Dictionary, front: bool) -> Array:
 	s.picked = {}
 	var bar: float = INF
 	for p in best.picks:
-		s.picked[p[0]] = p[1]
-		if p[2] < 55.0 and game.plan.points.get(p[0], 0) != p[1] and not game.set_points(p[0], p[1]):
+		if not s.picked.has(p[0]):           # the first time round, if it comes this way twice
+			s.picked[p[0]] = p[1]
+		if p[2] < 55.0 and game.plan.points.get(p[0], 0) != p[1] and not game.set_points(p[0], p[1], t):
 			bar = minf(bar, p[2] - 5.0)       # someone is standing on them: wait
 	var may := [best.dead - 3.0, "end", null]
 	if bar < may[0]:
@@ -616,90 +605,26 @@ func _plan(e, t, s: Dictionary, front: bool) -> Array:
 				if stop > -2.0 and stop < may[0]:
 					may = [stop, "behind", o.train]
 
-	# Trains coming the other way: wait for them at the last place where they can get by.
-	# (If it is already stopping there, a little too far is still the place, and not a reason to go on.)
+	# What the signals say. They see to who goes first, and that nobody meets where they cannot pass.
 	var was = s.wait_for
-	var halt = s.get("halt")
-	s.halt = null
 	s.wait_for = null
-	for o in best_met:
-		if o == null or not best_met[o][1]:
-			continue
-		var at := []
-		for m in best.merges:
-			if m[2] < best_met[o][0] - 3.0 and m[2] - _short_of(m) > (-7.0 if halt == m[0] else -1.0) and _room_to_pass(m, t):
-				at = m
-		if at.is_empty():
-			continue
-		if s.go.get("train") == o and s.go.points == at[0]:
-			continue                              # it is our turn
-		var other = _driver(o)
-		if other and state.has(other):
-			var x: Dictionary = state[other]
-			if x.wait_for == t and (s.waited > x.waited or s.waited == x.waited and e.id < other.id):
-				s.go = {"train": o, "points": at[0]}
-				continue
-		var stop: float = at[2] - _short_of(at)
-		if stop < may[0]:
-			may = [stop, "turn", o]
-		if stop < 60.0:
-			s.wait_for = o
-			s.halt = at[0]
-	# The train with leave to shunt has been kept waiting for a gap: stop in the next loop to give it one.
-	if shunter != null and shunter != e and state.has(shunter) and shunter.train != null and shunter.train != t and state[shunter].press > 6.0 and s.wait_for == null:
-		for m in best.merges:
-			var stop: float = m[2] - _short_of(m)
-			if stop > -1.0 and m[2] < 260.0 and _room_to_pass(m, t):
-				if stop < may[0]:
-					may = [stop, "turn", shunter.train]
-				if stop < 60.0:
-					s.wait_for = shunter.train
-					s.halt = m[0]
-				break
-	if s.go.has("points") and not (s.merges.has(s.go.points) and s.merges[s.go.points][1] < 200.0):
-		s.go = {}
+	if s.trip.is_empty():
+		signals.roads_to_work.erase(t)
+	else:
+		signals.roads_to_work[t] = true
+	# while it is standing at a platform, or taking water, others may have the road
+	var busy: bool = s.hold >= 0 or s.get("drink") != null or not s.task.is_empty()
+	if busy:
+		signals.drop(t)
+	var road: Array = signals.road(t, best, not busy)
+	if road[0] < INF:
+		if road[0] < may[0]:
+			may = [road[0], "signal", road[1]]
+		if road[0] < 60.0:
+			s.wait_for = road[1]
+	if was != s.wait_for and s.wait_for != null:
 		s.waited = 0.0
-	if was != s.wait_for and s.wait_for != null and s.go.is_empty():
-		s.waited = 0.0
-
-	# Where tracks come together, the nearer train goes first. Once that is settled it stays settled, or
-	# a train that eased off a little could find the other already on its way.
-	for m in best.merges:
-		if m[2] > 70.0:
-			break
-		var first = claims.get(m[0])
-		if first != null and first != e:
-			if _still_first(first, m, t):
-				var short: float = m[2] - _short_of(m)
-				if short > -1.0:
-					if short < may[0]:
-						may = [short, "turn", first.train]
-					continue
-			else:
-				claims.erase(m[0])
-		var ours := true
-		for o in state:
-			if o == e or o.train == null or o.train == t or not o.crew:
-				continue
-			var x: Dictionary = state[o]
-			if not x.merges.has(m[0]) or x.merges[m[0]][0] == m[1] or x.wait_for != null or x.hold >= 0:
-				continue
-			var its: float = x.merges[m[0]][1]
-			var stop: float = m[2] - _short_of(m)
-			if stop > -1.0 and (its < m[2] or its == m[2] and o.id < e.id) and stop < may[0]:
-				may = [stop, "turn", o.train]
-				ours = false
-		if ours:
-			claims[m[0]] = e
 	return may
-
-
-## Is this engine still coming to these points on the other road, and free to?
-func _still_first(o, merge: Array, t) -> bool:
-	if not is_instance_valid(o.body) or not state.has(o) or o.train == null or o.train == t or not o.crew:
-		return false
-	var x: Dictionary = state[o]
-	return x.merges.has(merge[0]) and x.merges[merge[0]][0] != merge[1] and x.merges[merge[0]][1] < 75.0 and x.wait_for == null and x.hold < 0 and x.stuck < 3.0
 
 
 ## Distance along a way to the end of a leg, which has to be reached going the right way.
@@ -738,6 +663,8 @@ func _give_way(e, t, s: Dictionary, front: bool, may: Array) -> bool:
 		patience = 150.0
 	elif may[1] == "points":                      # whoever is standing on them may be waiting for us to go
 		patience = 60.0
+	elif may[1] == "signal":
+		patience = 75.0 if _driver(may[2]) != null else 5.0
 	elif may[2] != null and _going(may[2]) != 0.0:
 		patience = 2.5 if may[1] == "facing" else 60.0
 	# if somebody has been kept waiting behind this train all the while, it may be one of a ring, each
@@ -785,7 +712,7 @@ func _wrong_way(e, t, s: Dictionary, front: bool, delta: float) -> bool:
 	e.regulator = 0.0
 	e.brake = 0.5
 	if absf(t.speed) < 0.05:
-		e.reverser = -e.reverser
+		e.reverser = -e.reverser; signals.drop(t)
 		s.merge({"stuck": 0.0, "served": -1, "wait_for": null, "waited": 0.0, "go": {}, "picked": {}, "may": [], "trip": [], "rest": 0.0, "missed": false, "lost": 0.0}, true)
 	return true
 
@@ -855,12 +782,14 @@ func _drive(e, t, delta: float, think: bool) -> void:
 					if s.wait > 4.5 and (not game.jobs.busy(t) and game.guards.ready(t) or s.wait > 60.0):
 						s.served = i.id
 						s.hold = -1
+						s.may = []           # and ask for the road
 						s.wait = 0.0
 						game.sounds.toot(e)
 	# water, in good time
 	if s.get("drink") != null:
 		if not is_instance_valid(s.drink.body) or not s.drink in t.cars or s.drink.water > 0.985 or game.supply.taps.is_empty():
 			s.drink = null
+			s.may = []
 		else:
 			room = 0.0
 			stopping = true
@@ -901,7 +830,7 @@ func _drive(e, t, delta: float, think: bool) -> void:
 		s.stuck = s.stuck + delta if v < 0.05 and not stopping and may[1] != "leg" else 0.0
 		var turn: bool = s.stuck > 3.0 if may[1] == "end" else _give_way(e, t, s, front, may)
 		if turn:                # the end of the line, or no way through: go back the other way
-			e.reverser = -e.reverser
+			e.reverser = -e.reverser; signals.drop(t)
 			s.merge({"stuck": 0.0, "served": -1, "wait_for": null, "waited": 0.0, "go": {}, "picked": {}, "may": [], "trip": [], "rest": 0.0 if may[1] == "end" else 15.0}, true)
 			if may[1] != "end":
 				game.sounds.toot(e)

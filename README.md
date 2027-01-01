@@ -27,6 +27,7 @@ signal-box diagram do the same.
 | Tab | Drive another engine |
 | C / L | Camera (also the plate at the top) / daylight and evening |
 | Drag, wheel, WASD | Look around, zoom, move |
+| Click a train | Drive that one |
 | Click a little scene | See what happens |
 | O, or Esc | Options: the world, the picture, sound, controls (every key here can be changed), the screen, and saving |
 | J | Hide or show the jobs |
@@ -72,6 +73,13 @@ Trains wear the track, some places sooner than others, and worn track rocks what
 trolley to mend it, and stands back to let trains by. Under **Trains** there are also three that come made up, with a crew who know
 what they are for: a ballast train, which mends whatever it passes over; a snowplough, which clears lying snow so that the rails hold
 better; and a breakdown train, whose crane goes to a crash and lifts everything back on the rails.
+
+## Signals
+
+Trains are kept apart by signals. Each junction is given to one train at a time, and no train is let on to a single line that another
+is coming along unless they can pass. Arm level is stop; arm raised is go, and the track diagram shows the same as a bar or an arrow.
+Crews always obey. The ones at Elderwick are as they were; the harbour and the city have theirs, and more can be put up under
+**Build > Railway**. When you drive, the road is asked for as your points are set, and points that a train has been given are locked.
 
 ## Water
 

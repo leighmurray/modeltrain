@@ -201,8 +201,6 @@ static func _furnish(game) -> void:
 	_put(game, "signal_box", 332, 160)
 	_put(game, "water_tower", 322, 163)
 	_beside(game, "water_crane", Vector2(222, 168))
-	_put(game, "signal", 208, 167.5, PI)
-	_put(game, "signal", 320, 176.6)
 	# the quay
 	for k in 12:
 		_put(game, "quay_wall", 218.0 + k * 8.0, 158.0, PI)

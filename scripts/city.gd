@@ -45,7 +45,13 @@ static func _road_off(game, from: Vector2, to: Vector2, end: float) -> void:
 	var way: Vector2 = game.plan.heading(hit[1], hit[2])
 	var pts := TrackPlan.curve(hit[3], way if way.x > 0.0 else -way, to, Vector2.RIGHT)
 	pts.append(Vector2(end, to.y))
-	_lay(game, pts, {"at": hit[3], "edge": hit[1], "along": hit[2], "up": 0.0})
+	pts = TrackPlan.even(pts)
+	var high: float = game.plan.up(hit[1], hit[2])
+	var ups := PackedFloat32Array()
+	if absf(high) > 0.02:
+		var fall: float = game.plan.grade(hit[1], hit[2]) * (1.0 if way.x > 0.0 else -1.0)
+		ups = TrackPlan.climb(pts, [[0.0, high], [minf(20.0, absf(high / fall)) if absf(fall) > 0.001 else 0.0, high + fall * minf(20.0, absf(high / fall)) if absf(fall) > 0.001 else high], [70.0, 0.0]])
+	_lay(game, pts, {"at": hit[3], "edge": hit[1], "along": hit[2], "up": high}, ups)
 
 
 static func build(game) -> void:
@@ -100,8 +106,6 @@ static func _furnish(game) -> void:
 	land.level(Vector2(584, MID), PI / 2.0, [22.5, -12.0, 9.5], 0.0)
 	game.scenery.add("terminus", 584.0, MID, PI / 2.0, {"name": NAME})
 	_put(game, "signal_box", 432, 117)
-	_put(game, "signal", 392, 110.4)
-	_put(game, "signal", 486, 85.6)
 	_put(game, "water_tower", 446, 97.4)
 	Harbour._beside(game, "water_crane", Vector2(487, ROWS[1] + 3.0))
 	Harbour._beside(game, "goods_shed", Vector2(500, 85))

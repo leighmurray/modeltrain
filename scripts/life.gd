@@ -53,7 +53,6 @@ func pass_time(delta: float) -> void:
 func run(delta: float) -> void:
 	_gates(delta)
 	_drive(delta)
-	_signals(delta)
 	_graze(delta)
 
 
@@ -138,26 +137,7 @@ func _stand_on_road(t: Dictionary, road: PackedVector2Array, delta: float) -> vo
 	t.node.transform = Transform3D(Basis(Vector3.UP, -t.face) * Basis(Vector3.BACK, atan(slope / 2.0)), Vector3(p.x, y + 0.05, p.y))
 
 
-# --- signals and animals --------------------------------------------------
-
-func _signals(delta: float) -> void:
-	for i in game.scenery.of("signal"):
-		if not game.scenery.nodes.has(i.id):
-			continue
-		var here := Vector2(i.x, i.z)
-		var coming = null
-		var near := 75.0
-		for t in game.railway.trains:
-			if t.speed != 0.0:
-				var d := minf(t.behind(0.0).distance_to(here), t.behind(t.length).distance_to(here))
-				if d < near:
-					near = d
-					coming = t
-		var clear: bool = coming != null and not game.railway.trains.any(func(t): return t != coming and t.behind(t.length * 0.5).distance_to(here) < 42.0 and t.segs[0][0] == coming.segs[-1][0])
-		var arm: Node3D = game.scenery.nodes[i.id].find_child("Arm*", true, false)
-		if arm:
-			arm.rotation.x = lerpf(arm.rotation.x, 0.75 if clear else 0.0, 1.0 - exp(-delta * 7.0))
-
+# --- animals --------------------------------------------------
 
 func _graze(delta: float) -> void:
 	for i in game.scenery.of("cow") + game.scenery.of("sheep"):

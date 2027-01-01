@@ -6,6 +6,7 @@ const Bridges = preload("res://scripts/bridges.gd")
 const Trackwork = preload("res://scripts/trackwork.gd")
 const Scenery = preload("res://scripts/scenery.gd")
 const Roads = preload("res://scripts/roads.gd")
+const Signals = preload("res://scripts/signals.gd")
 const Tunnels = preload("res://scripts/tunnels.gd")
 const MIN_RADIUS := 30.0
 const BESIDE := 5.2             # spacing of parallel tracks
@@ -259,7 +260,7 @@ func _card(k: String, spec: Dictionary) -> void:
 func choose(k: String) -> void:
 	kind = k
 	var spec: Dictionary = Scenery.KINDS[k]
-	hint.text = TABLE_HELP if k == "turntable" else "%s: %s" % [spec.label, "goes beside track, facing it." if spec.has("snap") else HELP.place]
+	hint.text = TABLE_HELP if k == "turntable" else "Signal: goes on the left of the track, for trains coming up to points. Arm level is stop, arm raised is go." if k == "signal" else "%s: %s" % [spec.label, "goes beside track, facing it." if spec.has("snap") else HELP.place]
 	_drop_ghost()
 
 
@@ -418,6 +419,12 @@ func _shape(delta: float) -> void:
 func _spot() -> Array:
 	if Scenery.KINDS[kind].has("snap"):
 		return game.scenery.beside_track(kind, under)
+	if kind == "signal":             # beside the track, for trains that have it on their left
+		var hit: Array = game.plan.nearest(under, 7.0)
+		if not hit.is_empty() and hit[0] > 0.1:
+			var out: Vector2 = (under - hit[3]).normalized()
+			var h: Vector2 = game.plan.heading(hit[1], hit[2])
+			return Signals.beside(hit[3], h if Vector2(h.y, -h.x).dot(out) > 0.0 else -h)
 	return [under, turn]
 
 
@@ -667,6 +674,35 @@ func _press_land_all() -> void:
 	for k in game.land.W * game.land.D:
 		game.land.mask[k * 4 + 3] = 255
 	_press_land()
+
+
+## Track that was laid up to a slope without being brought to its height, and so never joined: bring it to
+## the right height over its first stretch, and join it.
+func mend_gaps() -> void:
+	var plan: TrackPlan = game.plan
+	for end in plan.open_ends():
+		if not plan.edges[end.x].laid:
+			continue
+		for o in plan.links.keys():
+			if o.x == end.x or not plan.edges[o.x] or plan.end_pos(o).distance_to(plan.end_pos(end)) > 0.3 or plan.end_heading(o).dot(plan.end_heading(end)) > -0.95:
+				continue
+			var gap: float = plan.end_up(o) - plan.end_up(end)
+			var e: Dictionary = plan.edges[end.x]
+			if absf(gap) > 2.5 or plan.links[o].size() > 1 or e.len < 50.0:
+				continue
+			if e.up.is_empty():
+				e.up = PackedFloat32Array()
+				e.up.resize(e.pts.size())
+			var n: int = e.pts.size()
+			for i in n:
+				var d: float = e.len * (i if end.y == 0 else n - 1 - i) / (n - 1)
+				e.up[i] += gap * (1.0 - smoothstep(0.0, clampf(absf(gap) * 45.0, 30.0, e.len - 5.0), d))
+			if end.y == 0:
+				e.pts[0] = plan.end_pos(o)
+			else:
+				e.pts[n - 1] = plan.end_pos(o)
+			heal(end.x)
+			break
 
 
 ## Join an edge to whatever other ends it touches and lines up with.

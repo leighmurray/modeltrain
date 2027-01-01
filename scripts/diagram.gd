@@ -90,6 +90,22 @@ func _draw() -> void:
 		var c := to_panel(plan.end_pos(end))
 		draw_circle(c, 17.0 * u, INK, true, -1.0, true)
 		draw_circle(c, 12.0 * u, Color("f3c64a"), true, -1.0, true)
+	# signals: a bar across the line for stop, an arrow along it for go
+	var signals = game.crew.signals
+	for id in signals.posts:
+		var end: Vector2i = signals.posts[id]
+		if not game.scenery.items.has(id) or end.x >= plan.edges.size() or not plan.edges[end.x] or not signals.stops.has(end):
+			continue
+		var l: float = plan.edges[end.x].len
+		var at: float = clampf(l - signals.stops[end] if end.y == 1 else signals.stops[end], 0.0, l)
+		var way: Vector2 = plan.heading(end.x, at) * (1.0 if end.y == 1 else -1.0)
+		var left := Vector2(way.y, -way.x)
+		var c := to_panel(plan.at(end.x, at)) + left * 19.0 * u
+		if signals.clear(end):
+			draw_colored_polygon(PackedVector2Array([c + way * 15.0 * u, c - way * 10.0 * u + left * 10.0 * u, c - way * 10.0 * u - left * 10.0 * u]), INK)
+			draw_colored_polygon(PackedVector2Array([c + way * 9.0 * u, c - way * 7.0 * u + left * 6.0 * u, c - way * 7.0 * u - left * 6.0 * u]), Color("ffe08a"))
+		else:
+			draw_line(c - left * 12.0 * u, c + left * 12.0 * u, INK, 8.0 * u, true)
 	for t in game.railway.trains:
 		var line := PackedVector2Array()
 		for p in t.samples():
