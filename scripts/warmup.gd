@@ -3,7 +3,8 @@ extends CanvasLayer
 ##
 ## The first time a lamp shines on something, or a kind of thing is first drawn, the card has to
 ## build a shader for it, and everything stops while it does. So, behind a loading screen, one of
-## everything is drawn in daylight, by lamplight, by headlamp and by both.
+## everything is drawn in daylight, by lamplight, by headlamp and by both. They go by a few at a time,
+## so that the bar moves with the work.
 
 const Vehicle = preload("res://scripts/vehicle.gd")
 const Scenery = preload("res://scripts/scenery.gd")
@@ -13,6 +14,11 @@ signal finished
 var game
 var bar: ColorRect
 var label: Label
+var doing: Label             # what is being got ready
+var things: Array = []       # all there is to draw: the layout's own nodes, then one of each kind
+var done := 0.0
+var began := 0
+var slow := false            # frames are slow to come, so take fewer of them
 var props: Node3D
 var omni: OmniLight3D
 var spot: SpotLight3D
@@ -46,19 +52,58 @@ func setup(g) -> void:
 	bar.color = Color("e0b158")
 	bar.size = Vector2(0, 10)
 	trough.add_child(bar)
+	doing = Label.new()
+	doing.add_theme_font_override("font", preload("res://assets/fonts/Cabin.ttf"))
+	doing.add_theme_font_size_override("font_size", 20)
+	doing.add_theme_color_override("font_color", Color("c9b28a"))
+	doing.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(doing)
+
+
+## Draw these in so many goes, a share of them at a time, while the bar moves from one place to another.
+func _show(what: Array, goes: int, from: float, to: float) -> void:
+	var k := 0
+	while k < what.size():
+		var some := what.slice(k, what.size() if _away() else k + ceili(float(what.size()) / (2 if slow else goes)))
+		k += some.size()
+		for c in some:
+			c.visible = true
+		await _step(lerpf(from, to, float(k) / what.size()))
+		for c in some:
+			c.visible = false
+
+
+## A browser gives a hidden page one frame a second, so there everything goes by at once.
+func _away() -> bool:
+	return OS.has_feature("web") and JavaScriptBridge.eval("document.hidden", true)
+
+
+## Another frame, with the bar moved on to `part` of the way (0 to 1).
+func _step(part: float) -> void:
+	done = maxf(done, part)
+	bar.size.x = 420.0 * done
+	var at := Time.get_ticks_msec()
+	await get_tree().process_frame
+	slow = slow or Time.get_ticks_msec() - at > 700
 
 
 ## One of everything that may turn up later, gathered where the camera can see it.
 func _gather() -> void:
+	var spent := 0
 	props = Node3D.new()
 	game.add_child(props)
 	var kinds := Vehicle.KINDS.keys() + Scenery.KINDS.keys() + ["figure3", "point_lever", "figure1", "figure2", "sitting1", "sitting2", "sitting3", "railwayman", "arm", "flag", "gate", "crossing", "buffer_stop", "rod", "fish", "boot", "bride", "groom", "vicar", "gull", "serpent", "crate", "crane_jib", "mill_wheel", "hat", "shovel", "hand_trolley", "slow_board", "sleeper_stack", "water_arm"]
-	var n := 0
-	for k in kinds:
-		if not ResourceLoader.exists(game.MODELS + k + ".glb"):
-			continue
-		game._put(k, Vector3(-105 + (n % 14) * 16.0, 30, -58 + (n / 14) * 19.0), 0.0, props)
-		n += 1
+	kinds = kinds.filter(func(k): return ResourceLoader.exists(game.MODELS + k + ".glb"))
+	for n in kinds.size():
+		var t := Time.get_ticks_msec()
+		things.append(game._put(kinds[n], Vector3(-105 + (n % 14) * 16.0, 30, -58 + (n / 14) * 19.0), 0.0, props))
+		spent += Time.get_ticks_msec() - t
+		if spent > (300 if slow else 60) and not _away():
+			spent = 0
+			await _step(lerpf(0.1, 0.45, float(n) / kinds.size()))
+			for k in things:
+				k.visible = false
+	var n := kinds.size()
 	for m in [game.builder.good, game.builder.bad]:      # the see-through shapes used in building
 		for over in 2:
 			var b := MeshInstance3D.new()
@@ -80,8 +125,8 @@ func _gather() -> void:
 	paper.lifetime = 60.0
 	paper.explosiveness = 1.0
 	paper.one_shot = false
-	paper.emitting = true
 	props.add_child(paper)
+	paper.emitting = true
 	omni = OmniLight3D.new()
 	omni.position = Vector3(0, 60, 0)
 	omni.omni_range = 420.0
@@ -99,21 +144,39 @@ func _gather() -> void:
 func run() -> void:
 	var evening: float = game.evening
 	var on: bool = game.evening_on
-	_gather()
-	var steps := [[false, false, 0.0], [true, false, 0.0], [false, true, 0.0], [true, true, 1.0], [true, false, 1.0], [false, false, 1.0]]
+	began = Time.get_ticks_msec()
+	# the loading screen comes up first, with nothing behind it
+	var world: Array = game.get_children().filter(func(c): return c is Node3D and c.visible and not c is Light3D and not c is Camera3D)
+	for c in world:
+		c.visible = false
+	game.cam.near = 0.4
+	game.cam.fov = 60.0
+	game.cam.look_at_from_position(Vector3(0, 205, 105), Vector3(0, 0, -4))
+	doing.text = "Setting out the tables"
+	for f in 2:
+		await _step(0.0)
+	await _show(world, 5, 0.0, 0.1)
+	_say("tables")
+	doing.text = "Unpacking the trains"
+	await _gather()
+	_say("models")
+	things = world + things
+	var steps := [[false, false, 0.0, "Waiting for daylight"], [true, false, 0.0, "Lighting the lamps"], [false, true, 0.0, "Trimming the headlamps"],
+		[true, true, 1.0, "Trying them in the dark"], [true, false, 1.0, "Trying them in the dark"], [false, false, 1.0, "Drawing the curtains"]]
 	for i in steps.size():
+		doing.text = steps[i][3]
 		omni.visible = steps[i][0]
 		spot.visible = steps[i][1]
 		game.evening = maxf(steps[i][2], 0.001)
 		game._apply_evening()
 		game.gloom = steps[i][2]
 		game.weather.drops.visible = true
-		game.cam.near = 0.4
-		game.cam.fov = 60.0
-		game.cam.look_at_from_position(Vector3(0, 205, 105), Vector3(0, 0, -4))
-		for f in 2:
-			await get_tree().process_frame
-		bar.size.x = 420.0 * (i + 1) / (steps.size() + 2)
+		await _show(things, 5, 0.45 + 0.075 * i, 0.45 + 0.075 * (i + 1))
+		_say("light %d" % i)
+	for c in world:
+		c.visible = true
+	doing.text = "Opening the catalogue"
+	await _step(0.91)
 	# the building tray and the catalogue, once each
 	game.builder.set_open(true)
 	await get_tree().process_frame
@@ -121,7 +184,7 @@ func run() -> void:
 	for f in 3:
 		await get_tree().process_frame
 	game.builder.set_open(false)
-	bar.size.x = 420.0 * 7 / 8
+	await _step(0.95)
 	game.shop.open(true)
 	for f in 3:
 		await get_tree().process_frame
@@ -134,8 +197,14 @@ func run() -> void:
 	game.evening = evening
 	game.evening_on = on
 	game._apply_evening()
-	bar.size.x = 420.0
+	_say("catalogue")
 	for f in 2:
-		await get_tree().process_frame
+		await _step(1.0)
+	_say("first sight")
 	finished.emit()
 	queue_free()
+
+
+func _say(what: String) -> void:
+	if OS.is_debug_build():
+		print("warm-up: %s at %d ms" % [what, Time.get_ticks_msec() - began])

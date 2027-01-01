@@ -226,6 +226,8 @@ func dress(root: Node, liveries := {}) -> void:
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
 		for i in mi.mesh.get_surface_count():
 			var src: Material = mi.mesh.surface_get_material(i)
+			if src and src.resource_name == "":      # painted already, with a mesh that is shared
+				continue
 			var name: String = src.resource_name if src else "Black"
 			mi.set_surface_override_material(i, mix(liveries) if name == "Mix" else get_material(name, liveries.get(name, "")))
 			if name in ["Glass", "CanopyGlass", "ShedGlass"] and mi.mesh.get_surface_count() == 1:
