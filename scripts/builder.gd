@@ -16,7 +16,7 @@ const HELP := {
 	"road": "Click to start, then click to lay. It makes its own level crossings, and can go under a high bridge. Right-click to finish.",
 	"place": "Click to put it down. Q and E turn it.",
 	"land": "Drag to shape the land. Dig low enough and it fills with water.",
-	"remove": "Click anything to take it away. Track must be empty.",
+	"remove": "Click anything to take it away, wagons and engines too. Track must be empty.",
 	"table": "Choose the kind of land, then click where the next table should go.",
 }
 const LAND := [["raise", "Raise"], ["lower", "Dig"], ["level", "Level"], ["smooth", "Smooth"], ["grass", "Grass"], ["earth", "Earth"], ["gravel", "Gravel"], ["rock", "Rock"]]
@@ -327,7 +327,9 @@ func input(e: InputEvent) -> bool:
 		return held
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		under = on_land(e.position)
-		if e.pressed and under != Vector2.INF:
+		if e.pressed and tool == "remove" and game.tidy.vehicle_at(e.position) != null:
+			game.tidy.quick(e.position)
+		elif e.pressed and under != Vector2.INF:
 			_press()
 		elif not e.pressed:
 			_release()
@@ -514,16 +516,8 @@ func _remove() -> void:
 			game.sounds.touch("pry")
 		return
 	if id >= 0 and (hit.is_empty() or not game.hidden(under)):
-		var i: Dictionary = game.scenery.items[id]
-		var op := {"what": "take", "item": i}
-		if i.kind == "turntable":
-			if not game.tables.is_free(id):
-				game.say("There is a train on it")
-				return
-			_clear_table(id)
-		else:
-			game.scenery.remove(id)
-		undos.append(op)
+		take(id)
+		return
 	else:
 		var e: int = hit[1]
 		var why := why_keep(e)
@@ -535,6 +529,23 @@ func _remove() -> void:
 	_trim()
 	game.sounds.touch("pry")
 	game.changed()
+
+
+## Put away one thing. It can be undone.
+func take(id: int) -> bool:
+	var i: Dictionary = game.scenery.items[id]
+	if i.kind == "turntable":
+		if not game.tables.is_free(id):
+			game.say("There is a train on it")
+			return false
+		_clear_table(id)
+	else:
+		game.scenery.remove(id)
+	undos.append({"what": "take", "item": i})
+	_trim()
+	game.sounds.touch("pry")
+	game.changed()
+	return true
 
 
 ## Take a turntable away and fill in its pit.

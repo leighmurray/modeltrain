@@ -80,7 +80,7 @@ func show_page(which: String) -> void:
 		for v in game.railway.vehicles:
 			if not Vehicle.is_tender(v.kind):
 				_card(v.kind, v.colour, "%s\nNo. %d" % [v.spec.label, v.number], func(): choose(v), v)
-		hint.text = "Choose one to paint or number it"
+		hint.text = "Choose one to paint or number it. Right-click anything on the table to put it away."
 
 
 ## A wagon's name, and what it is for.
@@ -121,7 +121,7 @@ func _photograph(b: Button, kind: String, colour: String) -> void:
 func bring_set(which: String) -> bool:
 	var s: Dictionary = Vehicle.SETS[which]
 	var made: Array = s.cars.map(func(row): return game.make_vehicle(row[0], _free_number(row[0]), row[1]))
-	return _lower(made, s.label, true)
+	return lower(made, s.label, true)
 
 
 func bring(kind: String) -> bool:
@@ -134,11 +134,11 @@ func bring(kind: String) -> bool:
 	if spec.has("train") and game.railway.find_room(made, Vector2(20, 52)) == null:      # the engine alone, then
 		while made.size() > 2:
 			game.discard(made.pop_back())
-	return _lower(made, spec.label, false)
+	return lower(made, spec.label, false)
 
 
-func _lower(made: Array, label: String, crewed: bool) -> bool:
-	var t = game.railway.find_room(made, Vector2(20, 52))
+func lower(made: Array, label: String, crewed: bool, near := Vector2(20, 52)) -> bool:
+	var t = game.railway.find_room(made, near)
 	if t == null:
 		for v in made:
 			game.discard(v)
@@ -237,20 +237,6 @@ func _find() -> void:
 
 
 func put_away() -> void:
-	var v = chosen
-	if v.wrecked or absf(v.speed) > 0.0:
-		game.say("It has to be standing on the track")
-		return
-	if v.is_engine and game.engines.size() == 1:
-		game.say("You need at least one engine")
-		return
-	var going := [v]
-	if v.spec.has("with"):
-		for c in v.train.cars:
-			if c.kind == v.spec.with and absi(v.train.cars.find(c) - v.train.cars.find(v)) == 1:
-				going.append(c)
-	game.sounds.touch("pry")
-	for c in going:
-		game.withdraw(c)
-	show_page("mine")
-	game.changed()
+	game.tidy.at = game.get_viewport().get_visible_rect().size * Vector2(0.44, 0.5)
+	if game.tidy.put_away(chosen, false):
+		show_page("mine")

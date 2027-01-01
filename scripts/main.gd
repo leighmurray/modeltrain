@@ -17,6 +17,7 @@ const Jobs = preload("res://scripts/jobs.gd")
 const Life = preload("res://scripts/life.gd")
 const Crew = preload("res://scripts/crew.gd")
 const Shop = preload("res://scripts/shop.gd")
+const Tidy = preload("res://scripts/tidy.gd")
 const Warmup = preload("res://scripts/warmup.gd")
 const Turntables = preload("res://scripts/turntables.gd")
 const Boards = preload("res://scripts/boards.gd")
@@ -55,6 +56,7 @@ var jobs: Jobs
 var life: Life
 var crew: Crew
 var shop: Shop
+var tidy: Tidy
 var tables: Turntables
 var boards: Boards
 var weather: Weather
@@ -1466,8 +1468,15 @@ func _unhandled_input(e: InputEvent) -> void:
 	if (wheel or e is InputEventMagnifyGesture or e is InputEventPanGesture) and get_viewport().gui_get_hovered_control() != null:
 		return
 	if e is InputEventMouseButton:
+		if e.button_index == MOUSE_BUTTON_RIGHT:
+			if e.pressed:
+				press_at = e.position
+				tidy.close()
+			elif e.position.distance_to(press_at) < 6.0 and ui.visible and not (builder.open and builder.tool in ["track", "road", "table"]):
+				tidy.ask(e.position)
 		if e.button_index == MOUSE_BUTTON_LEFT:
 			if e.pressed:
+				tidy.close()
 				press_at = e.position
 				_find_hook(e.position)
 			elif e.position.distance_to(press_at) < 6.0 and not hook.is_empty():
@@ -1525,12 +1534,15 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_ESCAPE:
 				if not ui.visible:
 					hide_ui(false)
+				elif tidy.visible:
+					tidy.close()
 				elif shop.panel.visible:
 					toggle_shop()
 				else:
 					toggle_options()
 			KEY_O: toggle_options()
 			KEY_J: toggle_jobs()
+			KEY_DELETE: tidy.quick(get_viewport().get_mouse_position())
 
 
 func reverse() -> void:
@@ -1828,6 +1840,8 @@ func _build_ui() -> void:
 	note.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	note.position.y = 26
 	note.visible = false
+	tidy = Tidy.new()
+	tidy.setup(self, ui)
 	# The one thing left when everything is hidden. It shows itself only when the pointer goes to the
 	# top of the screen, and for a moment at first so that the way back is known.
 	back = Control.new()

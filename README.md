@@ -27,6 +27,7 @@ signal-box diagram do the same.
 | Tab | Drive another engine |
 | C / L | Camera (also the plate at the top) / daylight and evening |
 | Drag, wheel, WASD | Look around, zoom, move |
+| Right-click, or Delete | Put away whatever is under the pointer |
 | Click a train | Drive that one |
 | Click a little scene | See what happens |
 | O, or Esc | Options: the world, the picture, sound, controls (every key here can be changed), the screen, and saving |
