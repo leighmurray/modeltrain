@@ -1,6 +1,6 @@
 # Model Train
 
-A cosy, realistic model railway in Godot 4.7 (GDScript), played in the browser at https://leighmurray.github.io/modeltrain/.
+A cosy, realistic model railway in Godot 4.8 (GDScript), played in the browser at https://leighmurray.github.io/modeltrain/.
 Pushing to `master` runs the checks and publishes the site. One unit is one centimetre on the table, at 1:87.
 
 # Design rules

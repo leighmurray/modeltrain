@@ -1,6 +1,6 @@
 # modeltrain
 
-A realistic HO-scale (1:87) model railway in Godot 4.7, modelled in Blender. One unit is one centimetre on the baseboard.
+A realistic HO-scale (1:87) model railway in Godot 4.8, modelled in Blender. One unit is one centimetre on the baseboard.
 
 ## Play
 
