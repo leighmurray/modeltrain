@@ -152,6 +152,10 @@ The rolling stock is modelled from photographs of real engines and wagons:
 - Ballast hopper: British Railways "Dogfish" [No. 983290](https://commons.wikimedia.org/wiki/File:Dogfish_983290_at_Dunster.JPG) and No. 993592.
 - Breakdown crane and runner: Ransomes & Rapier cranes, [81S](https://commons.wikimedia.org/wiki/File:Ransomes_%26_Rapier_steam_crane_81S.jpg), at the [Nene Valley Railway](https://commons.wikimedia.org/wiki/File:Nene_Valley_Railway_-_7190325991.jpg) and on the Severn Valley Railway.
 
+The mountain is made up from photographs of several places in the Swiss Alps: the [spiral viaduct at Brusio](https://commons.wikimedia.org/wiki/File:Brusio_mit_Kreisviadukt_der_Rh%C3%A4tischen_Bahn.jpg),
+the [Landwasser viaduct](https://commons.wikimedia.org/wiki/File:LandwasserViaduct.jpg) running straight into its cliff, the Matterhorn, and the [church and chalets at Wassen](https://commons.wikimedia.org/wiki/File:Kirche_von_Wassen.jpg),
+which the Gotthard line passes three times.
+
 Sound sources and licences are in `tools/recordings/CREDITS.md`. The steam in the drain cocks and safety valves is adapted from
 a [Work With Sounds](https://commons.wikimedia.org/wiki/File:WWS_PrussianpassengersteamlocomotiveP-8.ogg) recording, CC BY 4.0, and
 the sounds of the controls, tools, bells and whistle are adapted from seven more by the same project, listed there. The typeface is Cabin (SIL Open Font License).

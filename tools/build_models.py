@@ -2989,6 +2989,286 @@ def m_house_white(c):  # limewashed, with a porch
     p.done()
 
 
+def saddle(p, x0, half, y0, y1, eave, rise, over=.7, mat="Tile", n=9, thick=.1):
+    """A gabled roof whose ridge runs front to back, in overlapping courses, with boards along the gables."""
+    for s in (-1, 1):
+        top, L = [], half + over
+        for k in range(n):
+            a, b = L * (1 - k / n), L * (1 - (k + 1) / n)
+            z = lambda q: eave + rise * (1 - q / half)
+            top += [(x0 + s * a, z(a) + thick + .05), (x0 + s * b, z(b) + thick + .012)]
+        under = [(x0, eave + rise), (x0 + s * L, eave + rise * (1 - L / half))]
+        p.prism(mat, top + under, y0 - over, y1 + over, "y", 0, 20)
+        for y in (y0 - over, y1 + over - .07):
+            p.prism("Log", [(x0 + s * L, eave + rise * (1 - L / half) - .1), (x0 + s * L, eave + rise * (1 - L / half) + .13), (x0, eave + rise + .13), (x0, eave + rise - .12)], y - .01, y + .07, "y")
+    p.tube(mat, [(x0, y0 - over, eave + rise + thick + .03), (x0, y1 + over, eave + rise + thick + .03)], .1, 8)
+
+
+def casement(p, x, z, y, w=.34, h=.42, s=-1, shutters="DoorPaint", face="y"):
+    """A small window with boarded shutters folded back."""
+    def b(mat, a0, a1, d0, d1, z0, z1, r=.006):
+        q = sorted((y + s * d0, y + s * d1))
+        p.box(mat, *((a0, a1, *q) if face == "y" else (*q, a0, a1)), z0, z1, r)
+    b("Interior", x - w, x + w, -.02, .012, z - h, z + h, 0)
+    for a0, a1, z0, z1 in ((x - w - .05, x - w, z - h, z + h), (x + w, x + w + .05, z - h, z + h), (x - w - .05, x + w + .05, z + h, z + h + .05), (x - w - .08, x + w + .08, z - h - .06, z - h), (x - .018, x + .018, z - h, z + h), (x - w, x + w, z - .016, z + .016)):
+        b("White", a0, a1, -.01, .045, z0, z1)
+    b("Glass", x - w, x + w, .02, .024, z - h, z + h, 0)
+    if shutters:
+        for d in (-1, 1):
+            a0, a1 = sorted((x + d * (w + .07), x + d * (w * 2 - .02)))
+            b(shutters, a0, a1, -.005, .05, z - h - .02, z + h + .03)
+            for q in (-.55, .55):
+                b(shutters, a0, a1, .045, .07, z + h * q - .035, z + h * q + .035)
+
+
+def timber_wall(p, mat, x0, x1, y0, y1, z0, z1, n, seed):
+    """Squared logs, with their ends crossing at the corners."""
+    h = (z1 - z0) / n
+    r = random.Random(seed)
+    for k in range(n):
+        j = r.uniform(0, .015)
+        p.box(mat, x0 - j, x1 + j, y0 - j, y1 + j, z0 + k * h + .012, z0 + (k + 1) * h - .004, .02)
+    for x in (x0, x1):
+        for y in (y0, y1):
+            for k in range(0, n, 2):
+                p.box(mat, x - .16, x + .16, y - .07, y + .07, z0 + k * h + .012, z0 + (k + 1) * h - .004, .015)
+                p.box(mat, x - .07, x + .07, y - .16, y + .16, z0 + (k + .98) * h, z0 + (k + 1.9) * h, .015) if k + 1 < n else None
+
+
+def m_chalet(c):
+    """After the houses below the church at Wassen: a white ground floor, and dark timber over it under a broad tiled roof."""
+    p = Part(c, "House")
+    w, d = 2.9, 2.5
+    p.box("StoneWall", -w - .1, w + .1, -d - .1, d + .1, -2.5, .25, .03)
+    p.box("Limewash", -w, w, -d, d, .2, 2.0, .03)
+    timber_wall(p, "Log", -w - .1, w + .1, -d - .1, d + .1, 2.0, 4.2, 8, 3)
+    for y in (-d - .1, d):
+        p.prism("Log", [(-w - .08, 4.15), (w + .08, 4.15), (0, 6.05)], y, y + .1, "y")
+    saddle(p, 0, w + .1, -d - .1, d + .1, 4.18, 1.9, .95)
+    door(p, -.1, -d, .2, .4, 1.55, mat="DoorPaint")
+    for x in (-1.75, 1.6):
+        casement(p, x, 1.15, -d, .32, .36, shutters=None)
+    for x in (-1.9, -.65, .65, 1.9):
+        casement(p, x, 3.15, -d - .1, .28, .4, shutters="White")
+    casement(p, 0, 4.95, -d - .1, .26, .32, shutters="White")
+    for s in (-1, 1):
+        for y in (-1.3, .2, 1.5):
+            casement(p, y, 3.15, s * (w + .1), .26, .4, s, "White", "x")
+        casement(p, -.6, 1.15, s * w, .3, .34, s, None, "x")
+    # a balcony across the front, its boards sawn to a pattern, with flowers along the rail
+    p.box("Wood", -w - .3, w + .3, -d - .95, -d - .05, 2.02, 2.12, .01)
+    for x in (-w - .2, -.95, .95, w + .2):
+        p.prism("Log", [(-d - .9, 2.02), (-d - .1, 2.02), (-d - .1, 1.45)], x - .06, x + .06)
+    for x in span(-w - .22, w + .22, .2):
+        p.box("Log", x - .075, x + .075, -d - .93, -d - .89, 2.2, 2.78, .02)
+    for z in (2.16, 2.8):
+        p.box("Log", -w - .3, w + .3, -d - .97, -d - .86, z, z + .07, .01)
+    r = random.Random(6)
+    for i in range(34):
+        x = r.uniform(-w - .1, w + .1)
+        p.ball("Hedge" if i % 3 == 0 else "FlowerPink" if i % 3 == 1 else "PillarRed", (x, -d - 1.0 - r.uniform(0, .07), 2.85 + r.uniform(-.06, .1)), .075, sub=1, rough=.25, seed=i)
+    chimney(p, 1.1, .9, 4.6, 6.3, 1, .32)
+    for k in range(4):  # logs stacked against the side for the winter
+        for j in range(11 - k):
+            p.cyl("Bark", (w + .32, -1.9 + j * .2 + k * .1, .34 + k * .17), .095, .5, "x", seg=8)
+    p.done()
+
+
+def m_hay_barn(c):
+    """The little log barns that stand about on the high meadows, up on mushroom stones to keep out the mice."""
+    p = Part(c, "Barn")
+    for x in (-1.3, 1.3):
+        for y in (-1.1, 1.1):
+            p.cyl("Stone", (x, y, -.4), .16, 1.5, seg=10)
+            p.cyl("Flag", (x, y, .42), .34, .1, seg=14, bevel=.02)
+    timber_wall(p, "Log", -1.6, 1.6, -1.35, 1.35, .5, 2.2, 7, 9)
+    for y in (-1.35, 1.25):
+        p.prism("Log", [(-1.58, 2.18), (1.58, 2.18), (0, 3.1)], y, y + .1, "y")
+    saddle(p, 0, 1.6, -1.35, 1.35, 2.2, .95, .5, "WoodGrey", 6)
+    p.box("Interior", -.4, .4, -1.385, -1.36, .7, 1.75, 0)
+    p.box("WoodGrey", -.5, .02, -1.42, -1.38, .66, 1.8, .01)
+    for i, x in enumerate((-.9, .3, 1.1)):  # stones to hold the roof down
+        for s in (-1, 1):
+            p.ball("StoneWall", (s * (.5 + .4 * i), x, 3.2 - (.5 + .4 * i) * .59 + .12), .16, (1, .8, .6), 1, .25, i)
+    p.done()
+
+
+def m_alpine_church(c):
+    """After St Gallus at Wassen, which the Gotthard line passes three times as it climbs."""
+    p = Part(c, "Church")
+    w, d = 2.7, 3.9
+    p.box("StoneWall", -5.2, 6.0, -6.2, 5.0, -4.5, .05, .05)  # the churchyard wall
+    for q in ((-5.2, 6.0, -6.2, -5.95), (-5.2, 6.0, 4.75, 5.0), (-5.2, -4.95, -6.2, 5.0), (5.75, 6.0, -6.2, 5.0)):
+        p.box("StoneWall", *q, 0, .5, .04)
+        p.box("Flag", q[0] - .04, q[1] + .04, q[2] - .04, q[3] + .04, .5, .58, .02)
+    p.box("Limewash", -w, w, -d, d, 0, 5.3, .03)
+    for y in (-d, d - .12):
+        p.prism("Limewash", [(-w, 5.25), (w, 5.25), (.35, 7.5), (-.35, 7.5)], y, y + .12, "y")
+    saddle(p, 0, w, -d, d, 5.3, 2.45, .3, "Tile", 11)
+    for s in (-1, 1):
+        for y in (-2.6, -.9, .8, 2.5):  # tall round-headed windows
+            o = [(y - .28, 1.9), (y + .28, 1.9), (y + .28, 3.5)] + [(y + .28 * math.cos(a), 3.5 + .28 * math.sin(a)) for a in span(.3, PI - .3, .4)] + [(y - .28, 3.5)]
+            p.prism("Flag", [(a + (a - y) * .25, b + (b - 2.8) * .07) for a, b in o], *sorted((s * (w - .01), s * (w + .03))), "x")
+            p.prism("Interior", o, *sorted((s * w, s * (w + .04))), "x")
+    for x in (-1.5, 1.5):
+        p.box("Flag", x - .33, x + .33, -d - .03, -d + .01, 2.35, 3.65, .01), p.box("Interior", x - .24, x + .24, -d - .04, -d, 2.45, 3.55, 0)
+        p.box("PillarRed", x - .18, x + .18, -d - .03, -d, 4.3, 4.85, .01)
+    p.lathe("Flag", (0, -d, 4.3), [(.36, 0), (.45, 0), (.45, -.05), (.36, -.05)], "y", 24)
+    p.cyl("Interior", (0, -d - .01, 4.3), .36, .03, "y", seg=24)
+    p.box("PillarRed", -.16, .16, -d - .03, -d, 5.75, 6.3, .01)
+    door(p, 0, -d, .02, .5, 1.9, mat="Teak")
+    p.prism("Tile", [(-.95, 2.15), (.95, 2.15), (0, 2.75)], -d - .8, -d, "y")
+    # the tower, with its clock, red louvres and onion dome
+    tx, ty, t = -w - .95, 1.2, .95
+    p.box("Limewash", tx - t, tx + t, ty - t, ty + t, 0, 11.2, .02)
+    for z in (8.55, 11.05):
+        p.box("Flag", tx - t - .12, tx + t + .12, ty - t - .12, ty + t + .12, z, z + .16, .03)
+    for s in (-1, 1):
+        for q in (-.38, .38):
+            p.box("PillarRed", tx + q - .2, tx + q + .2, *sorted((ty + s * t, ty + s * (t + .03))), 8.85, 9.7, .01)
+            p.box("PillarRed", *sorted((tx + s * t, tx + s * (t + .03))), ty + q - .2, ty + q + .2, 8.85, 9.7, .01)
+        for face in ("y", "x"):
+            at = (tx, ty + s * (t + .02), 10.4) if face == "y" else (tx + s * (t + .02), ty, 10.4)
+            p.cyl("PillarRed", at, .5, .05, face, seg=28)
+            p.lathe("Brass", at, [(.46, -.03), (.52, -.03), (.52, .03), (.46, .03), (.46, -.03)], face, 28)
+            for a, k in ((1.1, .36), (2.5, .26)):
+                u, v_ = k * math.cos(a), k * math.sin(a)
+                p.tube("Brass", [(at[0], at[1] + s * .04, at[2]), (at[0] + u, at[1] + s * .04, at[2] + v_)] if face == "y" else [(at[0] + s * .04, at[1], at[2]), (at[0] + s * .04, at[1] + u, at[2] + v_)], .025, 5)
+    p.lathe("Patina", (tx, ty, 11.2), [(1.25, 0), (1.18, .12), (1.0, .2), (1.05, .5), (1.12, .8), (1.05, 1.15), (.8, 1.5), (.45, 1.78), (.24, 2.05), (.2, 2.3), (.26, 2.36), (.1, 2.5), (.05, 2.9), (0, 2.95)], "z", 8, 20)
+    p.ball("Brass", (tx, ty, 14.2), .15, sub=2)
+    p.tube("Brass", [(tx, ty, 14.2), (tx, ty, 15.1)], .035), p.tube("Brass", [(tx - .25, ty, 14.8), (tx + .25, ty, 14.8)], .03)
+    # the round charnel chapel in front
+    cx, cy = 1.9, -5.0
+    p.cyl("Limewash", (cx, cy, .55), 1.15, 3.1, seg=10)
+    p.lathe("Patina", (cx, cy, 2.05), [(1.4, -.05), (1.32, .1), (1.15, .5), (.8, .85), (.4, 1.05), (.2, 1.3), (.22, 1.45), (.06, 1.6), (0, 1.9)], "z", 10, 20)
+    for a in (-2.2, -.9):
+        p.cyl("Interior", (cx + 1.12 * math.cos(a), cy + 1.12 * math.sin(a), 1.35), .2, .1, "y", seg=14)
+    r = random.Random(4)
+    for i in range(16):
+        x, y = r.choice((-4.2, -3.4, 3.6, 4.4, 5.2)) + r.uniform(-.1, .1), -5.2 + .9 * (i % 7)
+        if abs(x - tx) < 1.4 and y > -.4 and y < 2.7:
+            continue
+        p.box("Flag", x - .2, x + .2, y - .04, y + .04, 0, r.uniform(.4, .75), .03)
+        p.ball(["FlowerPink", "FlowerYellow", "Hedge"][i % 3], (x, y - .18, .08), .12, (1, .8, .7), 1, .25, i)
+    p.done()
+
+
+def m_mountain_hut(c):
+    """A climbers' hut of the old kind: thick stone walls, striped shutters, and a terrace in the sun."""
+    p = Part(c, "Hut")
+    w, d = 3.3, 2.1
+    p.box("StoneWall", -w - 1.2, w + .6, -d - 2.3, d + .2, -4.0, .1, .05)
+    p.box("StoneWall", -w, w, -d, d, 0, 3.3, .04)
+    for x in (-w, w - .12):
+        p.prism("StoneWall", [(-d, 3.25), (d, 3.25), (0, 5.0)], x, x + .12)
+    slates(p, -w, w, 0, d, 3.3, 1.75, .35, "Slate")
+    for x in (-2.3, -.9, 1.9):
+        casement(p, x, 1.1, -d, .3, .38, shutters="PillarRed")
+    for x in (-2.3, -.9, .5, 1.9):
+        casement(p, x, 2.5, -d, .28, .36, shutters="PillarRed")
+        casement(p, x, 2.5, d, .28, .36, 1, "PillarRed")
+    door(p, .5, -d, .08, .42, 1.6, mat="Teak")
+    chimney(p, 2.2, 0, 4.4, 5.9, 2, .36)
+    for x in span(-w - 1.1, w + .5, 1.2):
+        p.cyl("Log", (x, -d - 2.2, .5), .05, .9, seg=8)
+    p.tube("Log", [(-w - 1.1, -d - 2.2, .9), (w + .5, -d - 2.2, .9)], .04, 6)
+    for x in (-2.6, -.4, 1.8):  # tables and benches
+        p.box("Wood", x - .7, x + .7, -d - 1.45, -d - .95, .68, .76, .01)
+        for y in (-d - 1.75, -d - .68):
+            p.box("Wood", x - .7, x + .7, y - .09, y + .09, .4, .46, .01)
+        for e in (-.5, .5):
+            p.box("Wood", x + e - .04, x + e + .04, -d - 1.7, -d - .72, .1, .68, .01)
+    p.cyl("White", (-w - .8, -d - 1.9, 2.4), .05, 4.6, seg=10)
+    p.ball("Brass", (-w - .8, -d - 1.9, 4.75), .09)
+    p.box("PillarRed", -w - .78, -w + .55, -d - 1.91, -d - 1.89, 3.75, 4.6, 0)
+    for q in ((-w - .3, -w + .0, 3.9, 4.45), (-w - .43, -w + .13, 4.07, 4.28)):
+        p.box("White", q[0], q[1], -d - 1.925, -d - 1.875, q[2], q[3], 0)
+    p.done()
+
+
+def m_cable_station(c):
+    """Where a cable car comes in: a timber shed open at the front, +X, with the wheel its ropes go round."""
+    p = Part(c, "Station")
+    p.box("StoneWall", -2.4, 2.6, -1.8, 1.8, -4.0, .9, .04)
+    p.box("Wood", -2.4, 2.9, -1.7, 1.7, .9, 1.0, .01)
+    for y in (-1.65, 1.55):
+        planks(p, "Log", -2.3, 1.2, y, y + .1, 1.0, 4.3, 9, 5)
+    planks(p, "Log", -2.35, -2.25, -1.6, 1.6, 1.0, 4.3, 9, 7)
+    for x in (-2.2, 1.15, 2.3):
+        for y in (-1.6, 1.6):
+            p.box("Log", x - .1, x + .1, y - .1, y + .1, .9, 4.4, .015)
+    for s in (-1, 1):
+        casement(p, -.7, 2.6, s * 1.62, .38, .42, s, "DoorPaint")
+        p.tube("Log", [(1.15, s * 1.6, 3.5), (2.3, s * 1.6, 4.3)], .07, 6)
+    o = [(-2.1, 4.3), (-2.1, 4.4), (0, 5.3), (2.1, 4.4), (2.1, 4.3), (0, 5.18)]
+    p.prism("Slate", o, -2.7, 2.9, "x", .01)
+    p.lathe("IronPaint", (.6, 0, 3.75), [(1.05, -.08), (1.12, -.1), (1.12, -.03), (1.05, 0), (1.12, .03), (1.12, .1), (1.05, .08), (.95, .05), (.95, -.05)], "z", 36)
+    for k in range(6):
+        a = TAU * k / 6
+        p.tube("IronPaint", [(.6, 0, 3.75), (.6 + .97 * math.cos(a), .97 * math.sin(a), 3.75)], .045, 6)
+    p.cyl("Iron", (.6, 0, 3.95), .12, .9, seg=14)
+    for y in (-1.06, 1.06):  # shoes that the track ropes come in over
+        p.box("Iron", 1.6, 2.7, y - .06, y + .06, 4.02, 4.12, .01)
+    p.done()
+
+
+def m_cable_car(c):
+    """The cabin. Its origin is where it hangs from the rope."""
+    p = Part(c, "Cabin")
+    top = -1.55
+    p.box("Iron", -.55, .55, -.05, .05, -.13, .02, .01)
+    for x in (-.42, -.14, .14, .42):
+        p.cyl("Iron", (x, 0, .05), .09, .06, "y", seg=14)
+    p.tube("IronPaint", [(0, 0, -.08), (0, .28, -.45), (0, .28, -1.0), (0, 0, top + .05)], .055, 8)
+    p.prism("RoofGrey", [(-.72, top - .08), (-.62, top + .03), (0, top + .1), (.62, top + .03), (.72, top - .08)], -1.05, 1.05, "x", .02)
+    p.box("PillarRed", -1.0, 1.0, -.66, .66, top - 1.6, top - .9, .05)
+    p.box("Cream", -1.0, 1.0, -.66, .66, top - .22, top - .06, .03)
+    for x in (-.98, -.34, .34, .98):
+        for y in (-.64, .64):
+            p.box("Cream", x - .035, x + .035, y - .03, y + .03, top - .95, top - .1, .008)
+    for y in (-.635, .635):
+        p.box("Glass", -.96, .96, y - .004, y + .004, top - .9, top - .2, 0)
+    for x in (-.975, .975):
+        p.box("Glass", x - .004, x + .004, -.62, .62, top - .9, top - .2, 0)
+    p.box("White", -1.01, 1.01, -.67, .67, top - 1.0, top - .93, .01)
+    p.box("Interior", -.9, .9, -.56, .56, top - 1.5, top - 1.45, 0)
+    p.done()
+
+
+def m_snow_slip(c):
+    """Snow that has come down across the line, which runs along X: packed lumps, with a few stones and a broken fir in it."""
+    p = Part(c, "Snow")
+    r = random.Random(12)
+    for i in range(70):
+        x, y = r.gauss(0, 3.0), r.gauss(0, 1.5)
+        top = 2.3 * math.exp(-(x / 4.6) ** 2 - (y / 2.6) ** 2)
+        if top < .25:
+            continue
+        k = r.uniform(.7, 1.5)
+        p.ball("Snow", (x, y, top * r.uniform(.3, .95) - k * .25), k, (1, r.uniform(.7, 1), r.uniform(.5, .8)), 2 if k > 1 else 1, .16, i)
+    for i in range(12):
+        p.ball("StoneWall", (r.uniform(-5, 5), r.uniform(-2.6, 2.6), r.uniform(.2, 1.3)), r.uniform(.12, .34), (1, .8, .7), 1, .3, i)
+    p.tube("Bark", [(-2.6, 2.4, .5), (.4, .5, 2.0), (1.5, -.3, 2.9)], .15, 7)
+    for i in range(16):
+        t = .25 + .05 * i
+        a = Vector((-2.6, 2.4, .5)).lerp(Vector((1.5, -.3, 2.9)), t)
+        w = Vector((r.uniform(-1, 1), r.uniform(-1, 1), r.uniform(-.2, 1))).normalized() * r.uniform(.5, .9)
+        p.tube("Hedge", [a, a + w], .07, 4)
+    p.done()
+
+
+def m_summit_cross(c):
+    """The plain iron and timber cross, held by wires, that climbers put on a summit."""
+    p = Part(c, "Cross")
+    for i, (x, y) in enumerate(((.3, .1), (-.25, .2), (.05, -.3), (-.2, -.2), (.3, -.25))):
+        p.ball("StoneWall", (x, y, .05), .3, (1, .8, .7), 1, .3, i)
+    p.box("Log", -.07, .07, -.07, .07, -.6, 3.1, .01)
+    p.box("Log", -.75, .75, -.06, .06, 2.2, 2.36, .01)
+    for a in (.6, 2.7, 4.8):
+        p.tube("Iron", [(0, 0, 2.3), (1.3 * math.cos(a), 1.3 * math.sin(a), -.5)], .014, 4)
+    p.done()
+
+
 def m_cottage(c):  # low, thick-walled and thatched
     p = Part(c, "House")
     w, d, h = 3.5, 2.1, 2.75

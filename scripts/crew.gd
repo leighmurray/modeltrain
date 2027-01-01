@@ -7,19 +7,21 @@ extends RefCounted
 ##
 ## With wagons on, they work the jobs on the board. A trip is a list of legs: run until the leading
 ## end is at a certain spot, then go back the other way, and so on to the loading dock. Only one
-## train at a time may do this, the one that has waited longest; the rest keep out of its way.
+## train at a time may do this in any one part of the railway, the one that has waited longest; the rest
+## keep out of its way.
 
 const Scenery = preload("res://scripts/scenery.gd")
 const Signals = preload("res://scripts/signals.gd")
+const Alpine = preload("res://scripts/alpine.gd")
 const PACE := 11.0
 const LOOK := 130.0
 var horizon := 600.0          # how far ahead they plan: further on a long line
+const APART := 170.0          # sidings at least this far from each other can be worked at the same time
 const CLEAR := 3.4            # nearer than this, trains on neighbouring tracks would touch
 
 var game
 var wait := 0.0
-var shunter = null           # the engine with the signalman's leave to shunt; one at a time, in turn
-var leave := 0.0             # how long it has had it
+var leaves := {}              # engines with the signalman's leave to shunt -> how long they have had it
 var state := {}               # engine -> what its crew have in mind
 var on := {}                  # edge -> what is standing on it or too near it
 var spots := {}               # edge -> points along it, two centimetres apart, and the box they fill
@@ -107,7 +109,9 @@ func orders(t) -> String:
 		return "At %s, for passengers" % game.jobs.title(s.hold)
 	if still and s.wait_for != null and not s.wait_for.cars.is_empty():
 		var o = s.wait_for.engines()
-		return "Waiting for No. %d to pass" % o[0].number if not o.is_empty() else "Waiting for the line to clear"
+		if _driver(s.wait_for) == null:
+			return "No. %d is standing in the way" % (o if not o.is_empty() else s.wait_for.cars)[0].number
+		return "Waiting for No. %d to pass" % o[0].number
 	if still and s.may.size() > 1 and s.may[1] in ["signal", "points"]:
 		return "Waiting at a signal"
 	if not game.upkeep.call_out(t).is_empty():
@@ -117,11 +121,24 @@ func orders(t) -> String:
 	if not s.trip.is_empty() and s.has("goal") and is_instance_valid(s.goal[0].body):
 		return _errand(s.goal[0], game.scenery.items.get(s.goal[1], {}))
 	var errands := _errands(t)
-	if not errands.is_empty() and shunter != e:
-		return "Next: %s" % _errand(errands[0][0], errands[0][1]).to_lower()
+	if not errands.is_empty() and s.trip.is_empty():
+		if s.idle > 0 and not s.why.is_empty():              # they have looked, and there is no way there
+			var place: String = game.jobs.title(s.why[0].id).to_lower()
+			if s.why.size() > 2:
+				return "Too long to reach the %s. Take some wagons off" % place
+			var o = s.why[1]
+			if o != null:
+				return "Cannot reach the %s: No. %d is in the way" % [place, (o.engines()[0] if not o.engines().is_empty() else o.cars[0]).number]
+			return "Can find no way to the %s" % place
+		var after = _before(e)
+		if after != null:
+			return "After No. %d: %s" % [after.number, _errand(errands[0][0], errands[0][1]).to_lower()]
+		return _errand(errands[0][0], errands[0][1])
 	if t.cars.any(func(c): return c.spec.has("seats")):
 		var next := _next_stop(t, s)
 		return "Next stop %s" % game.jobs.title(next) if next >= 0 else "Running through with passengers"
+	if t.cars.any(func(c): return c.kind == "snowplough") and not game.alpine.heap.is_empty():
+		return "Going to clear the mountain line"
 	if t.cars.any(func(c): return c.kind == "snowplough"):
 		return "Clearing the snow" if game.weather.snow > 0.05 else "Waiting for the snow"
 	if t.cars.any(func(c): return c.kind == "ballast_hopper"):
@@ -172,7 +189,7 @@ func _next_stop(t, s: Dictionary) -> int:
 ## Distance along the route from one spot to another, or INF if it is not reached.
 func forget() -> void:
 	state.clear()
-	shunter = null
+	leaves.clear()
 	signals.forget()
 	known = 0
 	fresh = 0.0
@@ -247,8 +264,11 @@ func _taken(way: Dictionary, d: float, t):
 func _choose(t, front: bool, s: Dictionary) -> Dictionary:
 	var spots_for := {}
 	var jobs := []
+	var e = _driver(t)
 	for a in _errands(t):
 		var i: Dictionary = a[1]
+		if _busy_near(e, i):
+			continue
 		if not spots_for.has(i.id):
 			var p: Vector2 = Vector2(i.x, i.z) + Vector2(0, Scenery.KINDS[i.kind].get("snap", 1.9)).rotated(-i.turn)
 			spots_for[i.id] = game.plan.nearest(p, 2.5, 1 << 30, -1, i.y)
@@ -261,6 +281,7 @@ func _choose(t, front: bool, s: Dictionary) -> Dictionary:
 	var b: Array = t.end_at(not front)
 	# where the leading end is, which end that is, the cost so far, and the legs before this one
 	var starts := [[a, front, 0.0, []], [b, not front, 45.0, [[]]]]
+	var aboard: Array = jobs.filter(func(j): return not j[0].load.is_empty()).map(func(j): return j[0].load.cargo)
 	var seen := {}
 	var best := {}
 	var least := INF
@@ -294,6 +315,8 @@ func _choose(t, front: bool, s: Dictionary) -> Dictionary:
 						s.why = [j[1], by]
 						continue
 					var cost: float = st[2] + d
+					if j[0].load.is_empty() and aboard.any(func(c): return c != j[0].spec.carries):
+						cost += 500.0                 # what is on the train already goes first
 					for o in met:
 						if met[o][1] and met[o][0] < d:
 							cost += 250.0                 # there is a train coming, or waiting, on that road
@@ -326,11 +349,11 @@ func _spot(way: Dictionary, d: float) -> Array:
 ## Decide on a trip if there is none, and see to it when a leg is done. True while standing to load.
 func _work(e, t, s: Dictionary, front: bool, delta: float) -> bool:
 	s.rest -= delta
-	if shunter == e and s.task.is_empty() and game.supply.desperate(t):      # the job can wait, and water cannot
-		_done(s)
+	if leaves.has(e) and s.task.is_empty() and game.supply.desperate(t):      # the job can wait, and water cannot
+		_done(e, s)
 		return false
-	if shunter == e:
-		leave += delta
+	if leaves.has(e):
+		leaves[e] += delta
 	elif not _may_shunt(e, t, s, delta):
 		if not s.trip.is_empty():
 			s.trip = []
@@ -344,7 +367,7 @@ func _work(e, t, s: Dictionary, front: bool, delta: float) -> bool:
 		s.rest = 0.0 if s.task.time < 9.0 else 12.0
 		# everything delivered: somebody else's turn
 		if v in t.cars and v.load.is_empty() and t.cars.all(func(c): return c.load.is_empty()) and not _errands(t).any(func(a): return game.jobs.dock(a[0], a[1])):
-			_done(s)
+			_done(e, s)
 			return false
 		s.task = {}
 		s.trip = []
@@ -362,7 +385,7 @@ func _work(e, t, s: Dictionary, front: bool, delta: float) -> bool:
 		var c := _choose(t, front, s)
 		if c.is_empty():
 			_explain(e, s)
-			_done(s)
+			_done(e, s)
 			return false
 		s.idle = 0
 		s.trip = c.legs
@@ -392,28 +415,67 @@ func _work(e, t, s: Dictionary, front: bool, delta: float) -> bool:
 
 
 ## Give up the leave to shunt.
-func _done(s: Dictionary) -> void:
-	shunter = null
+func _done(e, s: Dictionary) -> void:
+	leaves.erase(e)
 	s.wish = 0.0
 	s.trip = []
 	s.task = {}
 	s.may = []
 
 
-## Ask leave to shunt.
+## Ask leave to shunt. Trains may work at the same time so long as their sidings are well apart.
 func _may_shunt(e, t, s: Dictionary, delta: float) -> bool:
 	if s.rest > 0.0 or game.supply.desperate(t) or _errands(t).is_empty():
 		return false
 	s.wish += delta
-	if shunter != null and (not state.has(shunter) or shunter.train == null or not shunter.crew or leave > 240.0):
-		if state.has(shunter):
-			_done(state[shunter])
-		shunter = null
-	if shunter != null or state.keys().any(func(o): return o != e and state[o].wish > s.wish):
+	for o in leaves.keys():
+		if not state.has(o) or o.train == null or not o.crew or leaves[o] > 240.0:
+			if state.has(o):
+				_done(o, state[o])
+			leaves.erase(o)
+	if leaves.size() >= 3 or _free(e).is_empty():
 		return false
-	shunter = e
-	leave = 0.0
+	for o in state:            # whoever has waited longer, and could begin, goes first
+		if o != e and not leaves.has(o) and o.train != null and state[o].wish > s.wish and state[o].rest <= 0.0 and not game.supply.desperate(o.train) and not _free(o).is_empty():
+			return false
+	leaves[e] = 0.0
 	return true
+
+
+## The place an engine with leave is working at, or is about to.
+func _place_of(o) -> Dictionary:
+	var s: Dictionary = state.get(o, {})
+	if s.has("goal") and (not s.trip.is_empty() or not s.task.is_empty()) and game.scenery.items.has(s.goal[1]):
+		return game.scenery.items[s.goal[1]]
+	return {}
+
+
+## Is somebody else shunting there, or near there?
+func _busy_near(e, place: Dictionary) -> bool:
+	for o in leaves:
+		if o == e or o.train == null:
+			continue
+		var at := _place_of(o)
+		if at.is_empty() or Vector2(at.x - place.x, at.z - place.z).length() < APART:
+			return true
+	return false
+
+
+## What there is for this engine's train to do where nobody else is at work.
+func _free(e) -> Array:
+	return _errands(e.train).filter(func(a): return not _busy_near(e, a[1]))
+
+
+## Whose turn it is before this one's, or null.
+func _before(e):
+	if leaves.has(e):
+		return null
+	for a in _errands(e.train):
+		for o in leaves:
+			var at := _place_of(o)
+			if o != e and (at.is_empty() or Vector2(at.x - a[1].x, at.z - a[1].z).length() < APART):
+				return o
+	return null
 
 
 ## If they have had work for a while and cannot get to it, the driver's own crew say why.
@@ -456,6 +518,11 @@ func _survey() -> void:
 			for x in [-3.5, 0.0, 3.5]:
 				var q: Vector3 = c * Vector3(x, 0, 0)
 				things.append([Vector2(q.x, q.z), null, 0.0, q.y - game.plan.rail_top])
+	var heap: Dictionary = game.alpine.heap
+	if not heap.is_empty() and heap.gone < 0.0:
+		for x in [-5.0, 0.0, 5.0]:
+			var w: Vector2 = game.plan.heading(heap.edge, heap.along) * x
+			things.append([Vector2(heap.at.x, heap.at.z) + w, null, 0.0, heap.at.y, true])
 	for e in spots:
 		on[e] = []
 		var p: PackedVector2Array = spots[e][0]
@@ -469,7 +536,7 @@ func _survey() -> void:
 				if d < CLEAR and absf(game.plan.up(e, k * 2.0) - thing[3]) > 4.0:
 					k += 1                                    # it is on the line above, or below
 				elif d < CLEAR:
-					on[e].append([k * 2.0, thing[1], thing[2]])
+					on[e].append([k * 2.0, thing[1], thing[2], thing.size() > 4])
 					k += 1
 				else:
 					k += maxi(1, int((d - CLEAR) / 2.0))      # nothing can be nearer than this
@@ -534,7 +601,7 @@ func _met(way: Dictionary, t) -> Dictionary:
 	var met := {}
 	for h in way.hops:
 		for o in on.get(h[0], []):
-			if o[1] == t:
+			if o[1] == t or o[3] and Alpine.ploughs(t, _going(t) >= 0.0):      # snow is nothing to a plough
 				continue
 			var d: float = h[3] + (o[0] - h[1]) * h[2]
 			if d < h[3] - 0.5 or met.has(o[1]) and met[o[1]][0] <= d:
@@ -774,9 +841,9 @@ func _give_way(e, t, s: Dictionary, front: bool, may: Array) -> bool:
 	if may[1] == "facing" and other:
 		var o = may[2]
 		var its := _behind(o, _going(o) > 0.0)
-		if e == shunter and its >= 25.0:
+		if leaves.has(e) and not leaves.has(other) and its >= 25.0:
 			return s.stuck > 25.0
-		if other == shunter:
+		if leaves.has(other) and not leaves.has(e):
 			return true
 		if its >= 25.0 and (its > mine + 20.0 or its > mine - 20.0 and other.id > e.id):
 			return s.stuck > 12.0                 # it has more room behind it, so it should be the one
@@ -788,6 +855,9 @@ func _goals(t) -> Array:
 	var crash: Array = game.upkeep.call_out(t)
 	if not crash.is_empty():
 		return [[crash[1], crash[2]]]
+	var heap: Dictionary = game.alpine.heap
+	if not heap.is_empty() and t.cars.any(func(c): return c.kind == "snowplough"):
+		return [[heap.edge, heap.along]]
 	return game.supply.places() if game.supply.desperate(t) else []
 
 

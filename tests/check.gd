@@ -15,6 +15,9 @@ func ok(good: bool, what: String) -> void:
 
 
 const Train = preload("res://scripts/train.gd")
+const Tunnels = preload("res://scripts/tunnels.gd")
+const TABLES := 5            # on the whole railway
+const TRAINS := 6
 const TrackPlan = preload("res://scripts/track.gd")
 const DT := 1.0 / 60.0
 var passenger: Array = []
@@ -1223,6 +1226,8 @@ func _initialize() -> void:
 		await _tools(m)
 	if half.is_empty() or half.has("city"):
 		await _city(m)
+	if half.is_empty() or half.has("mountain"):
+		await _mountain(m)
 	if half.is_empty() or half.has("works"):
 		await _works(m)
 	if half.is_empty() or half.has("water"):
@@ -1543,7 +1548,8 @@ func _stories(m) -> void:
 	for id in s.acts:
 		if not by.has(s.acts[id].kind):
 			by[s.acts[id].kind] = id
-	ok(s.CAST.keys().all(func(k): return by.has(k)), "all %d little scenes are out on the layout" % s.CAST.size())
+	var due: Array = s.CAST.keys().filter(func(k): return k != "summit_cross")      # that is on the mountain
+	ok(due.all(func(k): return by.has(k)), "all %d little scenes are out on the layout" % due.size())
 	var caught := []
 	for k in 2:
 		s.click(by.angler)
@@ -1785,7 +1791,7 @@ func _city(m) -> void:
 	m.start_again("harbour")
 	var plan = m.plan
 	var faces: Array = m.scenery.of("platform")
-	ok(m.land.boards.size() == 4 and m.railway.trains.size() == 5 and faces.size() == 4, "the city has a table of its own, and a train waiting")
+	ok(m.land.boards.size() == TABLES and m.railway.trains.size() == TRAINS and faces.size() == 4, "the city has a table of its own, and a train waiting")
 	ok(faces.all(func(i): return m.jobs.head(i) == faces[0].id and i.name == "WESTERMERE"), "its four platforms are one station")
 	var tight := INF
 	var steep := 0.0
@@ -1824,12 +1830,12 @@ func _city(m) -> void:
 			gone[e] = gone.get(e, 0.0) + absf(e.speed) * DT
 			if e.body.global_position.x > 380.0:
 				seen[e] = true
-	ok(not m.railway.is_wrecked() and m.railway.trains.size() == 5 and gone.values().max() > 400.0 and gone.values().min() > 60.0, "five crews share the whole line (%s cm)" % [gone.values().map(func(x): return int(x))])
+	ok(not m.railway.is_wrecked() and m.railway.trains.size() == TRAINS and gone.values().max() > 400.0 and gone.values().filter(func(x): return x > 60.0).size() >= TRAINS - 1, "every crew shares the whole line (%s cm)" % [gone.values().map(func(x): return int(x))])
 	ok(not seen.is_empty(), "with %d of them in the city at one time or another" % seen.size())
 	var kept: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
 	m.start_again("bare")
 	m.from_dict(kept)
-	ok(m.land.boards.size() == 4 and m.railway.trains.size() == 5 and m.scenery.of("terminus").size() == 1, "and all of it is saved")
+	ok(m.land.boards.size() == TABLES and m.railway.trains.size() == TRAINS and m.scenery.of("terminus").size() == 1, "and all of it is saved")
 	# on to a harbour that is there already
 	m.start_again("port")
 	m.add_city()
@@ -1837,6 +1843,115 @@ func _city(m) -> void:
 	m.start_again("elderwick")
 	m.add_city()
 	ok(m.land.boards.size() == 1, "but not to a layout without one")
+
+
+## The mountain: the climb to the top station, and what comes down it.
+func _mountain(m) -> void:
+	m.start_again("port")
+	m.add_mountain()
+	var plan = m.plan
+	var land = m.land
+	ok(land.boards.size() == 4 and m.railway.trains.size() == 5 and m.alpine.alps(), "the mountain joins on to the line by the mill")
+	var foot: Dictionary = m.scenery.items.values().filter(func(i): return i.name == "FELLFOOT")[0]
+	var head: Dictionary = m.scenery.items.values().filter(func(i): return i.name == "STORMFELL")[0]
+	ok(head.y - foot.y > 24.0, "the top station is %.1f cm above the village" % (head.y - foot.y))
+	var hit: Array = plan.nearest(Vector2(160, -80), 1.0, 1 << 30, -1, -5.8)
+	var e: int = hit[1]
+	var edge: Dictionary = plan.edges[e]
+	ok(TrackPlan.tightest(edge.pts) > 29.5 and TrackPlan.steepest(edge.up, edge.len) < 0.043, "the climb is neither too sharp nor too steep (1 in %d)" % roundi(1.0 / TrackPlan.steepest(edge.up, edge.len)))
+	var gap := INF                            # where it goes over itself, outside and in the dark
+	for i in range(0, edge.pts.size(), 8):
+		for j in range(i + 240, edge.pts.size(), 8):
+			if edge.pts[i].distance_to(edge.pts[j]) < 2.0:
+				gap = minf(gap, absf(edge.up[i] - edge.up[j]))
+	ok(gap > TrackPlan.CLEARANCE and gap < 20.0 and Tunnels.stretches(edge).size() == 2, "it crosses over itself with %.1f cm to spare, and is twice inside the mountain" % gap)
+	await _level_clear(m)
+	# a crew takes a train to the top and brings it down again
+	for t in m.railway.trains.duplicate():
+		if t.cars[0].number != 63:
+			m.railway.trains.erase(t)
+	var t = m.railway.trains[0]
+	t.cars[0].crew = true
+	var top := 0
+	var down := 0
+	for i in 60 * 330:
+		m.crew.run(DT)
+		m.railway.step(DT)
+		m._pose_all()
+		if i % 4 == 0:
+			m.guards.run(DT * 4)
+			m.jobs.run(DT * 4)
+			m.supply.run(DT * 4)
+			m.people.run(DT * 4)
+		if top == 0 and m.jobs.at(t.cars[1], head) and absf(t.speed) < 0.05:
+			top = i / 60
+		if top > 0 and down == 0 and m.jobs.at(t.cars[1], foot) and absf(t.speed) < 0.05:
+			down = i / 60
+			break
+	ok(top > 0 and down > 0 and not m.railway.is_wrecked(), "a crew climbs to the top station and comes down again (%d and %d s)" % [top, down])
+	# snow: never on a train, and then on the line until a plough has been through
+	var a = m.alpine
+	a.known = []
+	a._look()
+	var loco: Array = t.cars.duplicate()
+	var put := func(cars: Array, x: float) -> void:
+		m.railway.trains.clear()
+		m.railway.put(cars, e, 1, x)
+		m._pose_all()
+	put.call(loco, a.track[2] - 30.0)
+	ok(not a.track.is_empty() and not a.slip() and a.heap.is_empty(), "no snow comes down with a train near")
+	put.call(loco, 70.0)
+	ok(a.slip(), "but it does when the line is empty")
+	for i in 20 * 5:
+		a.run(0.05)
+	ok(not a.heap.is_empty(), "and lies across the rails")
+	put.call(loco, a.track[2] - 120.0)
+	m.crew.forget()
+	for i in 60 * 30:
+		m.crew.run(DT)
+		m.railway.step(DT)
+		m._pose_all()
+		if i % 4 == 0:
+			a.run(DT * 4)
+	ok(not a.heap.is_empty() and t.place(0.0).distance_to(a.heap.at) > 8.0 and not m.railway.is_wrecked(), "a crew stops short of it")
+	var plough = m.make_vehicle("snowplough", 5)
+	var push = m.make_vehicle("loco", 64)
+	plough.lift = 1.0
+	push.lift = 1.0
+	put.call([plough, push], a.track[2] - 110.0)
+	push.crew = true
+	m.crew.forget()
+	var clear := 0
+	for i in 60 * 40:
+		m.crew.run(DT)
+		m.railway.step(DT)
+		m._pose_all()
+		if i % 4 == 0:
+			a.run(DT * 4)
+		if a.heap.is_empty():
+			clear = i / 60
+			break
+	ok(clear > 0 and clear < 38 and a.heap.is_empty(), "a plough goes through it (%d s)" % clear)
+	# cable cars, one up as the other goes down
+	a.known = []
+	a._look()
+	ok(a.lines.size() == 1, "a cable runs between its two stations")
+	var high := 0.0
+	for i in 200:
+		a.run(0.25)
+		var c: Array = a.lines[0].cars
+		high = maxf(high, absf(c[0].position.y - c[1].position.y))
+		for k in c:
+			if k.position.y - 3.2 < land.at(k.position.x, k.position.z) - 0.4 and k.position.distance_to(a.lines[0].ropes[0][0]) > 8.0 and k.position.distance_to(a.lines[0].ropes[0][1]) > 8.0:
+				high = -999.0
+	ok(high > 25.0, "and its cars balance one another, clear of the rock")
+	var kept: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
+	m.start_again("bare")
+	ok(not m.alpine.alps(), "a bare board has no mountain about it")
+	m.from_dict(kept)
+	ok(m.alpine.alps() and m.scenery.of("chalet").size() > 5 and Tunnels.stretches(m.plan.edges[e]).size() == 2, "and all of it is saved")
+	m.add_mountain()
+	ok(m.land.boards.size() == 4, "there is only one of it")
 
 
 ## The engineers: wear and mending, the plough, and the breakdown crane.

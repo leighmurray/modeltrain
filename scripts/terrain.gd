@@ -4,13 +4,14 @@ extends Node3D
 ## what is underneath, so lifting the track brings the land back.
 
 const Harbour = preload("res://scripts/harbour.gd")
+const Mountain = preload("res://scripts/mountain.gd")
 const Tunnels = preload("res://scripts/tunnels.gd")
 const STEP := 0.75
 const ACROSS := 325                   # squares along and across one table
 const DEEP := 169
 const TABLE := Vector2(ACROSS * STEP, DEEP * STEP)
 const HOME := Vector2(-122.0, -61.0)  # corner of the first table
-const MOST := 6                       # tables, counting any gaps in the rectangle they fill
+const MOST := 9                       # tables, counting any gaps in the rectangle they fill
 const WATER := -0.75
 const FLOOR := -3.2                   # as deep as an ordinary table can be dug
 
@@ -71,9 +72,14 @@ func fit(m: ShaderMaterial) -> void:
 			var r := rect(b)
 			where.append(Vector4(r.position.x, r.position.y, r.end.x, r.end.y))
 			level.append(deep[b][1])
+	var alp := Vector4.ZERO
+	for b in deep:
+		if b in boards and deep[b].size() > 2 and deep[b][2] == "alpine":
+			alp = Vector4(rect(b).position.x, rect(b).position.y, rect(b).end.x, rect(b).end.y)
+	m.set_shader_parameter("alps", alp)
 	m.set_shader_parameter("pools", where.size())
-	where.resize(6)
-	level.resize(6)
+	where.resize(9)
+	level.resize(9)
 	m.set_shader_parameter("pool_at", where)
 	m.set_shader_parameter("pool_y", level)
 
@@ -220,6 +226,9 @@ func change(all: Array, fresh := Vector2i(99, 99), style := "") -> void:
 
 ## New land, brought gently level with the tables it touches.
 func _shape_table(b: Vector2i, style: String) -> void:
+	if style == "mountain":
+		Mountain.shape(self, b)
+		return
 	var n := FastNoiseLite.new()
 	n.seed = 7 if style == "harbour" else 7 + b.x * 31 + b.y * 57
 	n.frequency = 0.018
@@ -391,7 +400,7 @@ func _make_mesh() -> void:
 		var m := MeshInstance3D.new()
 		m.material_override = material
 		var place := rect(b)
-		m.custom_aabb = AABB(Vector3(place.position.x, -16, place.position.y), Vector3(place.size.x, 70, place.size.y))
+		m.custom_aabb = AABB(Vector3(place.position.x, -16, place.position.y), Vector3(place.size.x, 90, place.size.y))
 		m.mesh = _top(b)
 		add_child(m)
 		tops[b] = m
@@ -516,6 +525,8 @@ func _settle(k: int) -> void:
 		mask[k * 4 + 3] = 255
 		return
 	height[k] = base[k] if sunk[k] else lerpf(bed[k], base[k], smoothstep(1.9, wide, near[k]))
+	if roof[k] > -90.0:                                  # a line over the tunnel does not take the roof off beside it
+		height[k] = maxf(height[k], minf(roof[k], bed[k]))
 	mask[k * 4 + 3] = int(clampf(near[k] / 8.0, 0.0, 1.0) * 255.0)
 
 
@@ -557,6 +568,7 @@ func _bore(e: Dictionary) -> void:
 					var far := v.length()
 					if far < 13.4 and (not found.has(k) or far < found[k][3]):
 						found[k] = [absf(v.cross(way)), (n - run.x) * g + v.dot(way), 0.0 if e.up.is_empty() else e.up[n], far]
+		var covered := {}
 		for k in found:
 			var f: Array = found[k]
 			var deep_in := minf(f[1], long - f[1])
@@ -566,6 +578,8 @@ func _bore(e: Dictionary) -> void:
 			var t := smoothstep(4.0, 11.0, deep_in)
 			var wide := lerpf(8.2, 3.6, t)
 			var top: float = f[2] + lerpf(9.45, 7.5, t) - maxf(0.0, f[0] - wide) * 1.3
+			if f[0] < wide + 5.0:
+				covered[k] = true
 			if f[0] < wide + 5.0 and top > roof[k]:
 				roof[k] = top
 				if deep_in < 14.0:
@@ -577,7 +591,7 @@ func _bore(e: Dictionary) -> void:
 				continue
 			var inside := 0                          # the squares that would hang like a curtain across the mouth
 			for o in [k, k + 1, k + W, k + W + 1]:
-				inside += 1 if roof[o] > -90.0 else 0
+				inside += 1 if covered.has(o) else 0      # by this tunnel, not by another beneath it
 			if inside > 0 and inside < 4:
 				cut[k / W * (W - 1) + k % W] = 1
 				recut = true

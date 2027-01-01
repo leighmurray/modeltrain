@@ -281,7 +281,7 @@ var roads_to_work := {}       # trains on their way to load or unload, which may
 func _owed(blocks: Array, t) -> bool:
 	var mine: float = waits.get(t, [0.0, []])[0]
 	for o in waits:
-		var shunting: bool = game.crew.shunter != null and game.crew.shunter.train == o
+		var shunting: bool = game.crew.leaves.keys().any(func(e): return e.train == o)
 		if o == t or waits[o][0] < (6.0 if shunting else PATIENT) or waits[o][0] <= mine and not shunting:
 			continue
 		for a in waits[o][1]:

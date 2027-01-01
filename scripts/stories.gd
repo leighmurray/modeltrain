@@ -7,7 +7,7 @@ const Sounds = preload("res://scripts/sounds.gd")
 const CAST := {
 	"angler": [Vector3(0, 1.0, 0.3), 1.6], "wedding": [Vector3(0, 1.4, 0.4), 3.0], "broken_lorry": [Vector3(0.6, 1.2, 0), 2.6],
 	"harbour_crane": [Vector3(0, 4.2, 0), 3.4], "fishing_boat": [Vector3(0, 1.8, 0), 3.4], "puffer": [Vector3(0, 2.2, 0), 5.5],
-	"buoy": [Vector3(0, 0.8, 0), 1.5], "scarecrow": [Vector3(0, 1.3, 0), 1.5],
+	"summit_cross": [Vector3(0, 1.6, 0), 3.2], "buoy": [Vector3(0, 0.8, 0), 1.5], "scarecrow": [Vector3(0, 1.3, 0), 1.5],
 }
 const QUIET := ["rowing_boat", "lighthouse", "mill", "terminus"]      # these only move
 const CATCHES := ["fish", "boot", "fish", "fish", "boot"]
@@ -120,6 +120,13 @@ func _rope(into: Node3D, thick := 0.03) -> MeshInstance3D:
 func _stretch(rope: MeshInstance3D, top: Vector3, long: float) -> void:
 	rope.position = top + Vector3.DOWN * long / 2.0
 	rope.scale.y = maxf(long, 0.01)
+
+
+## Somebody has shouted on the summit.
+func _click_summit_cross(a: Dictionary) -> void:
+	a.t = -1.0
+	if not game.alpine.slip():
+		game.say("The snow is holding, while there is a train about" if game.alpine.alps() and game.alpine.heap.is_empty() else "Only an echo")
 
 
 # --- someone fishing ------------------------------------------------------

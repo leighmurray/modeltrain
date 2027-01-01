@@ -17,7 +17,7 @@ func setup(g) -> void:
 	tuft = g._mesh_of("tuft")
 	for x in 8:
 		for z in 4:
-			tufts.append([g.scatter_mesh("grass_%d_%d" % [x, z], tuft, 0.4 if g.web else 1.0), AABB(Vector3(-122 + x * 30.5, -14, -61 + z * 31.75), Vector3(31, 52, 32))])
+			tufts.append([g.scatter_mesh("grass_%d_%d" % [x, z], tuft, 0.4 if g.web else 1.0), AABB(Vector3(-122 + x * 30.5, -14, -61 + z * 31.75), Vector3(31, 74, 32))])
 
 
 ## Put everything where the tables now are.

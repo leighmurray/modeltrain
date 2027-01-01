@@ -17,8 +17,9 @@ uniform vec2 origin = vec2(-122.0, -61.0);
 const float STEP = 0.75;
 uniform ivec2 size = ivec2(326, 170);
 uniform int pools = 0;              // tables cut low, and the level of the water on each
-uniform vec4 pool_at[6];
-uniform float pool_y[6];
+uniform vec4 pool_at[9];
+uniform float pool_y[9];
+uniform vec4 alps = vec4(0.0);       // the mountain table: darker rock, and snow on the heights all year
 varying vec3 wpos;
 varying float slope;
 
@@ -73,7 +74,13 @@ void fragment() {
 	c = mix(c, c * vec3(1.18, 0.80, 0.55), season_autumn * 0.6 * turf);
 	c = mix(c, c * vec3(0.80, 1.16, 0.72), season_bloom * 0.7 * turf);
 	c = mix(c, gravel, smoothstep(0.25, 0.7, mask.b + (f.r - 0.5) * 0.35));
-	ALBEDO = mix(c, rock * vec3(0.95, 0.92, 0.86), k);
+	vec2 into = min(wpos.xz - alps.xy, alps.zw - wpos.xz);
+	float alpine = alps.z > alps.x ? smoothstep(-2.0, 10.0, min(into.x, into.y)) : 0.0;
+	vec3 stone = rock * vec3(0.95, 0.92, 0.86);
+	// dark gneiss in beds that dip a little, streaked where water runs down it
+	float beds = texture(noise_map, vec2(wpos.y * 0.05 + wpos.x * 0.006, wpos.z * 0.004 + 0.3)).r;
+	vec3 gneiss = pow(rock, vec3(1.35)) * mix(vec3(0.34, 0.34, 0.37), vec3(0.66, 0.60, 0.54), smoothstep(0.3, 0.7, beds)) * (0.7 + 0.6 * n.g);
+	ALBEDO = mix(c, mix(stone, gneiss, alpine), k);
 	// mud darkens towards the water
 	float over = wpos.y - water_level(wpos.xz) - 0.75;
 	ALBEDO *= mix(0.45, 1.0, smoothstep(-1.1, -0.2, over));
@@ -84,7 +91,8 @@ void fragment() {
 	ROUGHNESS = mix(ROUGHNESS, mix(0.55, 0.08, smoothstep(0.56, 0.72, n.g + 0.3 * f.b) * (1.0 - smoothstep(0.1, 0.4, slope))), season_wet);
 	// snow, thin along the line where trains run and off the steep faces
 	float line = smoothstep(0.9, 3.2, mask.a * 8.0);
-	float lying = smoothstep(0.0, 0.30, season_snow * 1.15 * (1.0 - 0.8 * swept(wpos)) * (1.0 - smoothstep(0.9, 1.9, slope + (n.g - 0.5) * 0.8)) * mix(0.52, 1.0, line) - 0.26 * f.r - 0.16 * n.g) * step(-0.95, over);
+	float high = alpine * smoothstep(24.0, 37.0, wpos.y + (n.r - 0.5) * 16.0);
+	float lying = smoothstep(0.0, 0.30, max(season_snow, high) * 1.15 * (1.0 - 0.8 * swept(wpos)) * (1.0 - smoothstep(0.9 + 0.5 * high, 1.9 + 0.9 * high, slope + (n.g - 0.5) * 0.8)) * mix(0.52, 1.0, line) - 0.26 * f.r - 0.16 * n.g) * step(-0.95, over);
 	ALBEDO = mix(ALBEDO, vec3(0.80, 0.85, 0.93) * (0.90 + 0.16 * f.g), lying);
 	ROUGHNESS = mix(ROUGHNESS, 0.85, lying);
 	NORMAL_MAP_DEPTH = mix(1.2, 0.3, lying);

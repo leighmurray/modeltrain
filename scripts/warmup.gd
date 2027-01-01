@@ -92,7 +92,7 @@ func _gather() -> void:
 	var spent := 0
 	props = Node3D.new()
 	game.add_child(props)
-	var kinds := Vehicle.KINDS.keys() + Scenery.KINDS.keys() + ["figure3", "point_lever", "figure1", "figure2", "sitting1", "sitting2", "sitting3", "railwayman", "arm", "flag", "gate", "crossing", "buffer_stop", "rod", "fish", "boot", "bride", "groom", "vicar", "gull", "serpent", "crate", "crane_jib", "mill_wheel", "hat", "shovel", "hand_trolley", "slow_board", "sleeper_stack", "water_arm"]
+	var kinds := Vehicle.KINDS.keys() + Scenery.KINDS.keys() + ["figure3", "point_lever", "figure1", "figure2", "sitting1", "sitting2", "sitting3", "railwayman", "arm", "flag", "gate", "crossing", "buffer_stop", "rod", "fish", "boot", "bride", "groom", "vicar", "gull", "serpent", "crate", "crane_jib", "mill_wheel", "hat", "shovel", "hand_trolley", "slow_board", "sleeper_stack", "water_arm", "cable_car", "snow_slip"]
 	kinds = kinds.filter(func(k): return ResourceLoader.exists(game.MODELS + k + ".glb"))
 	for n in kinds.size():
 		var t := Time.get_ticks_msec()
@@ -119,6 +119,12 @@ func _gather() -> void:
 		game.plume.puff(Vector3(-60 + i * 9.0, 26, 10), Vector3.ZERO, 30.0, 2.0, 1.0, 0.3, 0.8, 0.5)
 	game.dust.global_position = Vector3(0, 26, 20)
 	game.dust.restart()
+	var fall := MeshInstance3D.new()
+	fall.mesh = PlaneMesh.new()
+	fall.mesh.size = Vector2(6, 6)
+	fall.material_override = preload("res://scripts/alpine.gd").material(game)
+	fall.position = Vector3(20, 30, 20)
+	props.add_child(fall)
 	var paper: CPUParticles3D = game.stories.confetti()
 	paper.position = Vector3(10, 30, 20)
 	paper.gravity = Vector3.ZERO

@@ -38,6 +38,8 @@ before opening a game window on the player's own computer.
   the distance and for shadows. Measure before and after adding anything there is a lot of.
 - The harbour tables, town and trains: `harbour.gd`. The city and its terminus: `city.gd`; platforms that share a name are one station
   (`head` in `jobs.gd`). Little clickable scenes: `stories.gd`.
+- The mountain: `mountain.gd` (its line, land, village); `alpine.gd` moves the waterfall, cable cars and avalanches. A table marked "alpine" in
+  `land.deep` gets dark rock and lasting snow. Trains may shunt at the same time if their sidings are `APART` (in `crew.gd`).
 - People and life: `jobs.gd`, `passengers.gd`, `guards.gd`, `life.gd`, `weather.gd`.
 - Props (people, traffic, boats, scenes) run through `_props` in `main.gd`, 15 times a second in stop-motion. The browser renderer
   has no depth of field, so `shaders/tiltshift.gdshader` does the lens.
@@ -58,10 +60,10 @@ before opening a game window on the player's own computer.
 
 # Checks
 
-Run all ten parts before pushing. They can run side by side; `crews` has some luck in it, so run it more than once after
+Run all eleven parts before pushing. They can run side by side; `crews` has some luck in it, so run it more than once after
 changing how crews behave.
 
-    MODELTRAIN_TEST=1 godot --headless --path . --fixed-fps 60 -s tests/check.gd -- first    (then second, third, crews, harbour, tools, city, works, water, signals)
+    MODELTRAIN_TEST=1 godot --headless --path . --fixed-fps 60 -s tests/check.gd -- first    (then second, third, crews, harbour, tools, city, mountain, works, water, signals)
 
 Look at pictures of anything visual before calling it done, in the browser renderer (`--rendering-method gl_compatibility`).
 

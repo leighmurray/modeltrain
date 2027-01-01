@@ -45,6 +45,7 @@ const TABLE := {
 	"Flag": ["9a9284", 0.88, 0.0, {"grime": 0.5}],
 	"Asphalt": ["4c4a48", 0.92, 0.0, {"map": "ground", "tile": 6.0, "normal_depth": 0.5, "grime": 0.3}],
 	"Slate": ["c9ced4", 0.65, 0.0, {"map": "slate", "tile": 5.0, "grime": 0.4}],
+	"Snow": ["dfe6ee", 0.85, 0.0, {"grime": 0.12}], "Tile": ["b5654a", 0.85, 0.0, {"map": "slate", "tile": 4.0, "grime": 0.5}], "Log": ["5e422c", 0.85, 0.0, {"map": "wood", "tile": 6.0, "grime": 0.45, "normal_depth": 1.3}], "Patina": ["6f9a86", 0.6, 0.0, {"grime": 0.45}],
 	"Terracotta": ["9a4f31", 0.85, 0.0, {"grime": 0.5}], "Porcelain": ["e4e2da", 0.15, 0.0, {}],
 	"Sleeper": ["7d6b5c", 0.9, 0.0, {"map": "wood", "tile": 4.0, "grime": 0.55, "normal_depth": 1.6}],
 	"RailSide": ["38241a", 0.9, 0.0, {"grime": 0.6, "rust": 0.22}],

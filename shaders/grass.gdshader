@@ -14,8 +14,8 @@ uniform vec2 origin = vec2(-122.0, -61.0);
 const float STEP = 0.75;
 uniform ivec2 size = ivec2(326, 170);
 uniform int pools = 0;              // tables cut low, and the level of the water on each
-uniform vec4 pool_at[6];
-uniform float pool_y[6];
+uniform vec4 pool_at[9];
+uniform float pool_y[9];
 varying float up;
 varying vec3 world;
 varying flat float who;

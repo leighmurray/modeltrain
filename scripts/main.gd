@@ -25,6 +25,8 @@ const Weather = preload("res://scripts/weather.gd")
 const Guards = preload("res://scripts/guards.gd")
 const Passengers = preload("res://scripts/passengers.gd")
 const Harbour = preload("res://scripts/harbour.gd")
+const Mountain = preload("res://scripts/mountain.gd")
+const Alpine = preload("res://scripts/alpine.gd")
 const City = preload("res://scripts/city.gd")
 const Stories = preload("res://scripts/stories.gd")
 const Settings = preload("res://scripts/settings.gd")
@@ -71,6 +73,7 @@ var water: ShaderMaterial
 var stories: Stories
 var upkeep: Upkeep
 var supply: Water
+var alpine: Alpine
 var help_button: Button
 var tunnels: Tunnels
 var story_under := -1        # the little scene the pointer is on
@@ -201,6 +204,9 @@ func _ready() -> void:
 	supply = Water.new()
 	add_child(supply)
 	supply.setup(self)
+	alpine = Alpine.new()
+	add_child(alpine)
+	alpine.setup(self)
 	upkeep = Upkeep.new()
 	add_child(upkeep)
 	upkeep.setup(self)
@@ -390,6 +396,24 @@ func add_city() -> void:
 	changed()
 
 
+## The mountain, beyond the mill.
+func add_mountain() -> void:
+	var why := Mountain.why_not(self)
+	if why != "":
+		say(why)
+		sounds.touch("refuse")
+		return
+	land.hush = true
+	Mountain.build(self)
+	scenery.clear_trees()
+	crew.signals.plant([Mountain.PLACE])
+	_show_all()
+	Mountain.trains(self)
+	say("The mountain has been joined on")
+	sounds.touch("hammer")
+	changed()
+
+
 ## Cut a table lower, so that there is room to dig. Any water in it drains away to the new level.
 func deepen(b: Vector2i) -> void:
 	land.deep[b] = [Harbour.FLOOR, Harbour.WATER]
@@ -439,6 +463,7 @@ func _lay_out(which: String) -> void:
 	_clear_trains()
 	upkeep.reset()
 	supply.reset()
+	alpine.reset()
 	land.hush = true
 	var own := which != "bare"
 	_set_hill(own)
@@ -496,11 +521,13 @@ func _lay_out(which: String) -> void:
 		Harbour.build(self)
 		if which == "harbour":
 			City.build(self)
+			Mountain.build(self)
 		scenery.clear_trees()
 		crew.signals.plant(land.boards.filter(func(b): return b != Vector2i.ZERO))
 		Harbour.trains(self)
 		if which == "harbour":
 			City.trains(self)
+			Mountain.trains(self)
 		guards.reset()
 		people.reset()
 	_show_all()
@@ -613,6 +640,7 @@ func from_dict(d: Dictionary) -> void:
 	life.reset()
 	upkeep.from_dict(d.get("upkeep", {}))
 	supply.reset()
+	alpine.reset()
 	life.hour = d.get("hour", 9.0)
 	tilt_shift = d.get("tilt_shift", true)
 	motion = d.get("motion", 1 if d.get("stop_motion", true) else 0)
@@ -1288,6 +1316,7 @@ func _props(delta: float) -> void:
 	stories.run(delta)
 	upkeep.run(delta)
 	supply.run(delta)
+	alpine.run(delta)
 	people.run(delta)
 	guards.run(delta)
 	jobs.run(delta)
