@@ -74,6 +74,14 @@ func _gather() -> void:
 		game.plume.puff(Vector3(-60 + i * 9.0, 26, 10), Vector3.ZERO, 30.0, 2.0, 1.0, 0.3, 0.8, 0.5)
 	game.dust.global_position = Vector3(0, 26, 20)
 	game.dust.restart()
+	var paper: CPUParticles3D = game.stories.confetti()
+	paper.position = Vector3(10, 30, 20)
+	paper.gravity = Vector3.ZERO
+	paper.lifetime = 60.0
+	paper.explosiveness = 1.0
+	paper.one_shot = false
+	paper.emitting = true
+	props.add_child(paper)
 	omni = OmniLight3D.new()
 	omni.position = Vector3(0, 60, 0)
 	omni.omni_range = 420.0

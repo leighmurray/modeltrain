@@ -135,12 +135,14 @@ func _drift(delta: float) -> void:
 	cloud = move_toward(cloud, [0.0, 0.55, 0.75, 1.0][sky], delta / 7.0)
 	mist = move_toward(mist, [0.0, 1.0, 0.03, 0.05][sky] + (0.03 if winter and falling > 0.0 else 0.0), delta / 9.0)
 	gale = move_toward(gale, [0.05, 0.0, 0.25, 1.0][sky], delta / 5.0)
+	# left to turn by themselves, the seasons come on little by little; one that is picked comes at once
+	var slow := delta / 6.0 if turning else delta
 	# snow lies all winter and deepens as it falls; it goes with the spring
-	snow = move_toward(snow, (1.0 if falling > 0.0 else maxf(0.72, minf(snow, 0.95))) if winter else 0.0, delta / (22.0 if winter else 12.0))
+	snow = move_toward(snow, (1.0 if falling > 0.0 else maxf(0.72, minf(snow, 0.95))) if winter else 0.0, slow / (22.0 if winter else 16.0))
 	wet = move_toward(wet, 1.0 if falling > 0.0 and not winter else 0.0, delta / (7.0 if falling > 0.0 else 26.0))
-	autumn = move_toward(autumn, 1.0 if season == 2 or winter and bare < 1.0 else 0.0, delta / 14.0)
-	bare = move_toward(bare, 1.0 if winter else 0.0, delta / 14.0)
-	bloom = move_toward(bloom, 1.0 if season == 0 and snow < 0.3 else 0.0, delta / 14.0)
+	autumn = move_toward(autumn, 1.0 if season == 2 or winter and bare < 1.0 else 0.0, slow / 14.0)
+	bare = move_toward(bare, 1.0 if winter else (0.35 if season == 2 and autumn >= 1.0 else 0.0), slow / 14.0)
+	bloom = move_toward(bloom, 1.0 if season == 0 and snow < 0.3 else 0.0, slow / 14.0)
 
 
 ## Let the shaders and the light know, if anything has moved.

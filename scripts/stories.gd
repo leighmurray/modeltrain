@@ -169,6 +169,11 @@ func _set_wedding(a: Dictionary) -> void:
 	a.guests = []
 	for row in [["figure2", -1.7, 0.4], ["figure1", -2.1, 1.3], ["figure3", -1.6, 2.1], ["figure2", 1.75, 1.2], ["figure3", 2.0, 0.3], ["figure1", 1.6, 2.1]]:
 		a.guests.append(game._put(row[0], Vector3(row[1], 0, row[2]), 0.0 if row[1] < 0.0 else PI, a.node))
+	a.confetti = confetti()
+	a.node.add_child(a.confetti)
+
+
+static func confetti() -> CPUParticles3D:
 	var c := CPUParticles3D.new()
 	c.mesh = QuadMesh.new()
 	c.mesh.size = Vector2(0.11, 0.08)
@@ -200,8 +205,7 @@ func _set_wedding(a: Dictionary) -> void:
 	g.colors = PackedColorArray([Color("fff6d8"), Color("f7d774"), Color("ffffff"), Color("9db8e8")])
 	g.offsets = PackedFloat32Array([0.0, 0.33, 0.66, 1.0])
 	c.color_initial_ramp = g
-	a.node.add_child(c)
-	a.confetti = c
+	return c
 
 
 func _run_wedding(a: Dictionary, _delta: float) -> void:

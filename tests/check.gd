@@ -987,6 +987,23 @@ func _sounds(m) -> void:
 	ok(not before and m.rate.visible and m.rate_button.text == "Shown" and m.to_dict().show_rate, "the frame rate can be shown, and is remembered")
 	m.rate_button.pressed.emit()
 	ok(not m.rate.visible, "and hidden again")
+	var w = m.weather
+	var took := []
+	for left in [true, false]:
+		w.season = 1
+		w.sky = 0
+		w.settle()
+		w.turning = left
+		w.season = 2
+		var secs := 0.0
+		while w.autumn < 1.0 and secs < 400.0:
+			w._drift(0.5)
+			secs += 0.5
+		took.append(secs)
+	w.turning = false
+	w.season = 1
+	w.settle()
+	ok(took[0] > 60.0 and took[1] < 20.0, "left to themselves the seasons change slowly (%d s, and %d when picked)" % took)
 	m.options.visible = false
 	ok(m.view_button.is_visible_in_tree() and "Orbit" in m.view_button.text, "the camera button is always in view")
 	var missing := []
