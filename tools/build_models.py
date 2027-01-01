@@ -5539,6 +5539,169 @@ def m_snowplough(c):
         wheelset(c, f"Axle{i}", x, .53, 10, "Wheel")
 
 
+def m_grinding_coach(c):
+    """After the rail grinding train of the Nederlandse Spoorwegen, photographed at Maartensdijk (Het Utrechts Archief 169700 to
+    169702, and 168389 for the inside): an old carriage with the stones hung between its bogies, each in a hood, and a water pipe
+    along the side with a hose to every one. The stones are parts of their own, let down to work."""
+    L, W, Z0, SILL, TOP = 7.0, 1.5, 1.42, 2.5, 3.72
+    p = Part(c, "Body")
+    p.box("Black", -L, L, -W + .1, W - .1, 1.28, 1.42, .01)
+    doors = ((-6.55, -5.45), (5.45, 6.55))
+    wins = []  # ten windows a side, in pairs
+    for k in range(5):
+        m = -4.2 + k * 2.1
+        wins += [(m - .78, m - .06), (m + .06, m + .78)]
+    for s in (-1, 1):
+        y = sorted((s * (W - .07), s * W))
+        o = s * W
+        skin = sorted((o, o + s * .03))
+        p.box("Paint", -L, L, *y, Z0, SILL, .01)
+        p.box("Paint", -L, L, *y, 3.52, TOP, .008)
+        edges = [-L] + sorted(v for q in wins + list(doors) for v in q) + [L]
+        for a, b in zip(edges[::2], edges[1::2]):
+            p.box("Paint", a, b, *y, SILL - .02, 3.54, .006)
+        for x in span(-5.3, 5.3, .145):  # upright boards below the windows, with a dark line between
+            p.box("Groove", x - .007, x + .007, *sorted((o, o + s * .004)), Z0 + .1, SILL - .08, 0)
+        p.box("Paint", -L, L, *skin, SILL - .07, SILL, .01)
+        p.box("Paint", -L, L, *skin, Z0, Z0 + .09, .01)
+        glass = sorted((s * (W - .05), s * (W - .045)))
+        for a, b in wins:
+            frame(p, "Teak", a, b, SILL, 3.24, *sorted((s * (W - .055), s * (W - .004))), .05, .05)
+            frame(p, "Teak", a, b, 3.22, 3.53, *sorted((s * (W - .055), s * (W - .004))), .03, .04)
+            p.box("Glass", a + .03, b - .03, *glass, SILL + .03, 3.5, 0)
+        for a, b in doors:  # a pair of narrow doors at each end
+            m = (a + b) / 2
+            for e, g in ((a, m), (m, b)):
+                p.box("Paint", e + .01, g - .01, *sorted((s * (W - .09), s * (W - .03))), Z0, 3.53, .006)
+                frame(p, "Teak", e + .09, g - .09, 2.55, 3.4, *sorted((s * (W - .035), s * (W - .02))), .04, .04)
+                p.box("Glass", e + .12, g - .12, *sorted((s * (W - .03), s * (W - .026))), 2.58, 3.37, 0)
+            p.cyl("Brass", (m + .06, s * (W - .02), 2.3), .03, .05, "y", seg=10)
+            for x in (a - .07, b + .07):
+                p.tube("Brass", [(x, o, 1.9), (x, o + s * .07, 1.93), (x, o + s * .07, 2.95), (x, o, 2.98)], .016, 6)
+            for z, d in ((.58, .16), (.96, .1), (1.3, .05)):  # three deep steps
+                p.box("WoodGrey", a, b, *sorted((s * (W - .28), s * (W + d))), z, z + .05, .006)
+            for x in (a + .06, b - .06):
+                p.box("Black", x - .02, x + .02, *sorted((s * (W - .2), s * (W - .16))), .6, 1.3, .004)
+        p.box("Black", -L, L, *sorted((s * (W - .2), s * (W - .12))), 1.05, 1.42, .01)
+        p.box("RoofBlack", -L - .03, L + .03, *sorted((o, o + s * .05)), TOP - .02, TOP + .03, .008)
+        for m, e, g in (("Black", .005, .014), ("PaperCream", .009, 0)):
+            p.text(m, "RAIL GRINDING TRAIN", (-s * g, s * (W + e), 1.98 - g), .25, s)
+        # the water main, hung along the frame, and the brackets that hold it
+        p.tube("Steel", [(-3.15, s * 1.33, 1.12), (3.15, s * 1.33, 1.12)], .05, 10)
+        for x in (-2.95, 0, 2.95):
+            p.box("Black", x - .04, x + .04, *sorted((s * 1.2, s * 1.36)), 1.1, 1.32, .006)
+    for d in (-1, 1):
+        x = d * L
+        half = [(W * math.cos(t), TOP + .5 * math.sin(t)) for t in span(0, PI, PI / 24)]
+        p.prism("Paint", half + [(-W, Z0), (W, Z0)], *sorted((x, x - d * .07)), "x", .008)
+        for y in (-.85, .85):  # end windows, to look out along the line
+            p.box("Teak", *sorted((x, x + d * .03)), y - .34, y + .34, 2.5, 3.44, .01)
+            p.box("Glass", *sorted((x + d * .03, x + d * .036)), y - .28, y + .28, 2.56, 3.38, 0)
+        for y in span(-1.35, 1.35, .15):
+            p.box("Groove", *sorted((x, x + d * .004)), y - .007, y + .007, Z0 + .1, 2.44, 0)
+        p.box("Teak", *sorted((x, x + d * .035)), -.34, .34, 1.5, 3.44, .01)
+        buffers(p, x, d, 1.2, "Black", 1.35)
+        p.tube("Rubber", [(x + d * .02, -.62, 1.5), (x + d * .25, -.62, 1.5), (x + d * .36, -.62, 1.3), (x + d * .4, -.62, 1.0)], .06, 8)
+        p.cyl("LampBody", (x + d * .08, 0, 3.72), .12, .2, "x", seg=18, bevel=.02)
+        p.cyl("Lamp", (x + d * .19, 0, 3.72), .09, .02, "x", seg=18)
+    p.prism("RoofBlack", dome(W + .05, TOP, .55, .05), -L - .07, L + .07, "x", 0, 40)
+    for x in (-5.2, -2.6, 0, 2.6, 5.2):
+        p.lathe("RoofBlack", (x, 0, TOP + .58), [(.1, 0), (.1, .08), (.2, .1), (.2, .14), (.08, .2), (0, .22)], "z", 18, 50)
+    p.cyl("RoofBlack", (-4.0, .6, TOP + .72), .07, .55, seg=12), p.lathe("RoofBlack", (-4.0, .6, TOP + 1.0), [(.13, 0), (.13, .03), (.02, .12), (0, .12)], "z", 14)
+    # inside: the jacks that press the stones down, as they stand in the real one, and the pipes between them
+    p.box("WoodGrey", -L + .08, L - .08, -W + .08, W - .08, 1.7, 1.76, 0)
+    p.prism("White", dome(W - .03, TOP - .04, .5, .02), -L + .07, L - .07, "x", 0, 40)
+    for x in (-2.7, -.9, .9, 2.7):
+        for s in (-1, 1):
+            p.cyl("Iron", (x, s * .88, 2.2), .24, .9, seg=20, bevel=.03)
+            p.cyl("Steel", (x, s * .88, 2.95), .06, .7, seg=10)
+            p.tube("Rubber", [(x, s * .7, 2.45), (x, s * .35, 2.35), (x, 0, 2.5)], .035, 6)
+        p.cyl("Iron", (x, 0, 2.3), .1, 1.1, seg=14)
+    p.tube("Iron", [(-3.2, 0, 2.55), (3.2, 0, 2.55)], .1, 12)
+    for x in (-3.6, 3.6):
+        p.cyl("Lamp", (x, 0, 4.12), .12, .03, seg=14)
+    p.done()
+    for i, x in enumerate((-4.95, 4.95)):
+        b = Part(c, f"Bogie{i}", (x, 0, 0))
+        truck_frame(b, (-1.2, 1.2))
+        o = b.done()
+        for j, q in enumerate((-1.2, 1.2)):
+            wheelset(c, f"Axle{i}{j}", q, .53, 0, "Wheel", parent=o, disc=True)
+    # two sets of stones on each side
+    for i, at in enumerate((-1.5, 1.5)):
+        g = Part(c, f"Grinder{i}", (at, 0, 0))
+        for s in (-1, 1):
+            y = s * .87
+            g.box("Steel", -1.3, 1.3, *sorted((s * .8, s * .95)), .74, 1.0, .01)  # the beam, with its ribs in triangles
+            for z in (.72, 1.0):
+                g.box("Steel", -1.32, 1.32, *sorted((s * .78, s * 1.06)), z, z + .03, .005)
+            for k in range(4):
+                a = -1.3 + k * .65
+                g.tube("Steel", [(a, s * 1.0, .75), (a + .325, s * 1.0, .99), (a + .65, s * 1.0, .75)], .018, 4)
+            for k, x in enumerate((-1.02, -.34, .34, 1.02)):
+                g.lathe("Ash", (x, y, .235), [(.06, -.1), (.215, -.1), (.215, .1), (.06, .1)], "y", 30, 50)
+                g.cyl("Steel", (x, y + s * .1, .235), .1, .05, "y", seg=16, bevel=.01)
+                for a in span(0, TAU - TAU / 5, TAU / 5):
+                    g.ball("Iron", (x + .065 * math.cos(a), y + s * .13, .235 + .065 * math.sin(a)), .016, sub=1)
+                hood = [(x + .27 * math.cos(t), .235 + .27 * math.sin(t)) for t in span(-.25, PI + .25, .22)]
+                back = [(x + .245 * math.cos(t), .235 + .245 * math.sin(t)) for t in span(-.25, PI + .25, .22)][::-1]
+                g.prism("Iron", hood + back, *sorted((s * .74, s * 1.06)), "y", 0, 50)
+                g.box("Iron", x - .05, x + .05, *sorted((s * .8, s * .95)), .48, .75, .008)
+                g.tube("Rubber", [(x + .1, s * 1.3, 1.08), (x + .14, s * 1.24, .85), (x + .05, s * 1.1, .7), (x + .06, s * 1.0, .5)], .03, 7)
+            for x in (-.68, 0, .68):  # blocks of stone clamped between the wheels
+                g.box("Ash", x - .07, x + .07, *sorted((s * .79, s * .95)), .02, .34, .01)
+                g.box("Steel", x - .09, x + .09, *sorted((s * .77, s * 1.0)), .34, .5, .01)
+                g.cyl("Iron", (x, s * 1.02, .42), .035, .08, "y", seg=6)
+        g.box("Black", -.15, .15, -.8, .8, .78, .95, .01)
+        g.done()
+
+
+def m_water_tank(c):
+    """The water carrier of the same train: the tender of a withdrawn engine, its tank built up with round corners and grey as lead."""
+    L, M = 4.2, "TankPaint"
+    xs = (2.95, 1.35, -1.35, -2.95)
+    p = Part(c, "Body")
+    for s in (-1, 1):
+        p.box("Black", -L, L, *sorted((s * 1.22, s * 1.3)), 1.1, 1.42, .01)
+        for z in (1.1, 1.39):
+            p.box("Black", -L, L, *sorted((s * 1.2, s * 1.38)), z, z + .03, .004)
+        p.rivets("Black", [(x, s * 1.3, 1.26) for x in span(-L + .15, L - .1, .3)], (0, s, 0), .018)
+    p.box("Black", -L, L, -1.34, 1.34, 1.42, 1.5, .01)
+    truck_frame(p, xs[:2]), truck_frame(p, xs[2:])
+    # the tank: a tall middle with lower ends, all with rounded edges
+    def loaf(w, z0, z1, r):
+        q = [(-w, z0), (w, z0)]
+        q += [(w - r + r * math.cos(t), z1 - r + r * math.sin(t)) for t in span(0, PI / 2, PI / 12)]
+        return q + [(-w + r + r * math.cos(t), z1 - r + r * math.sin(t)) for t in span(PI / 2, PI, PI / 12)]
+    p.prism(M, loaf(1.36, 1.5, 2.95, .42), -4.0, 4.0, "x", .09)
+    p.prism(M, loaf(1.36, 1.5, 3.72, .3), -2.9, 2.9, "x", .07)
+    for s in (-1, 1):
+        o = s * 1.36
+        for x in (-1.95, -.98, 0, .98, 1.95):  # seams, double riveted
+            p.rivets(M, [(x + e, o, z) for e in (-.05, .05) for z in span(1.62, 3.36, .13)], (0, s, 0), .014)
+        p.rivets(M, [(x, o, z) for x in span(-2.8, 2.8, .14) for z in (1.58, 2.5)], (0, s, 0), .014)
+        for m, e, g in (("Black", .006, .014), ("White", .01, 0)):
+            p.text(m, "WATER", (-s * g, s * (1.36 + e), 2.86 - g), .36, s)
+            p.text(m, "FOR THE RAIL GRINDER", (-s * g * .6, s * (1.36 + e), 2.16 - g * .6), .13, s)
+        for d in (-1, 1):
+            p.tube("White", [(d * 3.1, s * 1.43, 1.5), (d * 3.1, s * 1.45, 3.3), (d * 2.8, s * 1.15, 3.95), (d * 1.9, s * 1.1, 3.95), (d * 1.8, s * 1.1, 3.7)], .022, 6)
+        p.tube("Black", [(-3.9, s * 1.1, .96), (3.9, s * 1.1, .96)], .04, 8)
+    for x in (-3.5, 3.5):
+        p.lathe(M, (x, 0, 2.95), [(.3, 0), (.3, .1), (.33, .11), (.33, .15), (.08, .2), (0, .2)], "z", 24, 40)
+    p.lathe(M, (0, 0, 3.72), [(.36, 0), (.36, .13), (.4, .14), (.4, .19), (.1, .24), (0, .24)], "z", 30, 40)
+    p.box("WoodGrey", -2.6, -.5, -.28, .28, 3.74, 3.78, .005), p.box("WoodGrey", .5, 2.6, -.28, .28, 3.74, 3.78, .005)
+    for d in (-1, 1):
+        buffers(p, d * L, d, 1.2, "Black", 1.35)
+        for z in span(1.7, 2.7, .25):
+            p.box("Iron", *sorted((d * 4.0, d * 4.12)), .5, .84, z, z + .025, .003)
+        for y in (.5, .84):
+            p.tube("Iron", [(d * 4.1, y, 1.5), (d * 4.1, y, 2.95)], .018, 5)
+        p.tube("Rubber", [(d * 4.02, -.62, 1.7), (d * 4.35, -.62, 1.62), (d * 4.5, -.62, 1.35), (d * 4.58, -.62, 1.0)], .06, 8)
+    p.done()
+    for i, x in enumerate(xs):
+        wheelset(c, f"Axle{i}", x, .53, 9, "Wheel")
+
+
 def handwheel(p, mat, at, r, axis="y"):
     """A spoked handwheel, facing along y or x."""
     x, y, z = at

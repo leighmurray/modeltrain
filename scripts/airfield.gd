@@ -14,6 +14,9 @@ const NAME := "LARKFIELD"
 const LINE := 38.0                       # the branch, and the three roads of the depot
 const ROWS := [47.5, 52.7, 57.9]
 const ENDS := 565.0
+const SIDING := 33.0                     # and a road back from the throat for the rail grinder, whose coach is too long for the shed. It must
+const SIDING_ENDS := 371.0               # not leave the branch beyond the points, or trains could no longer pass each other at the halt
+const SIDING_FROM := 447.0
 const RUNWAY := 2.0
 
 
@@ -56,12 +59,40 @@ static func build(game) -> void:
 	City._road_off(game, Vector2(410, LINE), Vector2(450, ROWS[0]), ENDS)
 	City._road_off(game, Vector2(453, ROWS[0]), Vector2(485, ROWS[1]), ENDS)
 	City._road_off(game, Vector2(488, ROWS[1]), Vector2(520, ROWS[2]), ENDS)
+	_siding(game)
 	_furnish(game)
 	game.scenery.loading = false
 	game.scenery.sorted.clear()
 	game.scenery.settle()
 	game.scenery.replant()
 	game.builder.undos.clear()
+
+
+static func _siding(game) -> void:
+	var hit: Array = game.plan.nearest(Vector2(SIDING_FROM, LINE), 1.0)
+	var pts := TrackPlan.curve(hit[3], Vector2.LEFT, Vector2(SIDING_FROM - 31.0, SIDING), Vector2.LEFT)
+	pts.append(Vector2(SIDING_ENDS, SIDING))
+	City._lay(game, pts, {"at": hit[3], "edge": hit[1], "along": hit[2], "up": game.plan.up(hit[1], hit[2])})
+
+
+## The rail grinder came later than the depot. Give it its road in an older layout, if there is still room for one.
+static func bring_grinder(game) -> void:
+	var line: Array = game.plan.nearest(Vector2(SIDING_FROM, LINE), 0.5)
+	if line.is_empty() or line[2] < 2.0 or line[2] > game.plan.edges[line[1]].len - 2.0 or absf(game.plan.heading(line[1], line[2]).x) < 0.99:
+		return
+	for x in range(int(SIDING_ENDS), int(SIDING_FROM) - 22, 3):
+		var p := Vector2(x, SIDING)
+		if x < SIDING_FROM - 31.0 and not game.plan.nearest(p, 3.2).is_empty() or absf(game.land.at(p.x, p.y)) > 3.0:          # a low rise is levelled as the track goes down
+			return
+		var i: int = game.scenery.under(p, 1.8)
+		while i >= 0:
+			if not game.scenery.items[i].kind in ["bush", "weeds", "tree0", "tree1", "tree3", "sheep"]:
+				return
+			game.scenery.remove(i)
+			i = game.scenery.under(p, 1.8)
+	_siding(game)
+	game.builder.undos.clear()
+	_stand(game, GRINDER, Vector2(SIDING_ENDS, SIDING))
 
 
 static func _furnish(game) -> void:
@@ -172,23 +203,32 @@ static func _plant(game, r: RandomNumberGenerator, kind: String, p: Vector2, sca
 	game.scenery.add(kind, p.x, p.y, r.randf() * TAU, {"scale": scale, "tint": Color(r.randf_range(0.85, 1.2), r.randf_range(0.85, 1.1), r.randf_range(0.75, 1.05))})
 
 
-## The three maintenance trains, each at the end of its own road with its engine in steam.
+const GRINDER := ["grind", [["loco", 94, "26272b"], ["water_tank", 0], ["grinding_coach", 0]]]
+
+
+## The maintenance trains, each at the end of its own road.
 static func trains(game) -> void:
 	var rows := [["breakdown", [["jib_runner", 0], ["steam_crane", 0], ["van", 901, "8c1a14"], ["loco", 91, "26272b"]]],
 		["plough", [["snowplough", 1], ["loco", 92, "26272b"], ["snowplough", 2]]], ["ballast", [["ballast_hopper", 801], ["ballast_hopper", 802], ["brake_van", 803], ["saddle", 93, "26272b"]]]]
 	for k in 3:
-		var hit: Array = game.plan.nearest(Vector2(ENDS - 20.0, ROWS[k]), 1.0)
-		var made: Array = rows[k][1].map(func(q): return game.make_vehicle(q[0], q[1], q[2] if q.size() > 2 else ""))
-		if rows[k][0] == "plough":
-			made[2].face = -1
-		var long := 0.0
-		for v in made:
-			long += v.spec.front + v.spec.rear
-		var l: float = game.plan.edges[hit[1]].len
-		var way: int = -1 if game.plan.heading(hit[1], hit[2]).x > 0.0 else 1
-		game.railway.put(made, hit[1], way, long + 3.2)
-		for v in made:
-			if v.is_engine:
-				v.crew = true
-				v.duty = rows[k][0]
-				v.home = Vector2(ENDS - 2.0, ROWS[k])
+		_stand(game, rows[k], Vector2(ENDS, ROWS[k]))
+	_stand(game, GRINDER, Vector2(SIDING_ENDS, SIDING))
+
+
+## Stand a train at the end of its road, with its crew, to wait for a call.
+static func _stand(game, row: Array, end: Vector2) -> void:
+	var hit: Array = game.plan.nearest(end + Vector2(20.0 * (-1.0 if end.x > 500.0 else 1.0), 0), 1.0)
+	var made: Array = row[1].map(func(q): return game.make_vehicle(q[0], q[1], q[2] if q.size() > 2 else ""))
+	if row[0] == "plough":
+		made[2].face = -1
+	var long := 0.0
+	for v in made:
+		long += v.spec.front + v.spec.rear
+	var l: float = game.plan.edges[hit[1]].len
+	var way: int = -1 if (game.plan.heading(hit[1], hit[2]).x > 0.0) == (end.x > 500.0) else 1
+	game.railway.put(made, hit[1], way, long + 3.2)
+	for v in made:
+		if v.is_engine:
+			v.crew = true
+			v.duty = row[0]
+			v.home = end + Vector2(-2.0 if end.x > 500.0 else 2.0, 0)

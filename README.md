@@ -73,7 +73,8 @@ wheels, rods and steam of the trains as well, or nothing. The trains themselves 
 Trains wear the track, some places sooner than others, and worn track rocks what goes over it. In time a gang turns out with a hand
 trolley to mend it, and stands back to let trains by. Under **Trains** there are also three that come made up, with a crew who know
 what they are for: a ballast train, which mends whatever it passes over; a snowplough, which clears lying snow so that the rails hold
-better; and a breakdown train, whose crane goes to a crash and lifts everything back on the rails.
+better; a breakdown train, whose crane goes to a crash and lifts everything back on the rails; and a rail grinder, which goes out after
+dark to the lengths that have grown rough and noisy, and smooths them with its stones in a shower of sparks.
 
 ## Signals
 

@@ -17,7 +17,7 @@ func _works() -> void:
 	game.railway.trains.clear()
 	for v in game.railway.vehicles.duplicate():
 		game.discard(v)
-	for k in ["breakdown", "plough", "ballast"]:
+	for k in ["breakdown", "plough", "ballast", "grind"]:
 		game.shop.bring_set(k)
 	for v in game.railway.vehicles:
 		v.lift = 1.0

@@ -55,6 +55,7 @@ before opening a game window on the player's own computer.
 - Signals: `signals.gd` works out the blocks and junctions from the plan, and gives trains the road; `crew.gd` asks it. Posts only show
   what it has decided.
 - Water, filling up and rescues: `water.gd` (`supply` in `main.gd`); `filler` in `vehicle.gd` is where each tank has its lid.
+- Rough rails and the grinding train (duty "grind", its stones, sparks and night shift): `grinding.gd`; its siding is in `airfield.gd`.
 - Wear, the gang, the plough and the crane: `upkeep.gd`. Trains that come made up: `SETS` in `vehicle.gd`.
 - What a train is doing, in words: `orders` in `crew.gd`, shown beside the pointer when it is on a train, and on the right-click card.
 - Putting things away: `tidy.gd` (right-click or Delete, and "Bring back").
@@ -68,10 +69,10 @@ before opening a game window on the player's own computer.
 
 # Checks
 
-Run all thirteen parts before pushing. They can run side by side; `crews` has some luck in it, so run it more than once after
+Run all seventeen parts before pushing. They can run side by side; `crews` has some luck in it, so run it more than once after
 changing how crews behave.
 
-    MODELTRAIN_TEST=1 godot --headless --path . --fixed-fps 60 -s tests/check.gd -- first    (then second, third, crews, harbour, tools, city, mountain, airfield, coast, works, water, signals)
+    MODELTRAIN_TEST=1 godot --headless --path . --fixed-fps 60 -s tests/check.gd -- first    (then second, third, crews, harbour, tools, city, mountain, airfield, coast, works, water, signals, traffic, junctions, callout, busy)
 
 Look at pictures of anything visual before calling it done, in the browser renderer (`--rendering-method gl_compatibility`).
 

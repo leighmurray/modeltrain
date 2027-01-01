@@ -17,7 +17,7 @@ func ok(good: bool, what: String) -> void:
 const Train = preload("res://scripts/train.gd")
 const Tunnels = preload("res://scripts/tunnels.gd")
 const TABLES := 7            # on the whole railway
-const TRAINS := 7             # four at work, and three standing by in the depot
+const TRAINS := 8             # four at work, and four standing by in the depot
 const TrackPlan = preload("res://scripts/track.gd")
 const DT := 1.0 / 60.0
 var passenger: Array = []
@@ -1252,6 +1252,16 @@ func _initialize() -> void:
 		await _water(m)
 	if half.is_empty() or half.has("signals"):
 		await _signals(m)
+	if half.is_empty() or half.has("traffic"):
+		await _traffic(m)
+	if half.is_empty() or half.has("junctions"):
+		await _junctions(m)
+	if half.is_empty() or half.has("callout"):
+		await _callout(m)
+	if half.is_empty() or half.has("busy"):
+		m.start_again("port")
+		_busy(m)
+		_by_hand(m)
 	print("%d failed" % fails)
 	quit(1 if fails else 0)
 
@@ -1461,8 +1471,6 @@ func _harbour(m) -> void:
 	ok(land.deep.is_empty() and m.land.boards.size() == 1, "a bare board has no harbour about it")
 	m.from_dict(kept)
 	ok(land.deep.size() == 2 and absf(m.plan.up(11, 200.0) - deck) < 0.001 and m.plan.bridged(11, 120.0) and m.railway.trains.size() == 4, "the harbour, its bridges and four trains are all saved (%s)" % [[land.deep.size(), m.plan.up(11, 200.0) - deck, m.plan.bridged(11, 120.0), m.railway.trains.size()]])
-	_busy(m)
-	_by_hand(m)
 	_first_built(m)
 	# and the harbour can be joined on to a layout that is already in use
 	var mine := {}
@@ -1887,7 +1895,13 @@ func _coast(m) -> void:
 func _airfield(m) -> void:
 	m.start_again("harbour")
 	var on_call: Array = m.engines.filter(func(e): return e.duty != "")
-	ok(m.land.boards.size() == TABLES and on_call.size() == 3, "three maintenance trains wait at the works depot")
+	ok(m.land.boards.size() == TABLES and on_call.size() == 4, "four maintenance trains wait at the works depot")
+	var chalk: Node3D = m._put("landing_circle", Vector3.ZERO, 0.0)
+	var tall := 0.0
+	for g in chalk.find_children("*", "MeshInstance3D", true, false):
+		tall = maxf(tall, (g.transform * g.get_aabb()).end.y)
+	chalk.queue_free()
+	ok(tall > 0.0 and tall < 0.3, "the landing circle lies flat on the grass (%.2f cm high)" % tall)
 	var tight := INF
 	var steep := 0.0
 	for e in m.plan.alive():
@@ -1939,59 +1953,9 @@ func _airfield(m) -> void:
 		for h in way.hops:
 			reached[h[0]] = true
 	ok(reached.has(m.plan.nearest(Vector2(301, 36), 3.0)[1]), "crews on the first table see the line that leads off it")
-	# nothing wrong: they stay at home. A crash: the crane goes by itself, and puts it right
-	for e in m.engines:
-		e.crew = true
-	m.upkeep.wear.clear()
-	for i in 60 * 6:
-		m.crew.run(DT)
-		m.railway.step(DT)
-	for i in 60 * 16:
-		m.crew.run(DT)
-		m.railway.step(DT)
-	ok(on_call.all(func(e): return absf(e.speed) < 0.1 and m.crew.orders(e.train) == "Standing by at the depot" and e.stoked < 0.05), "with nothing wrong they stand by, and make no smoke")
-	var crane = on_call.filter(func(e): return e.duty == "breakdown")[0]
-	m._pose_all()
-	m.railway._derail(m.railway.trains[0], true, 60.0)
-	for i in 300:
-		await physics_frame
-	var mins := 0
-	for i in 60 * 240:
-		m.crew.run(DT)
-		m.railway.step(DT)
-		m._pose_all()
-		if i % 4 == 0:
-			m.upkeep.run(DT * 4)
-		if i % 60 == 0 and m.railway.is_wrecked():
-			mins = i / 60
-		if not m.railway.is_wrecked() and not crane.called:
-			break
-	ok(not m.railway.is_wrecked() and not crane.called, "the breakdown train goes out to a crash by itself and clears it up (%d seconds)" % mins)
-	# a train is never left hanging, and the crane is not left lying
-	var victim = m.railway.trains.filter(func(t): return t.engines().all(func(e): return e.duty == ""))[0]
-	victim.held = true
-	victim.cars[0].lift = 0.0
-	victim.cars[0].lift_from = victim.cars[0].body.global_transform
-	victim.cars[0].lift_wait = 1.0e9
-	for i in 60 * 52:
-		m.railway.step(DT)
-	ok(not victim.held and victim.cars[0].lift == 1.0, "no train is held for ever while it is put back")
-	m._pose_all()
-	m.railway._derail(crane.train, true, 60.0)
-	var fallen: bool = crane.wrecked
-	for i in 60 * 50:
-		m.railway.step(DT)
-		if i % 4 == 0:
-			m.upkeep.run(DT * 4)
-	ok(fallen and not crane.wrecked and not crane.train.held and not m.railway.is_wrecked(), "the gang put the breakdown train itself back")
-	ok(not m.crew._road_home(crane).is_empty() and m.crew._goals(crane.train).size() == 1, "and then makes for home")
-	var kept: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
-	m.start_again("bare")
-	m.from_dict(kept)
-	ok(m.engines.filter(func(e): return e.duty != "" and e.home != Vector2.INF).size() == 3, "and all of them are saved")
 	m.start_again("port")
 	m.add_airfield()
-	ok(m.land.boards.size() == 4 and m.engines.filter(func(e): return e.duty != "").size() == 3, "the airfield can be joined on to a harbour")
+	ok(m.land.boards.size() == 4 and m.engines.filter(func(e): return e.duty != "").size() == 4, "the airfield can be joined on to a harbour")
 	m.start_again("elderwick")
 
 
@@ -2024,27 +1988,6 @@ func _city(m) -> void:
 		m.jobs.run(0.0)
 		off = off or m.jobs._count(passenger[1].riders) == 0
 	ok(off and m.jobs.carried == 2, "people for the city get off at any platform")
-	# and everybody at work at once
-	m.start_again("harbour")
-	for e in m.engines:
-		e.crew = true
-	var gone := {}
-	var seen := {}
-	for i in 60 * 110:
-		m.crew.run(DT)
-		m.railway.step(DT)
-		m._pose_all()
-		m._props(DT)
-		for e in m.engines:
-			gone[e] = gone.get(e, 0.0) + absf(e.speed) * DT
-			if e.body.global_position.x > 380.0:
-				seen[e] = true
-	ok(not m.railway.is_wrecked() and m.railway.trains.size() == TRAINS and gone.values().max() > 400.0 and gone.values().filter(func(x): return x > 60.0).size() >= 3, "every crew shares the whole line (%s cm)" % [gone.values().map(func(x): return int(x))])
-	ok(not seen.is_empty(), "with %d of them in the city at one time or another" % seen.size())
-	var kept: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
-	m.start_again("bare")
-	m.from_dict(kept)
-	ok(m.land.boards.size() == TABLES and m.railway.trains.size() == TRAINS and m.scenery.of("terminus").size() == 1, "and all of it is saved")
 	# on to a harbour that is there already
 	m.start_again("port")
 	m.add_city()
@@ -2272,6 +2215,33 @@ func _works(m) -> void:
 				m._pose_all()
 				up.run(DT)
 			ok(up.worn(spot.at) < 0.05, "it mends the track it passes over")
+		elif k == "grind":
+			var g = m.grinding
+			var at: Array = m.plan.nearest(Vector2(spot.at.x, spot.at.z), 3.0)
+			lay(m, [[t.cars, at[1], 1, at[2] + 18.0]])
+			t = m.railway.trains[0]
+			g.reset()
+			for i in 40:
+				var q: Vector3 = t.place(i * 3.0 - 60.0) if i > 30 else spot.at
+				g.rough[g._key(q)] = 0.9
+			g.rough[g._key(spot.at)] = 1.0
+			ok(g.pace(t, true) <= 5.0 or g.pace(t, false) <= 5.0 or not g.worst(0.95, spot.at).is_empty(), "the rail grinder knows where the rails are rough")
+			m.evening = 1.0
+			ok(g.due(false), "and goes out to them by night")
+			m.evening = 0.0
+			ok(not g.due(false), "but not by day, unless they are very bad")
+			var sparks := 0
+			for i in 60 * 14:
+				t.speed = 5.0
+				m.railway._move(t, DT)
+				m._pose_all()
+				g.run(DT)
+				sparks += int(g.sets[t.cars[2]].on)
+			ok(g.at(spot.at) < 0.05 and sparks > 30, "it leaves the rails smooth, and throws sparks at it (%.2f, %d)" % [g.at(spot.at), sparks])
+			for i in 60 * 3:
+				t.speed = 20.0
+				g.run(DT)
+			ok(not g.sets[t.cars[2]].on and g.sets[t.cars[2]].down == 0.0, "and lifts its stones to run home")
 		elif k == "plough":
 			m.weather.season = 3
 			m.weather.sky = 2
@@ -2494,7 +2464,41 @@ func _signals(m) -> void:
 	d.plan.links[root_end] = d.plan.links[root_end].filter(func(q): return q.x != goods_line)
 	m.from_dict(d)
 	ok(m.plan.links[Vector2i(goods_line, 0)].size() == 1 and absf(m.plan.end_up(Vector2i(goods_line, 0)) - m.plan.end_up(root_end)) < 0.01, "and an older layout is mended when it is opened")
-	# everybody out at once, and never two on one junction
+	# one that the player puts up
+	m.start_again("bare")
+	m.builder.kind = "signal"
+	m.builder.under = Vector2(10, 43)
+	var spot: Array = m.builder._spot()
+	ok(absf(m.plan.nearest(spot[0], 9.0)[0] - 2.6) < 0.1, "a signal put up beside the track stands in its proper place")
+
+
+## Every crew out at once on the whole railway.
+func _traffic(m) -> void:
+	m.start_again("harbour")
+	for e in m.engines:
+		e.crew = true
+	var gone := {}
+	var seen := {}
+	for i in 60 * 110:
+		m.crew.run(DT)
+		m.railway.step(DT)
+		m._pose_all()
+		m._props(DT)
+		for e in m.engines:
+			gone[e] = gone.get(e, 0.0) + absf(e.speed) * DT
+			if e.body.global_position.x > 380.0:
+				seen[e] = true
+	ok(not m.railway.is_wrecked() and m.railway.trains.size() == TRAINS and gone.values().max() > 400.0 and gone.values().filter(func(x): return x > 60.0).size() >= 3, "every crew shares the whole line (%s cm)" % [gone.values().map(func(x): return int(x))])
+	ok(not seen.is_empty(), "with %d of them in the city at one time or another" % seen.size())
+	var kept: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
+	m.start_again("bare")
+	m.from_dict(kept)
+	ok(m.land.boards.size() == TABLES and m.railway.trains.size() == TRAINS and m.scenery.of("terminus").size() == 1, "and all of it is saved")
+
+
+## Never two trains on one junction.
+func _junctions(m) -> void:
+	var g = m.crew.signals
 	m.start_again("harbour")
 	for e in m.engines:
 		e.crew = true
@@ -2519,9 +2523,60 @@ func _signals(m) -> void:
 					ups[id] = true
 	ok(shared == 0 and not m.railway.is_wrecked(), "five crews never have two trains on one junction (%d)" % shared)
 	ok(ups.size() >= 5, "and the signals work for them (%d have been cleared, trains at %s)" % [ups.size(), m.engines.map(func(x): return x.body.global_position.round())])
-	# one that the player puts up
+
+
+## The breakdown train is called out to a crash.
+func _callout(m) -> void:
+	m.start_again("harbour")
+	var on_call: Array = m.engines.filter(func(e): return e.duty != "")
+	m.evening = 0.001
+	# nothing wrong: they stay at home. A crash: the crane goes by itself, and puts it right
+	for e in m.engines:
+		e.crew = true
+	m.upkeep.wear.clear()
+	for i in 60 * 6:
+		m.crew.run(DT)
+		m.railway.step(DT)
+	for i in 60 * 16:
+		m.crew.run(DT)
+		m.railway.step(DT)
+	ok(on_call.all(func(e): return absf(e.speed) < 0.1 and m.crew.orders(e.train) == "Standing by at the depot" and e.stoked < 0.05), "with nothing wrong they stand by, and make no smoke")
+	var crane = on_call.filter(func(e): return e.duty == "breakdown")[0]
+	m._pose_all()
+	m.railway._derail(m.railway.trains[0], true, 60.0)
+	for i in 300:
+		await physics_frame
+	var mins := 0
+	for i in 60 * 240:
+		m.crew.run(DT)
+		m.railway.step(DT)
+		m._pose_all()
+		if i % 4 == 0:
+			m.upkeep.run(DT * 4)
+		if i % 60 == 0 and m.railway.is_wrecked():
+			mins = i / 60
+		if not m.railway.is_wrecked() and not crane.called:
+			break
+	ok(not m.railway.is_wrecked() and not crane.called, "the breakdown train goes out to a crash by itself and clears it up (%d seconds)" % mins)
+	# a train is never left hanging, and the crane is not left lying
+	var victim = m.railway.trains.filter(func(t): return t.engines().all(func(e): return e.duty == ""))[0]
+	victim.held = true
+	victim.cars[0].lift = 0.0
+	victim.cars[0].lift_from = victim.cars[0].body.global_transform
+	victim.cars[0].lift_wait = 1.0e9
+	for i in 60 * 52:
+		m.railway.step(DT)
+	ok(not victim.held and victim.cars[0].lift == 1.0, "no train is held for ever while it is put back")
+	m._pose_all()
+	m.railway._derail(crane.train, true, 60.0)
+	var fallen: bool = crane.wrecked
+	for i in 60 * 50:
+		m.railway.step(DT)
+		if i % 4 == 0:
+			m.upkeep.run(DT * 4)
+	ok(fallen and not crane.wrecked and not crane.train.held and not m.railway.is_wrecked(), "the gang put the breakdown train itself back")
+	ok(not m.crew._road_home(crane).is_empty() and m.crew._goals(crane.train).size() == 1, "and then makes for home")
+	var kept: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
 	m.start_again("bare")
-	m.builder.kind = "signal"
-	m.builder.under = Vector2(10, 43)
-	var spot: Array = m.builder._spot()
-	ok(absf(m.plan.nearest(spot[0], 9.0)[0] - 2.6) < 0.1, "a signal put up beside the track stands in its proper place")
+	m.from_dict(kept)
+	ok(m.engines.filter(func(e): return e.duty != "" and e.home != Vector2.INF).size() == 4, "and all of them are saved")

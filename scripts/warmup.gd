@@ -133,6 +133,15 @@ func _gather() -> void:
 	paper.one_shot = false
 	props.add_child(paper)
 	paper.emitting = true
+	var hot: Node3D = preload("res://scripts/grinding.gd").sparks()
+	hot.position = Vector3(-10, 30, 20)
+	props.add_child(hot)
+	for jet in hot.get_children():
+		if jet is CPUParticles3D:
+			jet.gravity = Vector3.ZERO
+			jet.lifetime = 60.0
+			jet.emitting = true
+		jet.visible = true
 	omni = OmniLight3D.new()
 	omni.position = Vector3(0, 60, 0)
 	omni.omni_range = 420.0

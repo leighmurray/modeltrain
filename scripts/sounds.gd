@@ -160,7 +160,7 @@ var horn_level := 0.0
 
 
 func _ready() -> void:
-	for id in ["simmer", "jet", "roar", "run_5", "run_10", "rolling", "brakes", "scrape", "whistle_hold", "clunk", "notch", "chime", "aero", "band", "telephone", "grip", "drawer_open", "drawer_shut", "digging", "turntable", "rain", "wind", "thunder", "guard_whistle", "door", "pry", "coal", "crate", "splash", "offer", "refuse", "crash", "buffers_0", "buffers_1", "impact_0", "impact_1", "impact_2"]:
+	for id in ["simmer", "jet", "roar", "run_5", "run_10", "rolling", "brakes", "scrape", "whistle_hold", "clunk", "notch", "chime", "aero", "grind", "band", "telephone", "grip", "drawer_open", "drawer_shut", "digging", "turntable", "rain", "wind", "thunder", "guard_whistle", "door", "pry", "coal", "crate", "splash", "offer", "refuse", "crash", "buffers_0", "buffers_1", "impact_0", "impact_1", "impact_2"]:
 		bank[id] = load(AUDIO + id + ".wav")
 	for i in 4:
 		for l in ["slow", "mid"]:
@@ -171,7 +171,7 @@ func _ready() -> void:
 			bank["%s_%d" % [row[0], i]] = load(AUDIO + "%s_%d.wav" % [row[0], i])
 	for i in 3:
 		bank["joint_%d" % i] = load(AUDIO + "joint_%d.wav" % i)
-	for id in ["simmer", "jet", "roar", "run_5", "run_10", "rolling", "brakes", "scrape", "digging", "turntable", "rain", "wind", "whistle_hold"]:
+	for id in ["simmer", "jet", "roar", "run_5", "run_10", "rolling", "brakes", "scrape", "digging", "turntable", "rain", "wind", "whistle_hold", "aero", "grind"]:
 		var s: AudioStreamWAV = bank[id]
 		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		s.loop_begin = 0
@@ -225,6 +225,7 @@ func run_wheels(railway, near_at: Callable, delta: float) -> void:
 			continue
 		var here: float = near_at.call(t.cars[t.cars.size() / 2].body.global_position)
 		var amount := smoothstep(0.0, 26.0, v)
+		here += 5.0 * smoothstep(0.3, 1.0, railway.game.grinding.at(t.place(t.length / 2.0)))      # rough rails roar
 		if amount > 0.004 and here - 12.0 + linear_to_db(amount) > roll:
 			roll = here - 12.0 + linear_to_db(amount)
 			fast = v

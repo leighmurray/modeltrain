@@ -50,6 +50,10 @@ const KINDS := {
 		"solid": [[-4.2, 4.2, 1.40, 0.6, 1.9], [-3.1, 1.3, 1.20, 1.9, 4.3], [-2.8, 2.8, 1.0, 0.02, 0.6]]},
 	"jib_runner": {"label": "Crane runner", "front": 4.97, "rear": 4.97, "pivots": [2.95, -2.95], "axles": [2.95, 0.0, -2.95], "half": 4.4, "mass": 11.0, "skin": "PillarRed", "colour": "7a1410",
 		"solid": [[-4.4, 4.4, 1.36, 0.9, 2.1], [-3.5, 3.5, 1.0, 0.02, 0.9]]},
+	"grinding_coach": {"label": "Rail grinder", "front": 7.67, "rear": 7.67, "pivots": [4.95, -4.95], "axles": [6.15, 3.75, -3.75, -6.15], "half": 7.0, "mass": 42.0, "skin": "Paint", "colour": "8a6a2a",
+		"solid": [[-7.0, 7.0, 1.5, 1.05, 3.8], [-6.9, 6.9, 1.0, 3.8, 4.25], [-6.4, 6.4, 1.05, 0.3, 1.05]]},
+	"water_tank": {"label": "Water carrier", "front": 4.87, "rear": 4.87, "pivots": [2.15, -2.15], "axles": [2.95, 1.35, -1.35, -2.95], "half": 4.2, "mass": 38.0, "skin": "TankPaint", "colour": "8b9093",
+		"solid": [[-4.2, 4.2, 1.38, 1.0, 1.5], [-4.0, 4.0, 1.34, 1.5, 2.95], [-2.9, 2.9, 1.34, 2.95, 3.7], [-3.5, 3.5, 1.0, 0.02, 1.0]]},
 	"brake_van": {"label": "Brake van", "front": 4.77, "rear": 4.77, "pivots": [2.8, -2.8], "axles": [2.8, -2.8], "half": 4.2, "mass": 16.0, "skin": "BrakeGrey", "colour": "56656f",
 		"number": [1.05, 2.215, 1.312, 0.0068], "solid": [[-4.25, 4.25, 1.38, 1.0, 2.6], [-0.9, 4.25, 1.35, 2.6, 4.0], [-4.25, -0.9, 1.35, 3.6, 4.0], [-3.3, 3.3, 1.0, 0.02, 1.0]]},
 }
@@ -58,6 +62,7 @@ const KINDS := {
 const SETS := {
 	"plough": {"label": "Snowplough train", "about": "clears the line", "picture": "snowplough", "cars": [["snowplough", ""], ["loco", "26272b"], ["snowplough", "", -1]]},
 	"ballast": {"label": "Ballast train", "about": "mends the track", "picture": "ballast_hopper", "cars": [["saddle", "26272b"], ["ballast_hopper", ""], ["ballast_hopper", ""], ["brake_van", ""]]},
+	"grind": {"label": "Rail grinding train", "about": "smooths the rails", "picture": "grinding_coach", "cars": [["loco", "26272b"], ["water_tank", ""], ["grinding_coach", ""]]},
 	"breakdown": {"label": "Breakdown train", "about": "goes to crashes", "picture": "steam_crane", "cars": [["jib_runner", ""], ["steam_crane", ""], ["van", "8c1a14"], ["loco", "26272b"]]},
 }
 
@@ -69,7 +74,7 @@ var colour := ""            # paint, as a hex string
 var load := {}              # what a wagon carries: { "cargo", "job" }
 var riders := {}            # who is in a coach: destination -> how many
 var crew := false           # an engine driven by its own crew
-var duty := ""              # what it is on call for: "plough", "ballast" or "breakdown"
+var duty := ""              # what it is on call for: "plough", "ballast", "breakdown" or "grind"
 var home := Vector2.INF     # the end of the road where it waits for that
 var called := false         # and whether it is out on a call
 var kind := ""

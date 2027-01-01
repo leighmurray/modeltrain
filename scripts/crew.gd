@@ -153,6 +153,8 @@ func orders(t) -> String:
 		return "Clearing the snow" if game.weather.snow > 0.05 else "Waiting for the snow"
 	if t.cars.any(func(c): return c.kind == "ballast_hopper"):
 		return "Mending the track"
+	if t.cars.any(func(c): return c.kind == "grinding_coach"):
+		return "Grinding the rails smooth"
 	if t.cars.any(func(c): return c.kind == "steam_crane"):
 		return "On call for breakdowns"
 	if t.cars.any(func(c): return c.spec.has("carries")):
@@ -855,6 +857,44 @@ func _behind(t, front: bool) -> float:
 	return most
 
 
+## The trains that are all standing waiting for one another, or []. This one may be among them, or waiting behind them.
+func _ring(t) -> Array:
+	var all := [t]
+	var at = t
+	for i in 6:
+		var e = _driver(at)
+		if e == null or not state.has(e) or absf(at.speed) > 0.1 or state[e].may.size() < 3 or state[e].hold >= 0:
+			return []
+		at = state[e].may[2] if state[e].may[2] != null else state[e].wait_for
+		if at == null or not at in game.railway.trains:
+			return []
+		if at == t:
+			return all if all.size() > 1 else []
+		if at in all:
+			return all.slice(all.find(at))        # this train is only behind it
+		all.append(at)
+	return []
+
+
+## How much clear line it has to set back into, as far as it matters.
+func _room_behind(t) -> float:
+	var e = _driver(t)
+	var back := _behind(t, signf(e.reverser) * e.face > 0.0)
+	return back if back >= 25.0 else -1.0
+
+
+## Of two trains in a ring, should `a` back out of it sooner than `b`? They take turns, or the one with the most room would
+## be sent back for ever and never get its work done; between equals, it is the one with more room.
+func _sooner(a, b) -> bool:
+	var room := [_room_behind(a), _room_behind(b)]
+	if (room[0] < 25.0) != (room[1] < 25.0):
+		return room[1] < 25.0
+	var gave := [state[_driver(a)].get("gave", 0), state[_driver(b)].get("gave", 0)]
+	if gave[0] != gave[1]:
+		return gave[0] < gave[1]
+	return room[0] > room[1] if absf(room[0] - room[1]) > 0.1 else a.cars[0].id < b.cars[0].id
+
+
 ## Standing with something in the way. Is it for us to turn back?
 func _give_way(e, t, s: Dictionary, front: bool, may: Array) -> bool:
 	if may[1] == "tide":                          # it will go out again
@@ -872,6 +912,19 @@ func _give_way(e, t, s: Dictionary, front: bool, may: Array) -> bool:
 	# waiting for the next, and whoever has clear line behind should back out of it
 	if patience > 30.0 and state.keys().any(func(o): return o != e and o.train != null and state[o].stuck > 25.0 and state[o].may.size() > 2 and state[o].may[2] == t):
 		patience = 30.0
+	if s.stuck > 7.0 and patience > 7.0:
+		var ring := _ring(t)
+		if not ring.is_empty():
+			if not t in ring:                     # only if it is hemming them in, and none of them can move until it does
+				if ring.any(func(o): return _room_behind(o) >= 25.0):
+					ring = []
+			elif s.stuck < 20.0 and ring.any(func(o): return o != t and _sooner(o, t)):
+				return false                      # somebody else should be the one, if it is ready to
+		if not ring.is_empty():
+			patience = 7.0
+			if s.stuck >= patience and _room_behind(t) >= 25.0:
+				s.gave = s.get("gave", 0) + 1
+				return true
 	if s.stuck < patience:
 		return false
 	var mine := _behind(t, front)
@@ -902,6 +955,9 @@ func _goals(t) -> Array:
 		if e.duty == "ballast":
 			var worst: Array = game.upkeep.worst(ENOUGH)
 			return [worst] if not worst.is_empty() else []
+		if e.duty == "grind":
+			var rough: Array = game.grinding.goal(t)
+			return [rough] if not rough.is_empty() else []
 	var heap: Dictionary = game.alpine.heap
 	if not heap.is_empty() and t.cars.any(func(c): return c.kind == "snowplough"):
 		return [[heap.edge, heap.along]]
@@ -1037,11 +1093,14 @@ func _wanted(e) -> bool:
 			return game.railway.is_wrecked()
 		"ballast":
 			return not game.upkeep.worst(ENOUGH if e.called else 0.9).is_empty()
+		"grind":
+			return game.grinding.due(e.called)
 	return false
 
 
 const ENOUGH := 0.65          # wear that the ballast train goes looking for; it mends less than that in passing
-const CALLS := {"plough": "The snowplough has been called out", "breakdown": "The breakdown train has been called out", "ballast": "The ballast train is going out to mend the track"}
+const CALLS := {"plough": "The snowplough has been called out", "breakdown": "The breakdown train has been called out", "ballast": "The ballast train is going out to mend the track",
+	"grind": "The rail grinder is going out"}
 
 
 ## Waiting at home until there is a call. True while it should stand still.
@@ -1212,7 +1271,7 @@ func _drive(e, t, delta: float, think: bool) -> void:
 		stopping = true
 	elif absf(t.speed) > 1.0:
 		s.linger = 0.0
-	var cap := minf(PACE, game.upkeep.pace(t, front))
+	var cap := minf(PACE, minf(game.upkeep.pace(t, front), game.grinding.pace(t, front)))
 	var pace := minf(cap, sqrt(maxf(0.0, room - 0.3) * 5.0))
 	var v := absf(t.speed)
 	if pace >= 0.4:

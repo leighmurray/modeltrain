@@ -270,7 +270,8 @@ func _need(into: Vector2i, t, first := true, been := []) -> Array:
 			rest = [[[chain_of[q.x], _out_of(q)]], null]      # nothing else beyond but this
 		if rest[0] != null:
 			return [mine + rest[0], null]
-		by = rest[1]
+		if rest[1] != null:                     # one way may be a dead end, but there is somebody in the other
+			by = rest[1]
 	return [null, by]
 
 

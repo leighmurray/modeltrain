@@ -35,6 +35,7 @@ const City = preload("res://scripts/city.gd")
 const Stories = preload("res://scripts/stories.gd")
 const Settings = preload("res://scripts/settings.gd")
 const Upkeep = preload("res://scripts/upkeep.gd")
+const Grinding = preload("res://scripts/grinding.gd")
 const Clouds = preload("res://scripts/clouds.gd")
 const Water = preload("res://scripts/water.gd")
 const Tunnels = preload("res://scripts/tunnels.gd")
@@ -77,6 +78,7 @@ var people: Passengers
 var water: ShaderMaterial
 var stories: Stories
 var upkeep: Upkeep
+var grinding: Grinding
 var supply: Water
 var clouds: Clouds
 var alpine: Alpine
@@ -224,6 +226,9 @@ func _ready() -> void:
 	upkeep = Upkeep.new()
 	add_child(upkeep)
 	upkeep.setup(self)
+	grinding = Grinding.new()
+	add_child(grinding)
+	grinding.setup(self)
 	stories = Stories.new()
 	add_child(stories)
 	stories.setup(self)
@@ -514,6 +519,7 @@ func take_table(b: Vector2i) -> void:
 func _lay_out(which: String) -> void:
 	_clear_trains()
 	upkeep.reset()
+	grinding.reset()
 	supply.reset()
 	alpine.reset()
 	flying.reset()
@@ -637,7 +643,7 @@ func start_again(which: String) -> void:
 func to_dict() -> Dictionary:
 	return {"version": 1, "hill": has_hill(), "land": land.to_dict(), "plan": plan.to_dict(), "scenery": scenery.to_dict(),
 		"railway": railway.to_dict(), "current": current, "evening": evening_on, "consoles": wanted.duplicate(),
-		"jobs": jobs.to_dict(), "weather": weather.to_dict(), "upkeep": upkeep.to_dict(), "tide": tide.to_dict(), "hour": life.hour, "ticking": life.ticking, "tilt_shift": tilt_shift, "stop_motion": stop_motion, "motion": motion, "show_rate": show_rate}
+		"jobs": jobs.to_dict(), "weather": weather.to_dict(), "upkeep": upkeep.to_dict(), "grinding": grinding.to_dict(), "made": 1, "tide": tide.to_dict(), "hour": life.hour, "ticking": life.ticking, "tilt_shift": tilt_shift, "stop_motion": stop_motion, "motion": motion, "show_rate": show_rate}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -704,6 +710,7 @@ func from_dict(d: Dictionary) -> void:
 	jobs.from_dict(d.get("jobs", {}))
 	life.reset()
 	upkeep.from_dict(d.get("upkeep", {}))
+	grinding.from_dict(d.get("grinding", {}))
 	tide.reset()
 	tide.from_dict(d.get("tide", {}))
 	supply.reset()
@@ -715,6 +722,8 @@ func from_dict(d: Dictionary) -> void:
 	show_rate = d.get("show_rate", false)
 	life.ticking = d.get("ticking", false)
 	weather.from_dict(d.get("weather", {}))
+	if d.get("made", 0) < 1 and Airfield.PLACE in land.boards:      # from before there was a rail grinder
+		Airfield.bring_grinder(self)
 
 
 func _clear_trains() -> void:
@@ -1045,6 +1054,8 @@ func make_vehicle(kind: String, number := 0, colour := ""):
 	if v.kind == "coach":
 		for x in [-5.0, 0.0, 5.0]:
 			_lamp(n, Vector3(x, 3.5, 0), 6.0, 2.6)
+	if v.kind == "grinding_coach":
+		_lamp(n, Vector3(0, 3.5, 0), 9.0, 2.2)
 	if v.kind == "snowplough":                 # its cast plates
 		for s in [-1.0, 1.0]:
 			for row in [["SNOW PLOUGH", 2.3, 0.0040, "Plate"], ["", 2.05, 0.0054, "Number"]]:
@@ -1275,6 +1286,7 @@ func _pose(t, j: int) -> void:
 	var high: float = t.place(o - car.face * car.spec.pivots[0]).y
 	var low: float = t.place(o - car.face * car.spec.pivots[1]).y
 	var place := Transform3D(Basis(Vector3.UP, -body) * Basis(Vector3.BACK, atan2(high - low, f.distance_to(r))), Vector3(mid.x, plan.rail_top + (high + low) / 2.0, mid.y))
+	place.origin -= place.basis.x * (car.spec.pivots[0] + car.spec.pivots[1]) / 2.0      # many have their wheels further to one end
 	# Vehicles lean out of a curve and dip on their springs when they are jolted.
 	place.basis = place.basis * Basis(Vector3.RIGHT, _lean(t, j) * car.face) * Basis(Vector3.BACK, -car.shift * car.face * 0.03)
 	if car.lift < 1.0:
@@ -1383,6 +1395,7 @@ func _props(delta: float) -> void:
 	life.run(delta)
 	stories.run(delta)
 	upkeep.run(delta)
+	grinding.run(delta)
 	supply.run(delta)
 	alpine.run(delta)
 	flying.run(delta)
