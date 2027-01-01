@@ -90,6 +90,12 @@ regulator shut beside a water tower or a water crane (both are under **Build > R
 tank. Crews see to it themselves. If you are driving and let it run dry, the steam goes and the engine stands still: press
 **Call for help**, and a rescue engine comes up, couples on, hauls you to water and goes again.
 
+## Diesels
+
+The green shunter and the streamlined railcar burn oil, so they want no water. Their lever is a throttle, the reverser only says which way,
+and the gears change by themselves: listen for the engine dropping back each time. The first dial shows how fast it is turning. The railcar
+carries passengers, has a cab at each end, and sounds two notes on its horns.
+
 ## Seasons and weather
 
 The tables stand in an attic, a garden shed or a spare room (**Options > World > Room**). Daylight comes in by the windows, the clock on the wall
@@ -131,6 +137,7 @@ hard into the buffer stops. The limits are the constants at the top of `scripts/
     python tools/build_models.py    # vehicles, buildings, trees; also writes tools/models.blend
     python tools/instruments.py     # gauge faces and brass plate
     python tools/water.py           # the splash
+    python tools/diesel.py          # the diesels and their horns, made from nothing
     python tools/audio.py           # sounds, from the recordings in tools/recordings (needs ffmpeg)
     python tools/build_layout.py    # track, terrain, ballast, grass
 

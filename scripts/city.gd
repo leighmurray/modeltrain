@@ -176,10 +176,10 @@ static func _plant(game, r: RandomNumberGenerator, kind: String, p: Vector2, sca
 	game.scenery.add(kind, p.x, p.y, r.randf() * TAU, {"scale": scale * r.randf_range(0.8, 1.15), "tint": Color(r.randf_range(0.85, 1.2), r.randf_range(0.85, 1.1), r.randf_range(0.75, 1.05))})
 
 
-## An express to stand under the roof.
+## The milk, the parcels and some coal for the city. Half of the working trains carry goods, and half people.
 static func trains(game) -> void:
 	var hit: Array = game.plan.nearest(Vector2(510, ROWS[2]), 1.0)
 	var way: int = -1 if game.plan.heading(hit[1], hit[2]).x > 0.0 else 1        # ready to leave
 	var at: float = hit[2] if way > 0 else game.plan.edges[hit[1]].len - hit[2]
-	game._add_train([["hall", 49], ["hall_tender", 0], ["coach", 7, "641519"], ["coach", 8, "641519"]], hit[1], way, at)
+	game._add_train([["saddle", 7], ["tank_wagon", 31], ["van", 24], ["open_wagon", 14]], hit[1], way, at)
 	game.railway.trains[-1].cars[0].crew = true

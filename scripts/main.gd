@@ -1069,7 +1069,7 @@ func make_vehicle(kind: String, number := 0, colour := ""):
 		elif id.begins_with("Coupling") or id.begins_with("Connecting") or id.begins_with("Crosshead"):
 			v.rods[id.get_slice("_", 0).get_slice(".", 0)] = [m, m.position]
 	v.bogies.sort_custom(func(a, c): return a.position.x > c.position.x)
-	if v.kind == "coach":
+	if v.kind in ["coach", "railcar"]:
 		for x in [-5.0, 0.0, 5.0]:
 			_lamp(n, Vector3(x, 3.5, 0), 6.0, 2.6)
 	if v.kind == "grinding_coach":
@@ -1098,8 +1098,9 @@ func make_vehicle(kind: String, number := 0, colour := ""):
 			l.name = "Number3"
 		if v.spec.has("name"):
 			_nameplates(n, v.spec.name)
-		_lamp(n, v.spec.lamps[0] + Vector3(1.6, -1.6, 0), 10.0, 1.6)
-		_lamp(n, v.spec.cab, 3.2, 3.0, Color("ff7a33"))
+		if not v.is_diesel:
+			_lamp(n, v.spec.lamps[0] + Vector3(1.6, -1.6, 0), 10.0, 1.6)
+		_lamp(n, v.spec.cab, 3.2, 3.0 if not v.is_diesel else 1.2, Color("ff7a33") if not v.is_diesel else Color("ffd9a0"))
 		_fit_headlamps(v, n)
 		v.fire = OmniLight3D.new()
 		v.fire.position = v.spec.cab + Vector3(1.2, 2.3, 0)
@@ -1213,7 +1214,7 @@ func _tunnel_smoke(delta: float) -> void:
 	for e in engines:
 		if depth(e.body.global_position) > 2.0:
 			fug_at = tunnels.which(e.body.global_position)
-			feed += 0.05 + 0.42 * e.effort()
+			feed += (0.05 + 0.42 * e.effort()) * (0.2 if e.is_diesel else 1.0)
 	fug = clampf(fug + (feed - 0.10 * fug - 0.012) * delta, 0.0, 1.0)
 
 ## A burst of ballast dust, moved to wherever something lands.
@@ -1476,7 +1477,7 @@ func _process(delta: float) -> void:
 		var dim := smoothstep(-0.5, 10.0, depth(e.body.global_position))
 		var now := Time.get_ticks_msec() * 0.001
 		_light_engine(e, dim)
-		e.fire.visible = dim > 0.01 and not e.wrecked
+		e.fire.visible = dim > 0.01 and not e.wrecked and not e.is_diesel
 		e.fire.light_energy = dim * (30.0 + 5.0 * sin(now * 11.0) * sin(now * 4.3))
 	_tunnel_smoke(delta)
 	gloom = lerpf(gloom, smoothstep(2.0, 16.0, depth(engine().body.global_position)), 1.0 - exp(-delta * 5.0))
@@ -1535,8 +1536,11 @@ func _place_camera(delta: float) -> void:
 			# Leaning out of the cab, looking along the boiler.
 			var node := loco
 			var side := 1.0 if e.reverser >= 0.0 else -1.0
-			eye = node.to_global(e.spec.eye)
-			target = node.to_global(e.spec.eye + Vector3(14.0 * side, -1.0, 0))
+			var at: Vector3 = e.spec.eye
+			if e.spec.has("both"):            # a cab at each end, and the driver is in the leading one
+				at = Vector3(at.x * side, at.y, at.z * side)
+			eye = node.to_global(at)
+			target = node.to_global(at + Vector3(14.0 * side, -1.0, 0))
 			fov = 58.0
 		_:
 			eye = target + _orbit()
@@ -1702,7 +1706,7 @@ func reverse() -> void:
 
 func _notch(by: float) -> void:
 	var t = engine()
-	var to := clampf(snappedf(t.reverser + by, 0.2), -1.0, 1.0)
+	var to := clampf(snappedf(t.reverser + by, 0.2), -1.0, 1.0) if not t.is_diesel else clampf(signf(t.reverser) + signf(by), -1.0, 1.0)
 	if to != t.reverser:
 		take_over()
 		t.reverser = to

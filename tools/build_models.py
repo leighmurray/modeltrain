@@ -5539,6 +5539,386 @@ def m_snowplough(c):
         wheelset(c, f"Axle{i}", x, .53, 10, "Wheel")
 
 
+# --- diesels ---------------------------------------------------------------
+
+def m_shunter(c):
+    """After the Drewry 0-6-0 diesel shunters of 1952 to 1961 (later Class 04), from photographs of D2246 at Buckfastleigh.
+    26 ft 0½ in over the buffers, 12 ft 1½ in high, a wheelbase of 9 ft and wheels of 3 ft 6 in fix the scale. The middle wheel
+    is at the origin. The engine drives a shaft below the cab, and that the wheels, by rods."""
+    p = Part(c, "Body")
+    F, B, Z, W = 3.55, -4.22, 1.42, 1.43  # the buffer beams, the running plate, and half the width
+    R, JACK = .613, -2.86
+    for y in (-.56, .56):
+        p.box("Black", B + .1, F, y - .04, y + .04, .62, Z - .05, .01)
+    p.box("Black", B, F, -W, W, Z - .05, Z, .01)
+    for x, d in ((F, 1), (B, -1)):  # deep plates behind the buffers
+        buffers(p, x, d, 1.2, "Red", W)
+        p.box("Red", *sorted((x, x + d * .12)), -W, W, .6, Z + .06, .015)
+        p.rivets("Red", [(x + d * .12, y, z) for y in span(-1.32, 1.32, .22) for z in (.68, 1.4)], (d, 0, 0), .016)
+        p.box("Red", *sorted((x + d * .115, x + d * .14)), -.3, .3, .92, 1.44, .01)
+    # the bonnet: round-shouldered, its sides all doors with louvres pressed in them
+    BW, x0, x1, top, q = .80, -.92, 2.98, 3.22, .24
+    hood = [(-BW, Z), (BW, Z)] + [(BW - q + q * math.cos(t), top - q + q * math.sin(t)) for t in span(0, PI / 2, PI / 14)]
+    hood += [(-BW + q + q * math.cos(t), top - q + q * math.sin(t)) for t in span(PI / 2, PI, PI / 14)]
+    p.prism("Paint", hood, x0, x1, "x", 0, 40)
+    doors = span(x0 + .06, x1 - .1, .93)
+    for s in (-1, 1):
+        o = s * BW
+        for a, b in zip(doors, doors[1:]):
+            p.box("Paint", a + .025, b - .025, *sorted((o, o + s * .018)), Z + .12, 2.92, .008)
+            for e, g in ((a + .09, (a + b) / 2 - .04), ((a + b) / 2 + .04, b - .09)):  # two rows of louvres to a door
+                for z in span(1.98, 2.72, .082):
+                    p.prism("Paint", [(s * (BW + .012), z + .055), (s * (BW + .055), z + .01), (s * (BW + .055), z), (s * (BW + .012), z)], e, g, "x")
+                    p.box("Groove", e + .01, g - .01, *sorted((o + s * .018, o + s * .021)), z - .018, z + .001, 0)
+            p.box("Steel", b - .085, b - .055, *sorted((o + s * .018, o + s * .05)), 1.72, 1.86, .008)
+            for z in (1.66, 2.84):
+                p.box("Black", a + .02, a + .09, *sorted((o + s * .01, o + s * .03)), z, z + .04, .004)
+        p.tube("Black", [(x0 + .1, s * (BW + .1), 3.02), (x1 - .1, s * (BW + .1), 3.02)], .02, 8)
+        for x in span(x0 + .2, x1 - .2, 1.15):
+            p.tube("Black", [(x, s * (BW - .03), 3.0), (x, s * (BW + .1), 3.02)], .016, 6)
+        # boxes for sand and batteries along the running plate
+        p.box("Paint", 2.16, 2.86, *sorted((s * .9, s * 1.33)), Z, 1.86, .03)
+        p.cyl("Black", (2.66, s * 1.12, 1.88), .09, .05, "z", seg=16, bevel=.01)
+        p.box("Paint", -.72, .32, *sorted((s * .9, s * 1.33)), Z, 1.78, .03)
+        for x in (-.55, .15):
+            p.box("Steel", x - .03, x + .03, *sorted((s * 1.33, s * 1.35)), 1.56, 1.68, .006)
+        p.tube("Black", [(2.5, s * 1.05, Z), (2.3, s * .95, .9), (2.14, s * .87, .3)], .02, 6)
+    # seams over the top, and the lids of the filler and the water
+    for x in doors[1:-1]:
+        seam = [(BW - q + (q + .004) * math.cos(t), top - q + (q + .004) * math.sin(t)) for t in span(0, PI / 2, PI / 14)]
+        p.tube("Groove", [(x, BW + .004, 2.95)] + [(x, y, z) for y, z in seam] + [(x, -y, z) for y, z in seam[::-1]] + [(x, -BW - .004, 2.95)], .008, 4)
+    p.lathe("Paint", (2.62, 0, top), [(.16, -.02), (.16, .05), (.18, .06), (.18, .1), (0, .12)], "z", 24)
+    p.lathe("Paint", (-.3, -.35, top), [(.11, -.02), (.11, .05), (.13, .06), (.13, .09), (0, .1)], "z", 20)
+    # the radiator: a cast surround, black gauze in front of the tubes, and a lamp over it
+    def ring(w, z0, z1, r):
+        return [(w - r + r * math.cos(t), z1 - r + r * math.sin(t)) for t in span(0, PI / 2, PI / 14)] + \
+               [(-w + r + r * math.cos(t), z1 - r + r * math.sin(t)) for t in span(PI / 2, PI, PI / 14)] + [(-w, z0), (w, z0)]
+    p.prism("Paint", ring(BW + .05, Z, top + .05, .28), x1 - .06, x1 + .2, "x", .02)
+    p.prism("Groove", ring(BW - .1, 1.62, top - .09, .2), x1 + .195, x1 + .206, "x", 0)
+    for y in span(-BW + .15, BW - .15, .062):
+        hi = top - .11 - max(0, abs(y) - (BW - .3)) * .9
+        p.box("Iron", x1 + .204, x1 + .224, y - .009, y + .009, 1.64, hi, 0)
+    for z in span(1.7, top - .17, .09):
+        w = BW - .12 - max(0, z - (top - .29)) * .8
+        p.box("Iron", x1 + .222, x1 + .234, -w, w, z - .008, z + .008, 0)
+    p.cyl("Black", (x1 + .1, 0, top + .1), .04, .12, "z", seg=10)
+    p.cyl("Black", (x1 + .1, 0, top + .27), .15, .24, "x", seg=24, bevel=.03)
+    p.lathe("Steel", (x1 + .22, 0, top + .27), [(.12, 0), (.155, 0), (.155, .03), (.12, .03)], "x", 24)
+    # the exhaust: a tall cone, narrowing upwards
+    p.lathe("Black", (2.2, .36, top), [(.25, -.04), (.25, .02), (.2, .04), (.18, .1), (.1, 1.02), (.115, 1.03), (.115, 1.07), (.085, 1.07), (.085, .8), (0, .8)], "z", 28, 45)
+    # the cab, down to the running plate, with a door each side at the back
+    C0, C1, E = -3.72, -.92, 3.68
+    for s in (-1, 1):
+        o = s * W
+        y = sorted((s * (W - .05), o))
+        side = [(C0, Z), (C1, Z), (C1, E), (C0, E)]
+        wins = ((-3.5, -2.82), (-2.5, -1.18))  # in the door, and ahead of it
+        p.box("Paint", C0, C1, *y, Z - .3, 2.6, .008)
+        p.box("Paint", C0, C1, *y, 3.42, E, .006)
+        es = [C0] + [v for w in wins for v in w] + [C1]
+        for a, b in zip(es[::2], es[1::2]):
+            p.box("Paint", a, b, *y, 2.58, 3.44, .006)
+        for a, b in wins:
+            frame(p, "Paint", a, b, 2.59, 3.43, *sorted((s * (W - .05), s * (W + .006))), .12, .045)
+            p.box("Glass", a + .03, b - .03, *sorted((s * (W - .03), s * (W - .025))), 2.62, 3.4, 0)
+        p.box("Paint", -1.86, -1.82, *sorted((s * (W - .03), s * (W + .004))), 2.6, 3.42, .004)  # the sliding light
+        for x in (-3.6, -2.7):
+            p.box("Groove", x - .008, x + .008, *sorted((o, o + s * .004)), Z + .03, 3.6, 0)
+        p.box("Groove", -3.6, -2.7, *sorted((o, o + s * .004)), Z + .03, Z + .046, 0)
+        p.tube("Steel", [(-2.84, o, 2.28), (-2.84, o + s * .06, 2.28), (-2.97, o + s * .06, 2.28)], .016, 6)
+        for x in (-3.67, -2.62):
+            p.tube("Steel", [(x, o, Z + .2), (x, o + s * .07, Z + .23), (x, o + s * .07, 3.1), (x, o, 3.13)], .02, 6)
+        for z in (.5, .92):  # steps
+            p.box("Black", -3.5, -2.8, *sorted((s * 1.08, s * 1.46)), z, z + .04, .008)
+        for x in (-3.5, -2.82):
+            p.box("Black", x, x + .03, *sorted((s * 1.1, s * 1.16)), .5, Z - .05, .004)
+        p.box("Black", F - .5, F - .06, *sorted((s * 1.1, s * 1.44)), .62, .66, .008)  # and the shunter's, in front
+        for x in (F - .5, F - .09):
+            p.box("Black", x, x + .03, *sorted((s * 1.1, s * 1.15)), .64, Z - .05, .004)
+        p.box("Black", -2.4, F - .02, *sorted((s * (W - .05), s * W)), Z - .17, Z, .008)  # the valance
+        p.box("Black", B + .02, C0, *sorted((s * (W - .05), s * W)), Z - .17, Z, .008)
+        for a, b in ((F - .1, F - .1), ):  # a rail for whoever rides on the step
+            p.tube("Steel", [(a, s * 1.36, Z), (b, s * 1.36, 2.3), (b - .3, s * 1.36, 2.36), (b - .42, s * 1.36, Z + .05)], .02, 8)
+        p.tube("Black", [(-.72, s * 1.2, 1.15), (1.9, s * 1.2, 1.15)], .05, 10)  # air pipes, and a reservoir
+        p.cyl("Black", (.79, s * .98, 1.14), .13, 1.0, "x", seg=18, bevel=.03)
+    for x in (C0, C1 - .05):
+        low = Z if x < -2 else top - .3
+        p.box("Paint", x, x + .05, -W + .03, W - .03, low, 2.55 if x < -2 else 2.66, .006)
+        p.box("Paint", x, x + .05, -.13 if x < -2 else -.2, .13 if x < -2 else .2, 2.5, 3.66, .006)
+        for s in (-1, 1):
+            p.box("Paint", x, x + .05, *sorted((s * .82, s * (W - .03))), Z, 2.68, .006)
+            a, b = (.13, 1.24) if x < -2 else (.2, 1.28)
+            z = 2.53 if x < -2 else 2.64
+            p.box("Paint", x, x + .05, *sorted((s * b, s * (W - .03))), 2.5, 3.66, .006)
+            t = [(y_, zz) for y_, zz in ((a, z), (b, z), (b, 3.5), (a, 3.58))]
+            n = []
+            for i, (u, v) in enumerate(t):  # a window with round corners: its frame
+                (pu, pv), (nu, nv) = t[i - 1], t[(i + 1) % 4]
+                for k in span(0, 1, .167):
+                    d0, d1 = (1 - k) ** 2 * .17, k * k * .17
+                    l0, l1 = math.hypot(pu - u, pv - v), math.hypot(nu - u, nv - v)
+                    n.append((s * (u + (pu - u) / l0 * d0 + (nu - u) / l1 * d1), v + (pv - v) / l0 * d0 + (nv - v) / l1 * d1))
+            for e in (-.012, .062):
+                p.tube("Black", [(x + e, *v) for v in n + n[:1]], .026, 6)
+            p.prism("Glass", n, x + .02, x + .026, "x")
+            p.tube("Black", [(x + (.07 if x > -2 else -.02), s * .72, 3.5), (x + (.09 if x > -2 else -.04), s * .5, 2.9)], .012, 5)
+        p.prism("Paint", under_roof(W - .03, W + .03, E, .42, 3.5), x, x + .05)
+    p.prism("Paint", arch(W + .04, E, .42, .05, 30), C0 - .16, C1 + .2, sharp=30)
+    for s in (-1, 1):
+        p.tube("Paint", [(C0 - .16, s * (W + .02), E + .01), (C1 + .2, s * (W + .02), E + .01)], .028, 6)
+    p.box("Paint", -2.75, -1.85, -.42, .42, 4.1, 4.17, .02)  # a ventilator in the roof
+    p.lathe("Brass", (C1 + .12, .5, 4.0), [(.03, 0), (.035, .2), (.05, .3), (.1, .38), (.085, .385), (.03, .3), (0, .3)], "x", 18, 60)  # the horn
+    p.box("Black", C1 + .1, C1 + .22, .46, .54, 3.9, 4.0, .006)
+    p.box("Wood", C0 + .05, C1 - .05, -W + .06, W - .06, Z, Z + .05, .004)
+    # inside: the desk, its dials and the seat
+    p.box("CabBlack", -1.5, -1.0, -.62, .62, Z, 2.56, .04)
+    for y in (-.32, 0, .32):
+        p.cyl("Steel", (-1.5, y, 2.36), .11, .05, "x", seg=18, bevel=.01)
+        p.cyl("White", (-1.53, y, 2.36), .09, .01, "x", seg=18)
+    p.tube("Steel", [(-1.6, -.45, 2.1), (-1.75, -.45, 2.5)], .03), p.ball("Red", (-1.76, -.45, 2.52), .05)
+    for s in (-1, 1):
+        p.box("Leather", -2.5, -2.05, s * .95 - .22, s * .95 + .22, 2.12, 2.22, .04)
+        p.cyl("Iron", (-2.28, s * .95, 1.8), .05, .66, seg=10)
+    # a lamp on the back of the cab, and lamp irons
+    p.cyl("Black", (C0 - .08, 0, 3.78), .14, .2, "x", seg=22, bevel=.03)
+    p.lathe("Steel", (C0 - .18, 0, 3.78), [(.11, 0), (.145, 0), (.145, -.03), (.11, -.03)], "x", 24)
+    for x in (-1.575, 0, 1.575):
+        for s in (-1, 1):
+            p.box("Black", x + .70, x + .77, s * .86 - .07, s * .86 + .07, .36, .86, .02)
+            p.box("Black", x + .75, x + .79, s * .8 - .03, s * .8 + .03, .6, Z - .05, .006)
+            p.box("Black", x - .16, x + .16, *sorted((s * .6, s * .72)), .4, .86, .01)
+    p.box("Black", -3.3, -2.4, -.5, .5, .5, 1.3, .05)  # the gearbox
+    p.done()
+    xs = (-1.575, 0, 1.575)
+    for i, x in enumerate(xs):
+        wheelset(c, f"Drv{i}", x, R, 9, "WheelPaint", .26, axle=.11)
+    j = Part(c, "Drv3", (JACK, 0, R))  # the shaft, with a crank and its balance weight on each end
+    j.cyl("Steel", (0, 0, 0), .1, 2.0, "y", seg=14)
+    for s in (-1, 1):
+        px, pz = (0, -.26) if s > 0 else (-.26, 0)
+        a = math.atan2(-pz, -px)
+        arm = [(.38 * math.cos(a + t), .38 * math.sin(a + t)) for t in span(-.95, .95, .19)] + \
+              [(px + .15 * math.cos(a + PI + t), pz + .15 * math.sin(a + PI + t)) for t in span(-1.1, 1.1, .3)]
+        j.prism("WheelPaint", arm, *sorted((s * .92, s * 1.02)), "y", .01)
+        j.cyl("Steel", (px, s * 1.1, pz), .075, .26, "y", seg=14, bevel=.012)
+    j.done()
+    for s, n in ((1, "L"), (-1, "R")):
+        r = Part(c, "Coupling" + n, (0, s * 1.11, R))
+        for a, b in ((JACK, xs[0]), (xs[0], 0), (0, xs[2])):
+            r.box("Red", a, b, -.028, .028, -.058, .058, .012)
+            r.box("Groove", a + .2, b - .2, *sorted((s * .027, s * .03)), -.022, .022, 0)
+        for x in (JACK,) + xs:
+            r.cyl("Red", (x, 0, 0), .125, .09, "y", seg=20, bevel=.012)
+            r.cyl("Steel", (x, s * .05, 0), .06, .03, "y", seg=14, bevel=.006)
+        r.done()
+
+
+def m_railcar(c):
+    """After the Great Western's streamlined diesel railcars of 1934, from photographs of No. 4 at York. 63 ft 7 in long, here
+    shortened like the coaches. Its skin is one surface: at every height a plan with rounded ends, which grows longer towards
+    the rails, and over that the roof."""
+    W, WAIST, SILL, HEAD, GUT = 1.55, 2.5, 2.62, 3.46, 3.82
+    END = [(.48, 8.78), (.62, 8.95), (.85, 9.05), (1.15, 9.02), (1.5, 8.84), (1.9, 8.52), (2.25, 8.14), (2.5, 7.84), (2.62, 7.76), (3.46, 7.46), (3.82, 7.24)]
+    FLAT = 6.48  # as far as the sides are straight
+
+    def curve(z):
+        """How far out the end stands at this height: a smooth curve through END."""
+        k = max(0, min(len(END) - 2, sum(z >= e[0] for e in END) - 1))
+        (z0, a), (z1, b) = END[k], END[k + 1]
+        g = lambda i: (END[min(i + 1, len(END) - 1)][1] - END[max(i - 1, 0)][1]) / (END[min(i + 1, len(END) - 1)][0] - END[max(i - 1, 0)][0])
+        h, t = z1 - z0, (z - z0) / (z1 - z0)
+        return a * (1 + 2 * t) * (1 - t) ** 2 + g(k) * h * t * (1 - t) ** 2 + b * t * t * (3 - 2 * t) - g(k + 1) * h * t * t * (1 - t)
+
+    def at(u, v, inn=0.0):
+        """u runs along the side to FLAT, across a joint one long, then round the end for another one; v is the height, and above
+        the gutter, GUT to GUT + 1, over the roof. inn is how far below the skin."""
+        if v <= GUT:
+            z, w, e = v, W - .04 * max(0, 1.5 - v), curve(v)
+            r, n = .8 + 1.35 * max(0, min(1, (WAIST + .1 - v) / 1.4)) ** .8, 3.0
+        else:
+            a = (v - GUT) * PI / 2
+            z, w, e, r, n = GUT + .47 * math.sin(a), W * max(math.cos(a), 0) ** .8, curve(GUT) - 1.5 * (1 - math.cos(a)) ** 1.15, .8 + .3 * (v - GUT), 3.0 - (v - GUT)
+            z -= inn
+        r = min(r, e - FLAT - .02)
+        w, e = max(w - inn, 0), e - inn
+        if u <= FLAT:
+            return Vector((u, w, z))
+        x1 = e - r
+        if u <= FLAT + 1:
+            return Vector((FLAT + (x1 - FLAT) * (u - FLAT), w, z))
+        t = (u - FLAT - 1) * PI / 2
+        return Vector((x1 + r * math.sin(t) ** (2 / n), w * max(math.cos(t), 0) ** (2 / n), z))
+
+    SIDE = [(-3.18, -1.98), (-1.9, -.7), (-.6, .6), (.7, 1.9), (1.98, 3.18), (4.5, 5.44), (5.52, 6.46)]
+    wins = sorted(set(SIDE + [(-b, -a) for a, b in SIDE]))
+    DOOR = (3.42, 4.28)
+    J = FLAT + 1
+    QUARTER, FRONT = (J + .06, J + .44), (J + .5, J + .985)  # the panes at each side of the driver, and before them
+
+    def skin(p, sx, sy, us, vs, mat, keep, inn=0.0):
+        t = bmesh.new()
+        g = [[t.verts.new(Vector((sx * q.x, sy * q.y, q.z))) for q in (at(abs(u), v, inn) for v in vs)] for u in us]
+        for i in range(len(us) - 1):
+            for k in range(len(vs) - 1):
+                if keep((us[i] + us[i + 1]) / 2, (vs[k] + vs[k + 1]) / 2):
+                    q = (g[i][k], g[i + 1][k], g[i + 1][k + 1], g[i][k + 1])
+                    if len({tuple(round(x, 4) for x in v.co) for v in q}) > 2:
+                        t.faces.new(q if (sx * sy > 0) == (inn > 0) else q[::-1])
+        bmesh.ops.remove_doubles(t, verts=t.verts[:], dist=.0004)
+        bmesh.ops.delete(t, geom=[v for v in t.verts if not v.link_faces], context="VERTS")
+        p.take(t, mat, True, False, 42)
+
+    def fine(marks, step):
+        out = [marks[0]]
+        for a, b in zip(marks, marks[1:]):
+            out += span(a, b, step)[1:]
+        return out
+
+    us = fine([0, .6, .7, 1.9, 1.98, 3.18, *DOOR, 4.5, 5.44, 5.52, 6.46, FLAT], .7) + span(FLAT, J, .5)[1:]
+    us += fine([J, *QUARTER, *FRONT, J + 1], .05)[1:]
+    vs = fine([.48, .62, 1.36, 1.795, WAIST, SILL, HEAD, 3.6, GUT], .1)
+
+    def hole(u, v):
+        if (u < 4.36 and v < .62) or (4.36 < u < J and v < 1.36):  # the bogies
+            return True
+        if DOOR[0] < u < DOOR[1] and 1.795 < v < 3.6:
+            return True
+        return SILL < v < HEAD and any(a < u < b for a, b in [w for w in wins if w[0] > -.7] + [QUARTER, FRONT])
+
+    p = Part(c, "Body")
+    us = [u for u in us if not 4.28 < u < 4.5 or True]
+    us = sorted(set(us + [4.36]))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            skin(p, sx, sy, us, vs, "Paint", lambda u, v: v < WAIST and not hole(u, v))
+            skin(p, sx, sy, us, vs, "Cream", lambda u, v: v > WAIST and not hole(u, v))
+            skin(p, sx, sy, us, vs, "Cream", lambda u, v: not hole(u, v) and v > 1.4, .05)
+            skin(p, sx, sy, us, span(GUT, GUT + 1, .07), "LampBody", lambda u, v: True)
+            skin(p, sx, sy, us, span(GUT, GUT + 1, .07), "White", lambda u, v: True, .05)
+            on = lambda u, v, out=.008: (lambda q: (sx * q.x, sy * q.y, q.z))(at(u, v, -out))
+            run = span(0, FLAT, 1.6) + [J] + span(J, J + 1, .06)[1:]
+            for v, r in ((WAIST, .016), (WAIST - .07, .007)):  # gold along the waist, and round the front
+                p.tube("Lining", [on(u, v, .004) for u in run], r, 5)
+            p.tube("RoofGrey", [on(u, GUT, .015) for u in run], .025, 6)
+            # down the corner of the nose, and along above the wheels
+            down = [(J + .62 * ((WAIST - .07 - v) / (WAIST - .57)) ** .75, v) for v in span(WAIST - .08, .5, .03)]
+            for e in (0, .035):
+                p.tube("Lining" if e == 0 else "Groove", [on(u + e, v, .012) for u, v in down], .014, 5)
+            p.tube("Lining", [on(u, 1.44 - (.9 * max(0, (u - J) / .5) ** 1.6), .004) for u in span(0, FLAT, 1.3) + span(FLAT, J, .5)[1:] + span(J, J + .5, .05)[1:]], .012, 5)
+            # the driver's panes, in a polished frame
+            for a, b in (QUARTER, FRONT):
+                m, h = .035, .05
+                glass = bmesh.new()
+                g = [[glass.verts.new(Vector(on(u, v, -.02))) for v in span(SILL, HEAD, .1)] for u in span(a, b, .04)]
+                for i in range(len(g) - 1):
+                    for k in range(len(g[0]) - 1):
+                        q = (g[i][k], g[i + 1][k], g[i + 1][k + 1], g[i][k + 1])
+                        glass.faces.new(q if sx * sy < 0 else q[::-1])
+                p.take(glass, "Glass", True, False, 180)
+                loop = [(u, SILL) for u in span(a + m, b - m, .04)] + [(b - m * .3, SILL + h * .3)] + [(b, v) for v in span(SILL + h, HEAD - h, .1)] + [(b - m * .3, HEAD - h * .3)]
+                loop += [(u, HEAD) for u in span(b - m, a + m, .04)] + [(a + m * .3, HEAD - h * .3)] + [(a, v) for v in span(HEAD - h, SILL + h, .1)] + [(a + m * .3, SILL + h * .3)]
+                p.tube("Steel", [on(u, v, .004) for u, v in loop + loop[:1]], .024, 6)
+            if sy > 0:  # a wiper to the front pane on the driver's side
+                p.tube("Black", [on(J + .8, SILL + .02, .03), on(J + .68, HEAD - .25, .03)], .012, 5)
+            # the edges of the opening over the bogie
+            for a, b in (((4.36, .5), (4.36, 1.36)), ((4.36, 1.36), (J, 1.36)), ((J, 1.36), (J, .5))):
+                p.tube("Paint", [on(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, -.02) for k in span(0, 1, .1)], .03, 6)
+            # the buffers stand clear of the nose on brackets; a shrouded stock and a small head
+            y, z = sy * .98, 1.2
+            p.box("Black", *sorted((sx * 8.3, sx * 8.94)), y - .19, y + .19, z - .2, z + .2, .03)
+            p.lathe("Black", (sx * 8.9, y, z), [(.14, 0), (.14, sx * .2), (.12, sx * .23), (0, sx * .23)], "x", 20)
+            p.lathe("Steel", (sx * 9.1, y, z), [(.06, 0), (.06, sx * .12), (.17, sx * .14), (.175, sx * .18), (.1, sx * .2), (0, sx * .205)], "x", 24)
+            p.cyl("White", on(J + .78, .72, .02), .075, .05, "x", seg=16, bevel=.012)
+        # a lamp low on the nose, and a pair of horns on the roof above the driver
+        x = sx * (curve(1.72) + .02)
+        p.cyl("LampBody", (x - sx * .04, 0, 1.72), .16, .2, "x", seg=24, bevel=.03)
+        p.lathe("Steel", (x + sx * .06, 0, 1.72), [(.115, 0), (.155, 0), (.155, sx * .03), (.115, sx * .03)], "x", 24)
+        p.box("Black", *sorted((sx * 8.75, sx * 9.16)), -.05, .05, 1.02, 1.1, .015)  # a hook that is hardly ever used
+        for y, n in ((.13, 1.0), (-.13, .8)):
+            p.lathe("Steel", (sx * 6.45, y, 4.36), [(.028, 0), (.032, sx * .34 * n), (.05, sx * .5 * n), (.1, sx * .6 * n), (.085, sx * .605 * n), (.028, sx * .5 * n), (0, sx * .5 * n)], "x", 18, 60)
+            p.box("Black", *sorted((sx * 6.44, sx * 6.52)), y - .03, y + .03, 4.24, 4.36, .006)
+    for s in (-1, 1):
+        o = s * W
+        for a, b in wins:
+            frame(p, "Cream", a, b, SILL, HEAD, *sorted((s * (W - .05), s * (W + .004))), .07, .035)
+            p.box("Steel", a + .05, b - .05, *sorted((s * (W - .035), s * (W - .015))), 3.17, 3.19, .003)  # the top slides
+            p.box("Glass", a + .03, b - .03, *sorted((s * (W - .03), s * (W - .025))), SILL + .02, HEAD - .02, 0)
+        for x in (-DOOR[0], DOOR[1]):  # the frame of each doorway
+            a = x - .86 if x > 0 else x - .86
+            for e in (a, x):
+                p.box("Cream", e - .012, e + .012, *sorted((s * (W - .07), s * (W + .002))), WAIST, 3.61, .003)
+                p.box("Groove", e - .008, e + .008, *sorted((s * (W - .07), s * (W + .002))), 1.79, WAIST, 0)
+        # doors: hinged like those of the coaches, in the same places
+        for n, a in ((1, -DOOR[1]), (2, DOOR[0])):
+            d = Part(c, f"Door{n}{'R' if s < 0 else 'L'}", (a, s * W, 0))
+            w, y = .854, sorted((-s * .06, 0))
+            d.box("Paint", .006, w, *y, 1.8, WAIST, .006)
+            d.box("Cream", .006, w, *y, WAIST, SILL + .02, .004)
+            d.box("Cream", .006, w, *y, HEAD - .02, 3.595, .004)
+            d.box("Cream", .006, .1, *y, SILL, HEAD, .004), d.box("Cream", w - .1, w, *y, SILL, HEAD, .004)
+            frame(d, "Cream", .09, w - .09, SILL, HEAD, *sorted((-s * .05, s * .003)), .07, .03)
+            d.box("Glass", .1, w - .1, *sorted((-s * .03, -s * .025)), SILL + .01, HEAD - .01, 0)
+            d.box("Lining", .006, w, *sorted((0, s * .012)), WAIST - .012, WAIST + .012, .003)
+            d.tube("Brass", [(w - .1, 0, 2.2), (w - .1, s * .05, 2.2), (w - .24, s * .05, 2.2)], .016, 6)
+            d.done()
+            p.tube("Brass", [(a + .97, o, 2.0), (a + .97, o + s * .06, 2.03), (a + .97, o + s * .06, 2.9), (a + .97, o, 2.93)], .014, 6)
+            p.box("Black", a + .05, a + .81, *sorted((s * (W - .03), s * (W + .1))), 1.0, 1.04, .008)
+        # the skirts between the wheels are panels, with grilles for the engines behind them
+        for x in (-3.3, -2.2, -1.1, 0, 1.1, 2.2, 3.3):
+            p.box("Groove", x - .007, x + .007, *sorted((s * (W - .035), s * (W - .005))), .64, 1.4, 0)
+        for m in (-1.65, 1.65):
+            for x in (m - .28, m + .28):
+                p.box("Groove", x - .21, x + .21, *sorted((s * (W - .03), s * (W - .012))), .78, 1.28, 0)
+                for z in span(.8, 1.24, .062):
+                    p.box("Paint", x - .21, x + .21, *sorted((s * (W - .02), s * (W + .008))), z, z + .022, .003)
+        p.box("Black", -4.3, 4.3, *sorted((s * (W - .3), s * (W - .2))), .8, 1.5, .01)
+        for x0, x1, m in ((-6.9, 6.9, 3.5),):
+            p.tube("Steel", [(x0, s * 1.2, 3.55), (x1, s * 1.2, 3.55)], .018)
+        for k in range(8):  # seats in pairs at every window, as the passengers know them
+            x = (-6.51, -5.04, -2.66, -1.19, 1.19, 2.66, 5.04, 6.51)[k]
+            way = 1 if k % 2 == 0 else -1
+            way = way if s < 0 else -way
+            q0, q1 = sorted((s * .42, s * 1.42))
+            m = x - .4 * way
+            p.box("Seat", m - .2, m + .2, q0, q1, 2.2, 2.36, .05)
+            p.box("Steel", m - .15, m + .15, q0 + .1, q1 - .1, 1.79, 2.2, .02)
+            p.box("Seat", *sorted((m - way * .2, m - way * .3)), q0, q1, 2.26, 2.98, .05)
+    # the engines, one on each side, and their works
+    for s in (-1, 1):
+        p.box("Iron", s * .1 - .9, s * .1 + .9, *sorted((s * .5, s * 1.15)), .62, 1.3, .06)
+        p.cyl("Iron", (s * 2.2, s * .8, .9), .12, 2.0, "x", seg=14)
+        p.cyl("Black", (-s * 2.3, s * .7, .98), .24, 1.5, "x", seg=18, bevel=.04)
+    p.box("Black", -7.6, 7.6, -1.2, 1.2, 1.38, 1.5, .01)
+    p.box("Wood", -7.5, 7.5, -W + .08, W - .08, 1.72, 1.79, 0)
+    p.box("Leather", -6.9, 6.9, -.3, .3, 1.79, 1.796, 0)
+    for s in (-1, 1):  # behind each driver a partition, half glass, and before them the desk
+        for sy in (-1, 1):
+            p.box("Cream", *sorted((s * 6.95, s * 6.99)), *sorted((sy * .36, sy * 1.46)), 1.79, 2.62, .006)
+        p.box("CabBlack", *sorted((s * 7.3, s * 7.58)), -1.0, 1.0, 1.79, 2.5, .04)
+        p.box("Leather", *sorted((s * 7.0, s * 7.14)), .3, .7, 2.1, 2.2, .03)
+        p.lathe("Steel", (s * 7.28, .5, 2.52), [(.13, 0), (.15, .012), (.13, .024), (.12, .012), (.13, 0)], "z", 20, 60)
+    for x in span(-6.0, 6.0, 1.5):
+        p.cyl("Lamp", (x, 0, 4.2), .12, .03, seg=14)
+    for x in span(-5.25, 5.25, 1.5):  # ventilators along the ridge, low and smooth
+        p.lathe("LampBody", (x, 0, 4.27), [(.17, 0), (.16, .05), (.1, .09), (0, .1)], "z", 20, 60)
+    p.done()
+    for i, x in enumerate((-5.6, 5.6)):
+        b = Part(c, f"Bogie{i}", (x, 0, 0))
+        b.box("Black", -.25, .25, -1.1, 1.1, .7, .98, .03)
+        for s in (-1, 1):
+            y = s * 1.1
+            b.prism("Black", [(-1.42, .5), (-1.36, .8), (-.6, .84), (-.45, 1.02), (.45, 1.02), (.6, .84), (1.36, .8), (1.42, .5), (1.0, .46), (.7, .62), (.42, .4), (-.42, .4), (-.7, .62), (-1.0, .46)], y - .035, y + .035, "y", .008)
+            for xx in (-1.15, 1.15):
+                b.box("Black", xx - .17, xx + .17, *sorted((y, s * 1.3)), .34, .72, .03)
+                b.cyl("Iron", (xx, s * 1.3, .53), .11, .05, "y", seg=16, bevel=.012)
+            for xx in (-.24, .24):
+                b.lathe("Black", (xx, s * 1.18, .46), [(.1 if k % 2 else .07, k * .03) for k in range(14)], "z", 12, 80)
+            b.box("Black", -.4, .4, *sorted((s * 1.08, s * 1.3)), .36, .44, .012)
+        o = b.done()
+        for j, xx in enumerate((-1.15, 1.15)):
+            wheelset(c, f"Axle{i}{j}", xx, .53, 0, "Wheel", parent=o, disc=True)
+
+
 def m_grinding_coach(c):
     """After the rail grinding train of the Nederlandse Spoorwegen, photographed at Maartensdijk (Het Utrechts Archief 169700 to
     169702, and 168389 for the inside): an old carriage with the stones hung between its bogies, each in a hood, and a water pipe

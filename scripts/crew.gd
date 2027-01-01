@@ -105,12 +105,12 @@ func orders(t) -> String:
 		return "You have the engine. %s" % _errand(due[0][0], due[0][1])
 	var s: Dictionary = state.get(e, {})
 	if s.is_empty():
-		return "Raising steam" if not e.boiler_ready() else "Getting ready"
+		return ("Starting the engine" if e.is_diesel else "Raising steam") if not e.boiler_ready() else "Getting ready"
 	var still: bool = absf(t.speed) < 0.05
 	if e.duty != "" and not e.called:
 		return "Standing by at the depot" if e.reverser == 0.0 else "Going back to the depot"
 	if e.duty != "" and e.stoked < 0.95:
-		return "Building up the fire"
+		return "Starting the engine" if e.is_diesel else "Building up the fire"
 	if game.upkeep.lifting(t):
 		return "Lifting a train back on to the rails"
 	if s.get("drink") != null:

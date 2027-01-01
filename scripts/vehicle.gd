@@ -13,6 +13,15 @@ const KINDS := {
 		"driver": 0.627, "crank": 0.30, "rod": 1.6, "main": 0.0, "slide": 0.82, "pull": 360.0, "skin": "Paint", "colour": "4a1414",
 		"chimney": Vector3(2.88, 4.03, 0), "whistle": Vector3(-1.3, 4.0, 0), "valves": Vector3(-0.5, 3.86, 0), "lamps": [Vector3(3.67, 3.32, 0), Vector3(-4.15, 2.52, 0)], "plate": Vector3(-1.97, 2.03, 1.292), "eye": Vector3(-2.65, 3.05, 1.6), "cab": Vector3(-2.5, 2.3, 0),
 		"solid": [[-3.9, 3.9, 1.40, 0.62, 1.5], [-1.5, 3.45, 1.07, 2.15, 3.5], [-1.5, 3.45, 0.75, 1.5, 2.15], [-3.9, -1.4, 1.27, 1.5, 3.85], [2.65, 3.1, 0.25, 3.5, 4.0], [-2.4, 2.4, 0.95, 0.02, 0.62]]},
+	# "diesel" is the slowest and fastest its engine turns; "gears" is how fast each of them goes, in cm/s
+	"shunter": {"label": "Diesel shunter", "diesel": [350.0, 1200.0], "gears": [2.4, 4.4, 6.8, 9.6, 13.0], "horn": ["horn_low"], "voice": "gardner", "front": 4.23, "rear": 4.90, "pivots": [1.575, -1.575], "axles": [1.575, 0.0, -1.575], "half": 4.3, "mass": 31.0,
+		"driver": 0.613, "crank": 0.26, "pull": 430.0, "skin": "Paint", "colour": "1c3d2a", "wheels": "1b1c1d",
+		"chimney": Vector3(2.2, 4.30, -0.36), "whistle": Vector3(-0.6, 4.0, -0.5), "lamps": [Vector3(3.22, 3.49, 0), Vector3(-3.92, 3.78, 0)], "plate": Vector3(-1.85, 2.14, 1.436), "eye": Vector3(-1.7, 3.15, 1.75), "cab": Vector3(-2.3, 2.6, 0),
+		"solid": [[-4.2, 3.55, 1.42, 0.6, 1.5], [-0.92, 3.2, 0.85, 1.5, 3.25], [-3.72, -0.92, 1.43, 1.5, 4.1], [-3.3, 2.4, 0.95, 0.02, 0.6]]},
+	"railcar": {"label": "Diesel railcar", "diesel": [450.0, 1800.0], "gears": [4.0, 8.0, 14.0, 22.0], "horn": ["horn_high", "horn_low"], "voice": "aec", "front": 9.32, "rear": 9.32, "pivots": [5.6, -5.6], "axles": [6.75, 4.45, -4.45, -6.75], "axle": 0.53, "half": 8.9, "mass": 26.0,
+		"driver": 0.53, "crank": 0.0, "pull": 300.0, "skin": "Paint", "colour": "24140d", "seats": 16,
+		"chimney": Vector3(-2.3, 0.75, 1.5), "low": true, "whistle": Vector3(6.9, 4.36, 0), "lamps": [Vector3(8.73, 1.72, 0), Vector3(-8.73, 1.72, 0)], "plate": Vector3(2.5, 2.2, 1.562), "eye": Vector3(7.05, 3.12, 0.55), "both": true, "cab": Vector3(7.0, 3.4, 0),
+		"solid": [[-8.6, 8.6, 1.5, 0.62, 2.4], [-7.6, 7.6, 1.5, 2.4, 3.9], [-6.5, 6.5, 1.0, 3.9, 4.25], [4.4, 6.9, 1.1, 0.02, 0.62], [-6.9, -4.4, 1.1, 0.02, 0.62]]},
 	"express": {"label": "Express engine", "tank": 1.5, "with": "tender", "front": 6.64, "rear": 4.45, "pivots": [4.40, -0.85], "axles": [5.54, 3.26, 0.9, -2.6], "half": 6.0, "mass": 54.0,
 		"driver": 1.153, "crank": 0.36, "axle": 0.627, "main": 0.9, "pull": 700.0, "skin": "Paint", "colour": "1d3557",
 		"chimney": Vector3(4.68, 4.58, 0), "whistle": Vector3(-2.1, 4.2, 0), "valves": Vector3(1.2, 4.65, 0), "lamps": [Vector3(5.67, 4.02, 0), Vector3(-14.25, 3.64, 0)], "plate": Vector3(-3.2, 2.32, 1.342), "eye": Vector3(-3.0, 3.5, 1.65), "cab": Vector3(-3.2, 2.6, 0),
@@ -118,9 +127,17 @@ var brake := 0.0            # 0..1, how far the brake handle is over
 var stoked := 1.0            # how much of a fire there is: banked down to nothing much while it waits at the depot
 var pressure := 192.0       # boiler, pounds per square inch
 var blowing := false        # safety valves lifting
+# and with an engine that burns oil instead
+var revs := 0.0             # how fast it is turning, from ticking over (0) to all it can do (1)
+var gear := 0
+var changing := 0.0         # seconds until the next gear is in
 
 var is_engine: bool:
 	get: return spec.has("driver")
+var is_diesel: bool:
+	get: return spec.has("diesel")
+var rpm: float:
+	get: return lerpf(spec.diesel[0], spec.diesel[1], revs) * smoothstep(0.0, 0.5, stoked)
 var wrecked: bool:
 	get: return train == null
 ## Speed the way the vehicle itself faces, cm/s.
@@ -155,12 +172,14 @@ func km_h() -> float:
 
 ## How hard the engine is working, 0..1. Notching up towards mid-gear uses less steam.
 func effort() -> float:
+	if is_diesel:               # its lever only says which way, and a governor sees that it does not race
+		return regulator * clampf((spec.gears[-1] - absf(speed)) / 1.5, 0.0, 1.0) if train and absf(reverser) > 0.05 else 0.0
 	return regulator * pow(absf(reverser), 0.6) if train else 0.0
 
 
 ## Pull towards its own front, before weight is taken into account.
 func pull() -> float:
-	return signf(reverser) * effort() * spec.pull * pressure / 192.0
+	return signf(reverser) * effort() * spec.pull * pressure / 192.0 * (0.3 if changing > 0.0 else 1.0)
 
 
 ## The pull that reaches the rails. The wheels can only push so hard before they lose their grip,
@@ -182,6 +201,9 @@ func boiler_ready() -> bool:
 
 
 func boil(delta: float) -> void:
+	if is_diesel:
+		_turn_over(delta)
+		return
 	if wrecked:
 		regulator = 0.0
 		pressure = move_toward(pressure, 0.0, 14.0 * delta)
@@ -203,6 +225,35 @@ func boil(delta: float) -> void:
 	if blowing:
 		pressure -= 1.5 * delta
 		blowing = pressure > 191.0
+
+
+## An oil engine, and the gearbox behind it. Slipping the drive takes it away from rest; after that the engine
+## turns with the wheels, and drops back each time a higher gear goes in.
+func _turn_over(delta: float) -> void:
+	if wrecked:
+		regulator = 0.0
+		stoked = move_toward(stoked, 0.0, delta * 0.8)
+	elif not crew or duty == "":
+		stoked = minf(1.0, stoked + delta / 2.5)
+	pressure = 192.0 if stoked >= 1.0 else 0.0
+	var v := absf(speed) + slip
+	var tops: Array = spec.gears
+	var load := effort()
+	changing = maxf(0.0, changing - delta)
+	if v < 0.1:
+		gear = 0
+	elif changing <= 0.0:
+		if load > 0.02 and gear < tops.size() - 1 and v > tops[gear] * 0.9:
+			gear += 1
+			changing = 0.5
+		elif gear > 0 and v < tops[gear - 1] * 0.66:
+			gear -= 1
+			changing = 0.35 if load > 0.02 else 0.0
+	var want := 0.0
+	if changing <= 0.0:
+		var with_wheels: float = v / tops[gear]
+		want = maxf(with_wheels * (0.95 if load > 0.02 else 0.35), (0.22 + 0.5 * load) * (1.0 - with_wheels)) if load > 0.02 or v > 0.1 else 0.0
+	revs = move_toward(revs, clampf(want, 0.0, 1.0), delta * (0.8 if want > revs else 1.3))
 
 
 func ride(delta: float) -> void:

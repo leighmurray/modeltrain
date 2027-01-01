@@ -82,7 +82,28 @@ func _owe(e, what: String, amount: float) -> int:
 	return int(due)
 
 
+## What comes out of an oil engine: a thin grey haze, and darker smoke for a moment when it is asked for more.
+func _motor(e, delta: float) -> void:
+	if not stoking.has(e):
+		stoking[e] = [e.revs, 0.0]
+	var s: Array = stoking[e]
+	s[1] = clampf(s[1] + maxf(0.0, e.revs - s[0]) * (0.3 + e.effort()) * 3.0 - delta * 0.7, 0.0, 1.0)
+	s[0] = e.revs
+	if e.stoked <= 0.02 or e.wrecked and e.stoked < 0.3 or game.depth(e.body.to_global(Vector3(e.spec.chimney.x, 0, 0))) > 1.0:
+		return
+	var low: bool = e.spec.has("low")            # under the floor at the side, or up through the bonnet
+	var out: Vector3 = (e.body.global_basis.z * 2.4 + Vector3.UP * 0.5) if low else e.body.global_basis.y * (3.0 + 7.0 * e.revs)
+	var cold := 1.0 - smoothstep(0.6, 1.0, e.stoked)          # it starts with a cough
+	for i in _owe(e, "haze", delta * (1.6 + 6.0 * e.revs * e.effort() + 12.0 * s[1] + 12.0 * cold)):
+		var k: float = (0.5 if low else 1.0) * (0.10 + 0.10 * e.effort() + 0.38 * s[1] + 0.35 * cold)
+		puff(e.body.to_global(e.spec.chimney), out * randf_range(0.8, 1.2) + Vector3(randf_range(-0.4, 0.4), 0, randf_range(-0.4, 0.4)) + _going(e) * 0.6,
+			1.5 + 1.2 * s[1] + cold, 0.24, 0.85 + 0.5 * s[1], 0.42 + 0.42 * s[1], k, 0.5)
+
+
 func _engine(e, delta: float) -> void:
+	if e.is_diesel:
+		_motor(e, delta)
+		return
 	if not stoking.has(e):
 		stoking[e] = [randf_range(4.0, 22.0), 0.0]
 	if not beats.has(e):

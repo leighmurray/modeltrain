@@ -316,9 +316,9 @@ static func _in_lane(game, p: Vector2) -> bool:
 	return false
 
 
-## Two more trains, which live at the harbour and are in the hands of their crews.
+## Two more trains, both diesels, which live at the harbour and are in the hands of their crews.
 static func trains(game) -> void:
-	for row in [[[["express", 12], ["tender", 0], ["coach", 3], ["coach", 4]], Vector2(300, 172)], [[["saddle", 7], ["van", 22], ["van", 23], ["open_wagon", 13]], Vector2(276, 177.2)]]:
+	for row in [[[["railcar", 12]], Vector2(300, 172)], [[["shunter", 4], ["van", 22], ["van", 23], ["open_wagon", 13]], Vector2(276, 177.2)]]:
 		var hit: Array = game.plan.nearest(row[1], 1.5, 1 << 30, -1, QUAY)
 		var way: int = 1 if game.plan.heading(hit[1], hit[2]).x > 0.0 else -1
 		game._add_train(row[0], hit[1], way, hit[2])

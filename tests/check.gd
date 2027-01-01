@@ -1359,9 +1359,63 @@ func _third(m) -> void:
 	await _working(m)
 	await _sounds(m)
 	await _controls(m)
+	await _diesels(m)
 
 
 ## Every page of the options, and what they do.
+## Oil engines: no fire or water, but gears, a throttle and horns.
+func _diesels(m) -> void:
+	m.start_again("bare")
+	var derails: bool = m.railway.derailing
+	m.railway.derailing = false            # they are driven flat out round the curves
+	var panel = m.consoles[1]
+	for row in [["shunter", 5], ["railcar", 4]]:
+		var e = m.make_vehicle(row[0], 8)
+		lay(m, [[[e], 0, 1, 60.0]])
+		m.choose(m.engines.find(e))
+		e.crew = false
+		e.reverser = 1.0
+		e.brake = 0.0
+		e.water = 0.5
+		for i in 60 * 4:
+			m.railway.step(DT)
+		ok(e.stoked >= 1.0 and absf(e.rpm - e.spec.diesel[0]) < 1.0 and e.speed == 0.0, "the %s starts up and ticks over at %d turns a minute" % [row[0], e.rpm])
+		e.regulator = 1.0
+		var gears := {}
+		var fell := false
+		var most := 0.0
+		var was := 0.0
+		for i in 60 * 30:
+			m.railway.step(DT)
+			m.supply._use(e, DT)
+			m._pose_all()
+			gears[e.gear] = true
+			fell = fell or e.changing > 0.0 and e.rpm < was
+			was = e.rpm
+			most = maxf(most, e.speed)
+		ok(gears.size() == row[1] and fell and most <= e.spec.gears[-1] + 0.3 and most > e.spec.gears[-1] * 0.75, "it goes up through its %d gears, the engine slowing at each, to %.1f cm/s" % [gears.size(), most])
+		ok(e.water == 0.5 and m.supply.thirsty(e.train, 2.0) == null and not m.supply.stranded(), "it needs no water")
+		panel.shown.clear()
+		for n in 200:
+			panel._move_cab(DT)
+		var at: float = (-panel.parts.NeedleSteam.rotation.z / panel.DIAL_SWEEP + 0.5) * 2000.0
+		ok(absf(at - e.rpm) < 30.0 and panel.words.REGULATOR.text == "THROTTLE" and panel.faces.steam.albedo_texture.resource_path.ends_with("diesel.png"), "its cab shows the engine's turns (%d of %d)" % [at, e.rpm])
+		var notes := {}
+		m.sounds.whistle(true, e)
+		for i in 60:
+			m.sounds._process(DT)
+			notes[m.sounds.horn.stream] = true
+		m.sounds.whistle(false)
+		ok(notes.size() == e.spec.horn.size(), "its horn has %d note%s" % [notes.size(), "" if notes.size() == 1 else "s"])
+		if row[0] == "railcar":
+			ok(range(1, 3).all(func(d): return e.body.find_child("Door%dL*" % d, true, false) != null and e.body.find_child("Door%dR*" % d, true, false) != null) and e.bogies.size() == 2, "it has doors for its passengers, and two bogies")
+			e.riders = {m.jobs.places("station")[0].id: 3}
+			m.people.run(DT)
+			ok(m.people.folk.filter(func(p): return p.v == e and p.state == "seated").size() == 3, "and they have seats")
+	m.railway.derailing = derails
+	m.start_again("bare")
+
+
 func _settings(m) -> void:
 	var s = m.settings
 	for name in s.pages:

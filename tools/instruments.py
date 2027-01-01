@@ -130,6 +130,11 @@ if __name__ == "__main__":
     dial("dial_vacuum_allegheny", 120, 20, 5, "AIR BRAKE", "PSI", band=(84, 96), **dark)
     dial("dial_small_a", 60, 20, 5, "STOKER", "PSI", face=(26, 27, 29), ink=(236, 236, 230, 255), size=200)
     dial("dial_small_b", 300, 100, 20, "HEAT", "PSI", face=(26, 27, 29), ink=(236, 236, 230, 255), size=200)
+    # the diesels: cream figures on black, and the engine's turns where the steam was
+    oil = dict(face=(30, 31, 32), ink=(232, 224, 196, 255), size=150)
+    dial("dial_steam_diesel", 2000, 500, 100, "ENGINE", "REVS PER MIN", **oil)
+    dial("dial_speed_diesel", 100, 20, 5, "SPEED", "KM PER HOUR", **oil)
+    dial("dial_vacuum_diesel", 30, 5, 1, "VACUUM", "INCHES", band=(19, 23), **oil)
     clock()
     plate()
     timber()

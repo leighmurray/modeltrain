@@ -145,6 +145,37 @@ class Voice extends Node:
 		p.play()
 
 
+## An oil engine: ticking over, turning fast with little to do, and pulling. Each is heard at the pace the engine is turning.
+class Motor extends Voice:
+	const AT := 0.5              # how fast it was turning, between slowest and fastest, when the last two were made
+	var push := 0.0
+
+	func _init(t, b: Dictionary) -> void:
+		super(t, b)
+
+	func _ready() -> void:
+		for id in ["idle", "run", "pull", "jet"]:
+			loops[id] = _player(bank[id if id == "jet" else "%s_%s" % [train.spec.voice, id]])
+			level[id] = FAR
+			loops[id].volume_db = FAR
+
+	func run(near: float, delta: float, cover: float, with_us: bool) -> void:
+		if not with_us:
+			near -= 11.0 * cover
+		var slowest: float = train.spec.diesel[0]
+		var made: float = lerpf(slowest, train.spec.diesel[1], AT)
+		var turns: float = maxf(train.rpm, slowest * 0.45)
+		push = lerpf(push, train.effort() if train.changing <= 0.0 else 0.0, 1.0 - exp(-delta * 7.0))
+		var alive := smoothstep(0.05, 0.5, train.stoked)
+		var fast := smoothstep(0.04, 0.24, train.revs)
+		_hold("idle", alive * sqrt(1.0 - fast), -16.0, near, delta, turns / slowest)
+		_hold("run", alive * sqrt(fast) * (1.0 - 0.6 * push) * (0.55 + 0.45 * train.revs), -14.0, near, delta, clampf(turns / made, 0.4, 2.0))
+		_hold("pull", alive * fast * pow(push, 0.6), -9.0, near, delta, clampf(turns / made, 0.4, 2.0))
+		var air := clampf((last_vacuum - train.vacuum) / maxf(delta, 0.001) / 17.0, 0.0, 1.0)
+		last_vacuum = train.vacuum
+		_hold("jet", air * 0.16, -11.0, near, delta)
+
+
 var bank := {}
 var voices := {}
 var loops := {}
@@ -157,10 +188,11 @@ var horn: AudioStreamPlayer3D    # moves to the whistle of whichever engine is b
 var blower = null
 var horn_on := false
 var horn_level := 0.0
+var horn_time := 0.0
 
 
 func _ready() -> void:
-	for id in ["simmer", "jet", "roar", "run_5", "run_10", "rolling", "brakes", "scrape", "whistle_hold", "clunk", "notch", "chime", "aero", "grind", "band", "telephone", "grip", "drawer_open", "drawer_shut", "digging", "turntable", "rain", "wind", "thunder", "guard_whistle", "door", "pry", "coal", "crate", "splash", "offer", "refuse", "crash", "buffers_0", "buffers_1", "impact_0", "impact_1", "impact_2"]:
+	for id in ["simmer", "jet", "roar", "run_5", "run_10", "rolling", "brakes", "scrape", "whistle_hold", "horn_low", "horn_high", "gardner_idle", "gardner_run", "gardner_pull", "aec_idle", "aec_run", "aec_pull", "clunk", "notch", "chime", "aero", "grind", "band", "telephone", "grip", "drawer_open", "drawer_shut", "digging", "turntable", "rain", "wind", "thunder", "guard_whistle", "door", "pry", "coal", "crate", "splash", "offer", "refuse", "crash", "buffers_0", "buffers_1", "impact_0", "impact_1", "impact_2"]:
 		bank[id] = load(AUDIO + id + ".wav")
 	for i in 4:
 		for l in ["slow", "mid"]:
@@ -171,7 +203,7 @@ func _ready() -> void:
 			bank["%s_%d" % [row[0], i]] = load(AUDIO + "%s_%d.wav" % [row[0], i])
 	for i in 3:
 		bank["joint_%d" % i] = load(AUDIO + "joint_%d.wav" % i)
-	for id in ["simmer", "jet", "roar", "run_5", "run_10", "rolling", "brakes", "scrape", "digging", "turntable", "rain", "wind", "whistle_hold", "aero", "grind"]:
+	for id in ["simmer", "jet", "roar", "run_5", "run_10", "rolling", "brakes", "scrape", "digging", "turntable", "rain", "wind", "whistle_hold", "horn_low", "horn_high", "gardner_idle", "gardner_run", "gardner_pull", "aec_idle", "aec_run", "aec_pull", "aero", "grind"]:
 		var s: AudioStreamWAV = bank[id]
 		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		s.loop_begin = 0
@@ -204,7 +236,7 @@ func hush(e) -> void:
 
 
 func add_engine(e) -> void:
-	var v := Voice.new(e, bank)
+	var v: Voice = Motor.new(e, bank) if e.is_diesel else Voice.new(e, bank)
 	voices[e] = v
 	add_child(v)
 
@@ -300,8 +332,18 @@ func _process(delta: float) -> void:
 	if horn_level <= 0.0:
 		horn.stop()
 		return
+	horn_time += delta
+	var notes: Array = blower.spec.get("horn", ["whistle_hold"]) if blower else ["whistle_hold"]
+	var note: AudioStream = bank[notes[0 if horn_time < 0.5 else -1]]        # the two tones, one after the other
+	if horn.stream != note:
+		horn.stream = note
 	if not horn.playing:
 		horn.play()
+	if blower and blower.is_diesel:
+		horn.global_position = blower.body.to_global(blower.spec.whistle)
+		horn.volume_db = get_parent().near(horn.global_position) - 8.0 + linear_to_db(horn_level)
+		horn.pitch_scale = 0.985 + 0.015 * horn_level
+		return
 	if blower:
 		horn.global_position = blower.body.to_global(blower.spec.whistle)
 		horn.volume_db = get_parent().near(horn.global_position) - 7.0 + linear_to_db(horn_level)
@@ -309,6 +351,8 @@ func _process(delta: float) -> void:
 
 
 func whistle(on: bool, e = null) -> void:
+	if on and not horn_on:
+		horn_time = 0.0
 	horn_on = on
 	if on:
 		blower = e
@@ -319,7 +363,7 @@ func toot(e) -> void:
 	if horn_on:
 		return
 	whistle(true, e)
-	get_tree().create_timer(0.45).timeout.connect(func(): if not get_parent().whistling: horn_on = false)
+	get_tree().create_timer(1.0 if e.spec.get("horn", []).size() > 1 else 0.45).timeout.connect(func(): if not get_parent().whistling: horn_on = false)
 
 
 func chime() -> void:

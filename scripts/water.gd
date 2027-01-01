@@ -141,7 +141,7 @@ static func tank_of(e):
 
 
 func _use(e, delta: float) -> void:
-	if e.wrecked or e.train == null or e.lift < 1.0:
+	if e.is_diesel or e.wrecked or e.train == null or e.lift < 1.0:
 		return
 	var work: float = e.effort() * minf(absf(e.rim), 32.0) + 0.06 + (0.5 if e.blowing else 0.0)
 	e.water = maxf(e.water - work * delta / LASTS / e.spec.get("tank", 1.0), 0.0)
@@ -153,7 +153,7 @@ func _use(e, delta: float) -> void:
 func thirsty(t, below := LOW):
 	var who = null
 	for e in t.engines():
-		if e.water < below and (who == null or e.water < who.water):
+		if not e.is_diesel and e.water < below and (who == null or e.water < who.water):
 			who = e
 	return who
 
@@ -198,7 +198,7 @@ func run(delta: float) -> void:
 
 
 func _fill(t, e, delta: float) -> void:
-	if e.water > 0.985 or e.regulator > 0.02:
+	if e.is_diesel or e.water > 0.985 or e.regulator > 0.02:
 		return
 	var tank = tank_of(e)
 	var p: Vector3 = tank.body.global_position
@@ -256,7 +256,7 @@ func _swing(a: Dictionary, delta: float) -> void:
 
 func _warn() -> void:
 	var e = game.engine()
-	if e.crew or e.train == null or e.wrecked:
+	if e.is_diesel or e.crew or e.train == null or e.wrecked:
 		return
 	if e.water <= 0.0 and warned < 2:
 		warned = 2
@@ -273,7 +273,7 @@ func _warn() -> void:
 
 func stranded() -> bool:
 	var e = game.engine()
-	return e.water <= 0.0 and not e.crew and e.train != null and not e.wrecked and help.is_empty() and absf(e.train.speed) < 0.05 and arms.values().all(func(a): return a.for == null or a.for != tank_of(e))
+	return not e.is_diesel and e.water <= 0.0 and not e.crew and e.train != null and not e.wrecked and help.is_empty() and absf(e.train.speed) < 0.05 and arms.values().all(func(a): return a.for == null or a.for != tank_of(e))
 
 
 ## Another engine is set down a little way along the line, and comes up to couple on.

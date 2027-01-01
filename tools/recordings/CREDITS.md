@@ -16,4 +16,5 @@
 
 `tools/audio.py` reshapes these into the samples in `assets/audio`. The exhaust beats come from
 steaq's engine, and the simmer and roar from the first; the drain-cock and safety-valve steam comes from the second. The controls,
-tools, bells and whistle come from the others, cut, cleaned and in places slowed down. Wheels, brakes and wreckage are synthesised.
+tools, bells and whistle come from the others, cut, cleaned and in places slowed down. Wheels, brakes and wreckage are synthesised, and so are the
+diesels and their horns (`tools/diesel.py`).

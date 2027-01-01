@@ -14,6 +14,9 @@ const LEVERS := {
 	"Brake": {"a0": -1.05, "a1": 1.05, "from": 0.0, "to": 1.0, "reach": 3.5, "grip": 1.4, "help": "Vacuum brake   Space"},
 }
 
+const DIESEL := {"REGULATOR": "THROTTLE", "REVERSER": "DIRECTION", "WHISTLE": "HORN", "WATER": "FUEL"}
+const DIESEL_HELP := {"Regulator": "Throttle   Up / Down", "Reverser": "Direction   Left / Right", "Whistle": "Horn   hold to sound, or H"}
+
 # Every kind of engine has a cab of its own. "wear" swaps one surface for another or gives it a new
 # colour; "steam", "speed" and "brake" turn the engine's own figures into what its dials show.
 const CABS := {
@@ -27,6 +30,8 @@ const CABS := {
 	"allegheny": {"wear": {"CabBlack": ["CabBlack", "59615a"], "CabBrass": ["CabSteel", "a4a7a8"], "CabWood": ["CabBlack", "8e1f16"], "Groove": ["White", ""]},
 		"steam": [1.3, 350.0], "speed": [0.6214, 80.0], "brake": [90.0 / 21.0, 120.0],
 		"words": {"REGULATOR": "THROTTLE", "REVERSER": "REVERSE"}, "help": {"Regulator": "Throttle   Up / Down", "Reverser": "Reverse   Left / Right", "Brake": "Air brake   Space"}},
+	"shunter": {"wear": {"CabBlack": ["CabBlack", "6d746c"], "CabBrass": ["CabSteel", "a4a7a8"], "CabCopper": ["CabSteel", "77736d"], "CabWood": ["CabBlack", "2a2c2e"]}, "dials": "diesel", "words": DIESEL, "help": DIESEL_HELP},
+	"railcar": {"wear": {"CabBlack": ["CabWood", "8a5a34"], "CabBrass": ["CabSteel", "c3c6c8"], "CabCopper": ["CabSteel", "a4a7a8"], "CabWood": ["CabBlack", "1d1e20"]}, "dials": "diesel", "words": DIESEL, "help": DIESEL_HELP},
 }
 
 var game
@@ -455,9 +460,11 @@ func _describe(id: String) -> String:
 		var state := "%d%%" % roundi(absf(v) * 100.0)
 		if id == "Reverser":
 			state = "mid-gear" if absf(v) < 0.05 else ("forward " if v > 0 else "backward ") + state
+		if id == "Reverser" and game.engine().is_diesel:
+			state = "neutral" if absf(v) <= 0.05 else "forward" if v > 0.0 else "backward"
 		return look.get("help", {}).get(id, LEVERS[id].help) + "     " + state
 	if id == "Whistle":
-		return "Whistle   hold to blow, or H"
+		return look.get("help", {}).get(id, "Whistle   hold to blow, or H")
 	if id == "Engine":
 		return "Drive the other train   Tab"
 	return ""
@@ -477,7 +484,10 @@ func _move_cab(delta: float) -> void:
 	var steam: Array = look.get("steam", [1.0, 250.0])
 	var pace: Array = look.get("speed", [1.0, 100.0])
 	var brake: Array = look.get("brake", [1.0, 30.0])
-	_needle("NeedleSteam", (t.pressure + shake * 1.2) * steam[0] / steam[1], delta, 5.0)
+	if t.is_diesel:
+		_needle("NeedleSteam", (t.rpm + 6.0 * sin(Time.get_ticks_msec() * 0.05)) / 2000.0, delta, 7.0)
+	else:
+		_needle("NeedleSteam", (t.pressure + shake * 1.2) * steam[0] / steam[1], delta, 5.0)
 	_needle("NeedleSpeed", (t.km_h() + shake * 0.4) * pace[0] / pace[1], delta, 6.0)
 	_needle("NeedleVacuum", (t.vacuum + shake * 0.12) * brake[0] / brake[1], delta, 9.0)
 	if t.kind == "express":
@@ -487,7 +497,7 @@ func _move_cab(delta: float) -> void:
 	elif t.kind == "allegheny":
 		extras.small_a.rotation.z = -(clampf(0.3 + 0.5 * t.effort(), 0.0, 1.0) - 0.5) * DIAL_SWEEP
 		extras.small_b.rotation.z = -(clampf(t.pressure * 1.1 / 300.0, 0.0, 1.0) - 0.5) * DIAL_SWEEP
-	var full: float = _ease("water", clampf(t.water, 0.0, 1.0), delta, 3.0)
+	var full: float = _ease("water", clampf(t.water, 0.0, 1.0) if not t.is_diesel else 0.9, delta, 3.0)
 	tube.scale.y = maxf(full, 0.004)
 	tube.position.y = 0.95 - 1.7 * (1.0 - full) + (0.03 * sin(t.rolled * 3.0) if absf(t.speed) > 1.0 else 0.0)
 	labels.name.text = t.title
