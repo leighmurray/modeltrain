@@ -1608,6 +1608,15 @@ func _first_built(m) -> void:
 	for k in range(0, m.land.height.size(), 7):
 		ground += m.land.height[k]
 	var found := [m.scenery.items.size(), kinds.size(), m.railway.trains.size(), m.land.boards.size(), snappedf(track, 0.1), snappedf(things, 0.1), snappedf(ground, 0.1)]
+	var through := func(): return m.scenery.items.values().filter(func(i): return m.scenery.SPREAD.has(i.kind) and m.scenery.grown_into(i.kind, i.scale, Vector2(i.x, i.z)) >= 0).size()
+	m.start_again("harbour")
+	ok(through.call() == 0, "no tree grows through a building")
+	var home: Dictionary = m.scenery.items.values().filter(func(i): return i.kind == "signal_box")[0]
+	ok(m.scenery.fits("tree1", Vector2(home.x + 2.0, home.z), 0.0) != "", "nor can one be planted there")
+	var oak: Dictionary = m.scenery.add("tree0", home.x, home.z, 0.0)
+	m.from_dict(bytes_to_var(var_to_bytes(m.to_dict())))
+	ok(m.scenery.items.has(oak.id) and through.call() == 0, "and one in a saved layout is moved out of the way")
+	m.start_again("elderwick")
 	ok(found.size() == FIRST.size() and range(FIRST.size()).all(func(k): return absf(found[k] - FIRST[k]) < 0.15 + absf(FIRST[k]) * 0.00001), "Elderwick is still as first built %s" % [found])
 
 

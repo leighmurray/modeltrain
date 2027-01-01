@@ -182,6 +182,72 @@ func refresh() -> void:
 	find_crossings()
 
 
+# --- trees and buildings ------------------------------------------------------
+
+## How far the branches reach, and how high.
+const SPREAD := {"tree0": [4.6, 11.7], "tree1": [4.8, 7.8], "tree2": [3.0, 13.5], "tree3": [3.4, 10.0], "tree4": [3.3, 20.5], "tree5": [3.7, 7.3]}
+var heights := {}             # kind -> how tall it stands
+
+
+func height(kind: String) -> float:
+	if not heights.has(kind):
+		var n: Node = load(game.MODELS + KINDS[kind].get("model", kind) + ".glb").instantiate()
+		var top := 0.0
+		for m in n.find_children("*", "MeshInstance3D", true, false):
+			top = maxf(top, m.position.y + m.get_aabb().end.y)
+		n.free()
+		heights[kind] = top
+	return heights[kind]
+
+
+## Is this something that a tree must not grow through?
+func solid(kind: String) -> bool:
+	var spec: Dictionary = KINDS[kind]
+	return spec.box[0] >= 1.8 and not ["many", "over", "round", "float"].any(func(k): return spec.has(k)) and height(kind) > 3.6
+
+
+## From the trunk of a tree at `p` to the wall of a building: 0 if it is inside.
+func wall(kind: String, x: float, z: float, angle: float, p: Vector2) -> float:
+	var b: Array = KINDS[kind].box
+	var q := (p - Vector2(x, z)).rotated(angle)
+	return Vector2(maxf(absf(q.x) - b[0], 0.0), maxf(maxf(b[1] - q.y, q.y - b[2]), 0.0)).length()
+
+
+## The building whose walls this tree would grow through, or -1. Branches may brush against one, no more.
+func grown_into(tree: String, size: float, p: Vector2) -> int:
+	for i in items.values():
+		if absf(i.x - p.x) < 25.0 and absf(i.z - p.y) < 25.0 and solid(i.kind) and wall(i.kind, i.x, i.z, i.turn, p) < SPREAD[tree][0] * size * 0.8:
+			return i.id
+	return -1
+
+
+## Move any tree that grows through a building to the nearest clear ground, or fell it if there is none. Says how many.
+func clear_trees() -> int:
+	var n := 0
+	for i in items.values():
+		if not SPREAD.has(i.kind) or grown_into(i.kind, i.scale, Vector2(i.x, i.z)) < 0:
+			continue
+		n += 1
+		var to := Vector2.INF
+		for k in range(1, 150):
+			var p := Vector2(i.x, i.z) + Vector2.from_angle(k * 2.4) * sqrt(k) * 1.2
+			if game.land.on_board(p, 2.0) and game.plan.nearest(p, 3.4).is_empty() and not game.hidden(p) and game.land.at(p.x, p.y) > game.land.water(game.land.table_at(p)) + 0.2 \
+					and grown_into(i.kind, i.scale, p) < 0 and items.values().all(func(o): return o.id == i.id or Vector2(o.x, o.z).distance_to(p) > (2.6 if KINDS[o.kind].get("many", false) else 1.5 + KINDS[o.kind].box[0])) \
+					and lanes().all(func(l): return Array(l).all(func(q): return q.distance_to(p) > 4.0)):
+				to = p
+				break
+		if to == Vector2.INF:
+			items.erase(i.id)
+		else:
+			i.x = to.x
+			i.z = to.y
+	if n > 0:
+		sorted.clear()
+		if not loading:
+			replant()
+	return n
+
+
 func add(kind: String, x: float, z: float, turn: float, extra := {}) -> Dictionary:
 	var spec: Dictionary = KINDS[kind]
 	var i := {"id": extra.get("id", next_id), "kind": kind, "x": x, "z": z, "turn": turn,
@@ -555,6 +621,10 @@ func fits(kind: String, at: Vector2, turn: float) -> String:
 		return "It needs deeper water"
 	if KINDS[kind].has("over"):
 		return ""
+	if SPREAD.has(kind):
+		var by := grown_into(kind, 0.8, at)
+		if by >= 0:
+			return "%s is in the way" % KINDS[items[by].kind].label
 	var big: bool = b[0] > 1.5
 	var step := 1.0 if big else 0.5
 	var x: float = -b[0]

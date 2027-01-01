@@ -476,7 +476,8 @@ func _place() -> void:
 		for i in game.scenery.items.values():
 			if Scenery.KINDS[i.kind].get("many", false) or i.kind == "fence":
 				var q: Vector2 = (Vector2(i.x, i.z) - s[0]).rotated(s[1])
-				if absf(q.x) < spec.box[0] + 1.5 and q.y > spec.box[1] - 1.5 and q.y < spec.box[2] + 1.5:
+				var into: bool = Scenery.SPREAD.has(i.kind) and game.scenery.solid(kind) and game.scenery.wall(kind, s[0].x, s[0].y, s[1], Vector2(i.x, i.z)) < Scenery.SPREAD[i.kind][0] * i.scale * 0.8
+				if into or absf(q.x) < spec.box[0] + 1.5 and q.y > spec.box[1] - 1.5 and q.y < spec.box[2] + 1.5:
 					op.gone.append(i)
 		for i in op.gone:
 			game.scenery.remove(i.id)

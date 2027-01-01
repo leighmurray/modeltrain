@@ -93,6 +93,20 @@ func thing_at(p: Vector2) -> int:
 				if d < least:
 					least = d
 					best = id
+	for i in game.scenery.items.values():
+		if Scenery.SPREAD.has(i.kind):          # the crown of a tree, as an egg
+			var wide: float = Scenery.SPREAD[i.kind][0] * i.scale * 0.85
+			var tall: float = Scenery.SPREAD[i.kind][1] * i.scale
+			var squash := Vector3(1.0 / wide, 1.0 / (tall * 0.42), 1.0 / wide)
+			var o: Vector3 = (from - Vector3(i.x, game.land.at(i.x, i.z) + tall * 0.6, i.z)) * squash
+			var w := way * squash
+			var b := o.dot(w)
+			var inside := b * b - w.length_squared() * (o.length_squared() - 1.0)
+			if inside > 0.0:
+				var d := (-b - sqrt(inside)) / w.length_squared()
+				if d > 0.0 and d < least:
+					least = d
+					best = i.id
 	return best if best >= 0 else game.scenery.under(land) if land != Vector2.INF else -1
 
 

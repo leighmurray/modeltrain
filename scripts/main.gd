@@ -494,6 +494,7 @@ func _lay_out(which: String) -> void:
 		Harbour.build(self)
 		if which == "harbour":
 			City.build(self)
+		scenery.clear_trees()
 		crew.signals.plant(land.boards.filter(func(b): return b != Vector2i.ZERO))
 		Harbour.trains(self)
 		if which == "harbour":
@@ -571,6 +572,8 @@ func from_dict(d: Dictionary) -> void:
 	_tables_changed()
 	works.rebuild()
 	scenery.from_dict(d.scenery)
+	if land.boards.size() > 1 or not d.hill:      # the first table stays as it was first built
+		scenery.clear_trees()
 	tables.refresh()
 	var made := []
 	for row in d.railway.vehicles:
