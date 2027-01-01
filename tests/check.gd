@@ -1149,6 +1149,8 @@ func _initialize() -> void:
 		await _city(m)
 	if half.is_empty() or half.has("works"):
 		await _works(m)
+	if half.is_empty() or half.has("water"):
+		await _water(m)
 	print("%d failed" % fails)
 	quit(1 if fails else 0)
 
@@ -1872,3 +1874,102 @@ func _works(m) -> void:
 	kept = bytes_to_var(var_to_bytes(m.to_dict()))
 	m.from_dict(kept)
 	ok(m.upkeep.wear.get(Vector3i(1, 0, 1), 0.0) == 0.5, "the state of the track is saved")
+
+
+## One moment of everything that moves, for the water checks.
+func _moment(m) -> void:
+	m.crew.run(DT)
+	m.railway.step(DT)
+	m._pose_all()
+	m.supply.run(DT)
+
+
+## Water: used up, filled up, and what happens to a driver who forgets it.
+func _water(m) -> void:
+	for which in ["elderwick", "port", "harbour"]:
+		m.start_again(which)
+		m.supply._find()
+		ok(not m.supply.taps.is_empty(), "there is water to be had in the %s layout (%d places)" % [which, m.supply.taps.size()])
+	ok(m.supply.taps.any(func(t): return t.at.x < 130.0), "with the tower at Elderwick still in use in the largest")
+	m.start_again("elderwick")
+	m.supply._find()
+	passenger = m.railway.trains[0].cars.duplicate()
+	goods = m.railway.trains[1].cars.duplicate()
+	var e = passenger[0]
+	# working uses it, standing hardly does
+	lay(m, [[passenger, 0, 1, 90.0]])
+	e.water = 1.0
+	for i in 60 * 30:
+		m.supply._use(e, DT)
+	var idle: float = 1.0 - e.water
+	e.regulator = 0.3
+	e.train.speed = 11.0
+	for i in 60 * 30:
+		m.supply._use(e, DT)
+	ok(idle < 0.01 and 1.0 - e.water > idle * 5.0, "an engine uses water as it works (%.3f standing, %.3f pulling)" % [idle, 1.0 - e.water - idle])
+	# a crew runs low, and finds its own way to a fill
+	lay(m, [[passenger, 0, 1, 90.0]])
+	e.crew = true
+	e.water = 0.09
+	m.crew.forget()
+	m.supply.look = 0.0
+	var secs := -1
+	var lowest := 1.0
+	for i in 60 * 150:
+		_moment(m)
+		lowest = minf(lowest, e.water)
+		if e.water > 0.97:
+			secs = i / 60
+			break
+	ok(secs >= 0, "a crew that is low goes and fills up (%d s, water %.2f)" % [secs, e.water])
+	ok(lowest > 0.0 and not m.railway.is_wrecked(), "and never runs out")
+	var at: Vector3 = e.body.global_position
+	for i in 60 * 40:
+		_moment(m)
+	ok(at.distance_to(e.body.global_position) > 20.0 or absf(e.train.speed) > 1.0, "then it goes on its way")
+	# a driver who forgets
+	lay(m, [[passenger, 0, 1, 90.0]])
+	e.crew = false
+	m.choose(m.engines.find(e))
+	m.supply.reset()
+	m.supply._find()
+	e.water = 0.0
+	e.pressure = 190.0
+	for i in 60 * 40:
+		m.supply.run(DT)
+		m.railway.step(DT)
+	e.regulator = 0.5
+	for i in 60 * 5:
+		m.railway.step(DT)
+	ok(e.pressure < 1.0 and absf(e.train.speed) < 0.05, "an engine that runs dry loses its steam and stands still")
+	e.regulator = 0.0
+	ok(m.supply.stranded(), "and help can be called for")
+	var before: int = m.railway.vehicles.size()
+	ok(m.supply.call_help() and m.railway.vehicles.size() == before + 1, "a rescue engine is sent")
+	var joined := false
+	secs = -1
+	for i in 60 * 260:
+		_moment(m)
+		joined = joined or not m.supply.help.is_empty() and m.supply.help.stage == "hauling"
+		if joined and m.supply.help.is_empty() and m.supply.going.is_empty():
+			secs = i / 60
+			break
+	ok(joined, "it comes up and couples on")
+	ok(secs >= 0 and e.water > 0.9 and e.pressure > 100.0 and not m.railway.is_wrecked(), "hauls it to water, and goes (%d s, water %.2f)" % [secs, e.water])
+	ok(m.railway.vehicles.size() == before and m.engine() == e and passenger.all(func(v): return v.train == e.train), "leaving the train whole, and its driver in charge")
+	# where there is no water anywhere
+	m.start_again("bare")
+	e = m.engines[0]
+	m.choose(0)
+	e.crew = false
+	e.water = 0.0
+	e.train.speed = 0.0
+	m.supply.look = 9.0
+	m.supply.taps.clear()
+	before = m.railway.vehicles.size()
+	ok(m.supply.call_help() and e.water > 0.2 and m.railway.vehicles.size() == before, "with no tower on the layout, water comes by road")
+	# put down in the game, and saved
+	e.water = 0.42
+	var kept: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
+	m.from_dict(kept)
+	ok(m.engines.any(func(x): return absf(x.water - 0.42) < 0.001), "how much is left is saved")

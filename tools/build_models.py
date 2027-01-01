@@ -3577,6 +3577,30 @@ def m_sleeper_stack(c):
     p.done()
 
 
+def m_water_crane(c):  # a column beside the line; its arm is a model of its own
+    p = Part(c, "Column")
+    p.box("Flag", -.75, .75, -.75, .75, -1.0, .12, .03)
+    p.lathe("IronPaint", (0, 0, .1), [(.5, 0), (.5, .2), (.32, .35), (.26, .8), (.24, 4.3), (.34, 4.45), (.34, 4.75), (.2, 4.95), (.1, 5.15), (0, 5.2)], "z", 24)
+    p.cyl("Brass", (0, -.42, 1.3), .22, .08, "y", seg=18)
+    for k in range(4):
+        a = PI * k / 4
+        p.tube("Brass", [(.22 * math.cos(a), -.45, 1.3 + .22 * math.sin(a)), (-.22 * math.cos(a), -.45, 1.3 - .22 * math.sin(a))], .025, 5)
+    p.box("PillarRed", -.5, -.3, .1, .3, .1, .75, .02)  # a fire-devil, to keep it from freezing
+    p.done()
+
+
+def m_water_arm(c):  # five centimetres along +X from its pivot, with a leather hose at the end
+    p = Part(c, "Arm")
+    p.cyl("IronPaint", (0, 0, 0), .3, .5, seg=20, bevel=.03)
+    p.tube("IronPaint", [(0, 0, .05), (4.6, 0, .05)], .17, 14)
+    p.tube("IronPaint", [(0, 0, .85), (2.9, 0, .2)], .04, 6)
+    p.tube("IronPaint", [(0, 0, 0), (0, 0, .9)], .07, 8)
+    p.tube("IronPaint", [(4.5, 0, .05), (4.85, 0, 0), (5.0, 0, -.25)], .18, 14)
+    p.lathe("Leather", (5.0, 0, -1.25), [(.15, 0), (.19, .1), (.17, .35), (.2, .6), (.18, 1.0)], "z", 14, 80)
+    p.tube("Iron", [(4.7, .1, -.1), (4.7, .1, -1.6)], .02, 5)
+    p.done()
+
+
 def m_tree3_far(c):
     tree(c, 12, 10.5, .62, .15, "birch", 5)
 

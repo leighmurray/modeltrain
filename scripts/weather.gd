@@ -7,7 +7,8 @@ const SEASONS := ["Spring", "Summer", "Autumn", "Winter"]
 const SKIES := ["Fine", "Mist", "Wet", "Storm"]
 const SEASON := 360.0         # seconds that one lasts, when they are left to turn
 # What the sky is likely to do in each, when it is left to itself.
-const LIKELY := [[0, 0, 2, 1, 2], [0, 0, 0, 0, 2, 3], [0, 1, 2, 1, 3, 0], [0, 2, 2, 1, 0]]
+# (Mist only comes when it is asked for.)
+const LIKELY := [[0, 0, 2, 0, 2], [0, 0, 0, 0, 2, 3], [0, 0, 2, 0, 3, 0], [0, 2, 2, 0, 0]]
 
 var game
 var season := 1
@@ -62,6 +63,8 @@ func to_dict() -> Dictionary:
 func from_dict(d: Dictionary) -> void:
 	for k in d:
 		set(k, d[k])
+	if changing and sky == 1:
+		sky = 0
 	settle()
 
 
@@ -130,7 +133,7 @@ func _drift(delta: float) -> void:
 	var falling: float = [0.0, 0.0, 0.62, 1.0][sky]
 	fall = move_toward(fall, falling, delta / 5.0)
 	cloud = move_toward(cloud, [0.0, 0.55, 0.75, 1.0][sky], delta / 7.0)
-	mist = move_toward(mist, [0.0, 1.0, 0.22, 0.32][sky] + (0.12 if winter and falling > 0.0 else 0.0), delta / 9.0)
+	mist = move_toward(mist, [0.0, 1.0, 0.03, 0.05][sky] + (0.03 if winter and falling > 0.0 else 0.0), delta / 9.0)
 	gale = move_toward(gale, [0.05, 0.0, 0.25, 1.0][sky], delta / 5.0)
 	# snow lies all winter and deepens as it falls; it goes with the spring
 	snow = move_toward(snow, (1.0 if falling > 0.0 else maxf(0.72, minf(snow, 0.95))) if winter else 0.0, delta / (22.0 if winter else 12.0))

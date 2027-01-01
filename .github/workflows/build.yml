@@ -53,7 +53,8 @@ jobs:
           ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- tools & six=$!
           ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- city & seven=$!
           ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- works & eight=$!
-          wait $one && wait $two && wait $three && wait $four && wait $five && wait $six && wait $seven && wait $eight
+          ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- water & nine=$!
+          wait $one && wait $two && wait $three && wait $four && wait $five && wait $six && wait $seven && wait $eight && wait $nine
 
       - name: Export
         run: |

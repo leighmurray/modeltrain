@@ -200,6 +200,7 @@ static func _furnish(game) -> void:
 	_beside(game, "mill", Vector2(165, -25))
 	_put(game, "signal_box", 332, 160)
 	_put(game, "water_tower", 322, 163)
+	_beside(game, "water_crane", Vector2(222, 168))
 	_put(game, "signal", 208, 167.5, PI)
 	_put(game, "signal", 320, 176.6)
 	# the quay

@@ -227,6 +227,9 @@ func _spot(way: Dictionary, d: float) -> Array:
 ## Decide on a trip if there is none, and see to it when a leg is done. True while standing to load.
 func _work(e, t, s: Dictionary, front: bool, delta: float) -> bool:
 	s.rest -= delta
+	if shunter == e and s.task.is_empty() and game.supply.desperate(t):      # the job can wait, and water cannot
+		_done(s)
+		return false
 	if shunter == e:
 		leave += delta
 	elif not _may_shunt(e, t, s, delta):
@@ -300,7 +303,7 @@ func _done(s: Dictionary) -> void:
 
 ## Ask leave to shunt.
 func _may_shunt(e, t, s: Dictionary, delta: float) -> bool:
-	if s.rest > 0.0 or _errands(t).is_empty():
+	if s.rest > 0.0 or game.supply.desperate(t) or _errands(t).is_empty():
 		return false
 	s.wish += delta
 	if shunter != null and (not state.has(shunter) or shunter.train == null or not shunter.crew or leave > 240.0):
@@ -519,8 +522,9 @@ func _plan(e, t, s: Dictionary, front: bool) -> Array:
 	var best := {}
 	var best_met := {}
 	var most := -INF
-	var crash: Array = game.upkeep.call_out(t)
-	s.missed = not crash.is_empty()
+	var goals := _goals(t)
+	var dry: bool = game.supply.thirsty(t) != null
+	s.missed = not goals.is_empty()
 	for w in _ways(nose[0], nose[1], nose[2]):
 		var met := _met(w, t)
 		var reach: float = minf(horizon, w.dead)
@@ -536,11 +540,14 @@ func _plan(e, t, s: Dictionary, front: bool) -> Array:
 				score += 20000.0 - d * 10.0      # by the shortest road, not some time after the next station
 				if w.dead < horizon:
 					score += 220.0
-		if not crash.is_empty():              # the breakdown train makes straight for it
-			var d := _along(w, crash[1], crash[2])
-			if d < INF:
-				score += 20000.0 - d * 10.0
-				s.missed = false
+		var nearest := INF                    # somewhere it has to get to, whatever else
+		for g in goals:
+			nearest = minf(nearest, _along(w, g[0], g[1]))
+		if nearest < INF:
+			score += 20000.0 - nearest * 10.0
+			s.missed = false
+		elif dry and game.supply.places().any(func(g): return _along(w, g[0], g[1]) < reach):
+			score += 160.0
 		if coaches:
 			for i in stops:
 				var d := _along(w, stops[i][1], stops[i][2])
@@ -610,14 +617,17 @@ func _plan(e, t, s: Dictionary, front: bool) -> Array:
 					may = [stop, "behind", o.train]
 
 	# Trains coming the other way: wait for them at the last place where they can get by.
+	# (If it is already stopping there, a little too far is still the place, and not a reason to go on.)
 	var was = s.wait_for
+	var halt = s.get("halt")
+	s.halt = null
 	s.wait_for = null
 	for o in best_met:
 		if o == null or not best_met[o][1]:
 			continue
 		var at := []
 		for m in best.merges:
-			if m[2] < best_met[o][0] - 3.0 and m[2] - _short_of(m) > -1.0 and _room_to_pass(m, t):
+			if m[2] < best_met[o][0] - 3.0 and m[2] - _short_of(m) > (-7.0 if halt == m[0] else -1.0) and _room_to_pass(m, t):
 				at = m
 		if at.is_empty():
 			continue
@@ -634,6 +644,7 @@ func _plan(e, t, s: Dictionary, front: bool) -> Array:
 			may = [stop, "turn", o]
 		if stop < 60.0:
 			s.wait_for = o
+			s.halt = at[0]
 	# The train with leave to shunt has been kept waiting for a gap: stop in the next loop to give it one.
 	if shunter != null and shunter != e and state.has(shunter) and shunter.train != null and shunter.train != t and state[shunter].press > 6.0 and s.wait_for == null:
 		for m in best.merges:
@@ -643,6 +654,7 @@ func _plan(e, t, s: Dictionary, front: bool) -> Array:
 					may = [stop, "turn", shunter.train]
 				if stop < 60.0:
 					s.wait_for = shunter.train
+					s.halt = m[0]
 				break
 	if s.go.has("points") and not (s.merges.has(s.go.points) and s.merges[s.go.points][1] < 200.0):
 		s.go = {}
@@ -750,7 +762,15 @@ func _give_way(e, t, s: Dictionary, front: bool, may: Array) -> bool:
 	return true
 
 
-## Called to a crash that lies the other way: stop, and go back.
+## Where this train has to get to before anything else: a crash, for the breakdown train, or water.
+func _goals(t) -> Array:
+	var crash: Array = game.upkeep.call_out(t)
+	if not crash.is_empty():
+		return [[crash[1], crash[2]]]
+	return game.supply.places() if game.supply.desperate(t) else []
+
+
+## What it has to get to lies the other way: stop, and go back.
 func _wrong_way(e, t, s: Dictionary, front: bool, delta: float) -> bool:
 	if not s.get("missed", false):
 		s.lost = 0.0
@@ -758,9 +778,9 @@ func _wrong_way(e, t, s: Dictionary, front: bool, delta: float) -> bool:
 	s.lost = s.get("lost", 0.0) + delta
 	if s.lost < 1.5:
 		return false
-	var crash: Array = game.upkeep.call_out(t)
+	var goals := _goals(t)
 	var tail: Array = t.end_at(not front)
-	if crash.is_empty() or not _ways(tail[0], tail[1], tail[2]).any(func(w): return _along(w, crash[1], crash[2]) < INF):
+	if goals.is_empty() or not _ways(tail[0], tail[1], tail[2]).any(func(w): return goals.any(func(g): return _along(w, g[0], g[1]) < INF)):
 		return false
 	e.regulator = 0.0
 	e.brake = 0.5
@@ -837,6 +857,32 @@ func _drive(e, t, delta: float, think: bool) -> void:
 						s.hold = -1
 						s.wait = 0.0
 						game.sounds.toot(e)
+	# water, in good time
+	if s.get("drink") != null:
+		if not is_instance_valid(s.drink.body) or not s.drink in t.cars or s.drink.water > 0.985 or game.supply.taps.is_empty():
+			s.drink = null
+		else:
+			room = 0.0
+			stopping = true
+	else:
+		var dry = game.supply.thirsty(t, game.supply.LOW if s.trip.is_empty() else game.supply.DRY)
+		if dry != null:
+			var tank = game.supply.tank_of(dry)
+			var back: float = t.origins[t.cars.find(tank)]
+			var q: Vector2 = t.behind(back)
+			var on_: Array = game.plan.nearest(q, 1.0, 1 << 30, -1, t.place(back).y)
+			if not on_.is_empty():
+				var ahead: Vector2 = t.heading(back) * (1.0 if front else -1.0)
+				var out_ := 1 if game.plan.heading(on_[1], on_[2]).dot(ahead) > 0.0 else -1
+				for tap in game.supply.places():
+					var d := _to(on_[1], on_[2], out_, tap[0], tap[1])
+					if d < room:
+						room = d
+						stopping = true
+					if on_[1] == tap[0] and absf(on_[2] - tap[1]) < 2.6 and absf(t.speed) < 2.5:
+						s.drink = dry
+						room = 0.0
+						stopping = true
 	# Never away while the guard is down on the platform, whatever it was that we stopped for.
 	if absf(t.speed) < 0.05 and not game.guards.ready(t) and s.linger < 60.0:
 		s.linger += delta

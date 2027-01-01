@@ -28,6 +28,7 @@ const City = preload("res://scripts/city.gd")
 const Stories = preload("res://scripts/stories.gd")
 const Settings = preload("res://scripts/settings.gd")
 const Upkeep = preload("res://scripts/upkeep.gd")
+const Water = preload("res://scripts/water.gd")
 const Tunnels = preload("res://scripts/tunnels.gd")
 
 signal ready_to_play
@@ -65,6 +66,8 @@ var people: Passengers
 var water: ShaderMaterial
 var stories: Stories
 var upkeep: Upkeep
+var supply: Water
+var help_button: Button
 var tunnels: Tunnels
 var story_under := -1        # the little scene the pointer is on
 var table_under := -1        # the turntable the pointer is on
@@ -190,6 +193,9 @@ func _ready() -> void:
 	life = Life.new()
 	add_child(life)
 	life.setup(self)
+	supply = Water.new()
+	add_child(supply)
+	supply.setup(self)
 	upkeep = Upkeep.new()
 	add_child(upkeep)
 	upkeep.setup(self)
@@ -425,6 +431,7 @@ func take_table(b: Vector2i) -> void:
 func _lay_out(which: String) -> void:
 	_clear_trains()
 	upkeep.reset()
+	supply.reset()
 	land.hush = true
 	var own := which != "bare"
 	_set_hill(own)
@@ -492,6 +499,8 @@ func _lay_out(which: String) -> void:
 		if not e.crew:
 			e.regulator = 0.0
 	engines[0].crew = true       # something is always running
+	for i in engines.size():
+		engines[i].water = 0.62 + 0.08 * (i % 5)
 	choose(0)
 	jobs.reset()
 	life.reset()
@@ -566,6 +575,7 @@ func from_dict(d: Dictionary) -> void:
 		v.crew = row.crew
 		v.reverser = row.reverser
 		v.pressure = row.pressure
+		v.water = row.get("water", 0.9)
 		v.face = row.face
 		made.append(v)
 	for row in d.railway.trains:
@@ -590,6 +600,7 @@ func from_dict(d: Dictionary) -> void:
 	jobs.from_dict(d.get("jobs", {}))
 	life.reset()
 	upkeep.from_dict(d.get("upkeep", {}))
+	supply.reset()
 	life.hour = d.get("hour", 9.0)
 	tilt_shift = d.get("tilt_shift", true)
 	motion = d.get("motion", 1 if d.get("stop_motion", true) else 0)
@@ -1240,6 +1251,7 @@ func _props(delta: float) -> void:
 	life.run(delta)
 	stories.run(delta)
 	upkeep.run(delta)
+	supply.run(delta)
 	people.run(delta)
 	guards.run(delta)
 	jobs.run(delta)
@@ -1305,6 +1317,7 @@ func _process(delta: float) -> void:
 		sounds.run(e, near(e.body.global_position), delta, smoothstep(0.0, 9.0, depth(e.body.global_position)), inside)
 	sounds.run_wheels(railway, near, delta)
 	rerail_button.visible = railway.is_wrecked()
+	help_button.visible = not rerail_button.visible and supply.stranded()
 	# A hand shows that a coupling can be parted; the couplings themselves say nothing.
 	var parting: bool = not hook.is_empty() and drag == "" and hook[0] in railway.trains and hook[1] < hook[0].cars.size() - 1
 	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if parting or (table_under >= 0 or points_under.x >= 0 or story_under >= 0 and not builder.open) and drag == "" else Input.CURSOR_ARROW)
@@ -1741,6 +1754,9 @@ func _build_ui() -> void:
 	rerail_button = _plate(ui, "Re-rail", railway.rerail, 140)
 	rerail_button.position = Vector2(300, 18)
 	rerail_button.visible = false
+	help_button = _plate(ui, "Call for help", supply.call_help, 190)
+	help_button.position = Vector2(300, 18)
+	help_button.visible = false
 	var left := HBoxContainer.new()
 	left.add_theme_constant_override("separation", 10)
 	left.position = Vector2(18, 18)

@@ -40,6 +40,7 @@ before opening a game window on the player's own computer.
 - Props (people, traffic, boats, scenes) run through `_props` in `main.gd`, 15 times a second in stop-motion. The browser renderer
   has no depth of field, so `shaders/tiltshift.gdshader` does the lens.
 - `darkroom.gd` lets you place the camera from the browser console in a debug build, for taking pictures.
+- Water, filling up and rescues: `water.gd` (`supply` in `main.gd`); `filler` in `vehicle.gd` is where each tank has its lid.
 - Wear, the gang, the plough and the crane: `upkeep.gd`. Trains that come made up: `SETS` in `vehicle.gd`.
 - Options: `settings.gd`. What belongs to the computer (picture, sound, keys) is in `user://settings.cfg`, not in the layout. Sounds go to
   one of three buses: Trains, World or Hands.
@@ -51,10 +52,10 @@ before opening a game window on the player's own computer.
 
 # Checks
 
-Run all eight parts before pushing. They can run side by side; `crews` has some luck in it, so run it more than once after
+Run all nine parts before pushing. They can run side by side; `crews` has some luck in it, so run it more than once after
 changing how crews behave.
 
-    MODELTRAIN_TEST=1 godot --headless --path . --fixed-fps 60 -s tests/check.gd -- first    (then second, third, crews, harbour, tools, city, works)
+    MODELTRAIN_TEST=1 godot --headless --path . --fixed-fps 60 -s tests/check.gd -- first    (then second, third, crews, harbour, tools, city, works, water)
 
 Look at pictures of anything visual before calling it done, in the browser renderer (`--rendering-method gl_compatibility`).
 

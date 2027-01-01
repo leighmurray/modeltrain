@@ -103,6 +103,7 @@ static func _furnish(game) -> void:
 	_put(game, "signal", 392, 110.4)
 	_put(game, "signal", 486, 85.6)
 	_put(game, "water_tower", 446, 97.4)
+	Harbour._beside(game, "water_crane", Vector2(487, ROWS[1] + 3.0))
 	Harbour._beside(game, "goods_shed", Vector2(500, 85))
 	Harbour._beside(game, "merchant", Vector2(526, 85))
 	# a street in front, and another beyond it, whose traffic comes and goes over the edge of the table

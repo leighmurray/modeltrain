@@ -73,10 +73,17 @@ trolley to mend it, and stands back to let trains by. Under **Trains** there are
 what they are for: a ballast train, which mends whatever it passes over; a snowplough, which clears lying snow so that the rails hold
 better; and a breakdown train, whose crane goes to a crash and lifts everything back on the rails.
 
+## Water
+
+Engines boil their water away as they work. The gauge glass in the cab shows how much is left, by how high it stands. Stop with the
+regulator shut beside a water tower or a water crane (both are under **Build > Railway**), and the arm swings over and fills the
+tank. Crews see to it themselves. If you are driving and let it run dry, the steam goes and the engine stands still: press
+**Call for help**, and a rescue engine comes up, couples on, hauls you to water and goes again.
+
 ## Seasons and weather
 
 Under **Options** the season can be spring, summer, autumn or winter, or left to turn (about six minutes each), and the weather
-fine, misty, wet or stormy, or left to change. Wet or snowy rails are slippery, so start gently.
+fine, misty, wet or stormy, or left to change (mist only comes when it is asked for). Wet or snowy rails are slippery, so start gently.
 
 ## Building
 

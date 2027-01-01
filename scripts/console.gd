@@ -38,6 +38,7 @@ var picture: TextureRect
 var cam: Camera3D
 var key_light: SpotLight3D
 var glow_light: OmniLight3D
+var tube: MeshInstance3D      # the water in the gauge glass
 var env: Environment
 var model: Node3D
 var parts := {}
@@ -190,9 +191,35 @@ func _dress_cab() -> void:
 		glass.position = Vector3(row[1], row[2], 0.82)
 		glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		model.add_child(glass)
+	# the gauge glass: how much water there is, as high as it stands in the tube
+	var back_ := MeshInstance3D.new()
+	back_.mesh = BoxMesh.new()
+	back_.mesh.size = Vector3(1.15, 4.3, 0.1)
+	back_.position = Vector3(13.35, 0.95, 0.1)
+	back_.material_override = game.surf.get_material("CabBrass")
+	model.add_child(back_)
+	for row in [["White", 0.62, 3.4, 0.17], ["BoatBlue", 0.42, 3.4, 0.30]]:
+		var bar := MeshInstance3D.new()
+		bar.mesh = BoxMesh.new()
+		bar.mesh.size = Vector3(row[1], row[2], 0.12)
+		bar.position = Vector3(13.35, 0.95, row[3])
+		bar.material_override = game.surf.get_material(row[0])
+		model.add_child(bar)
+		if row[0] == "BoatBlue":
+			tube = bar
+	for y in [-0.95, 2.85]:
+		var nut := MeshInstance3D.new()
+		nut.mesh = CylinderMesh.new()
+		nut.mesh.top_radius = 0.42
+		nut.mesh.bottom_radius = 0.42
+		nut.mesh.height = 0.5
+		nut.mesh.radial_segments = 6
+		nut.position = Vector3(13.35, y, 0.32)
+		nut.material_override = game.surf.get_material("CabBrass")
+		model.add_child(nut)
 	var white := Color("e9e3d2")
 	for row in [["REVERSER", -20.9, -1.9], ["WHISTLE", -12.4, -1.9], ["REGULATOR", -6.6, -1.9], ["BRAKE", 16.2, -1.9],
-			["OFF", 16.4, 2.3], ["ON", 22.4, 1.2], ["B", -21.9, 3.3], ["F", -14.1, 3.3]]:
+			["OFF", 16.4, 2.3], ["ON", 22.4, 1.2], ["B", -21.9, 3.3], ["F", -14.1, 3.3], ["WATER", 13.0, -1.9]]:
 		words[row[0]] = _text(row[0], Vector3(row[1], row[2], 0.16), 0.66, white)
 	for row in [["SHUT", -10.0], ["OPEN", -3.2]]:
 		_text(row[0], Vector3(row[1], 5.3, 0.5), 0.70, white).outline_size = 20
@@ -460,6 +487,9 @@ func _move_cab(delta: float) -> void:
 	elif t.kind == "allegheny":
 		extras.small_a.rotation.z = -(clampf(0.3 + 0.5 * t.effort(), 0.0, 1.0) - 0.5) * DIAL_SWEEP
 		extras.small_b.rotation.z = -(clampf(t.pressure * 1.1 / 300.0, 0.0, 1.0) - 0.5) * DIAL_SWEEP
+	var full: float = _ease("water", clampf(t.water, 0.0, 1.0), delta, 3.0)
+	tube.scale.y = maxf(full, 0.004)
+	tube.position.y = 0.95 - 1.7 * (1.0 - full) + (0.03 * sin(t.rolled * 3.0) if absf(t.speed) > 1.0 else 0.0)
 	labels.name.text = t.title
 	var wide := FONT.get_string_size(t.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 96).x
 	labels.name.pixel_size = minf(0.80 / 96.0, 6.3 / maxf(wide, 1.0))        # long names are cut smaller, to fit the plate
