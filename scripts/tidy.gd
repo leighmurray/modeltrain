@@ -8,6 +8,8 @@ const Scenery = preload("res://scripts/scenery.gd")
 var game
 var col: VBoxContainer
 var title: Label
+var doing: Label              # what the train is about
+var about = null
 var at := Vector2.ZERO
 var left := 0.0               # how long the offer to bring it back stays up
 var bring := Callable()       # what brings back the last thing put away
@@ -32,10 +34,24 @@ func setup(g, ui: Control) -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_color_override("font_color", Color("f0cf86"))
 	col.add_child(title)
+	doing = Label.new()
+	doing.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	doing.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	doing.custom_minimum_size.x = 290
+	doing.add_theme_font_size_override("font_size", 17)
+	col.add_child(doing)
 	ui.add_child(self)
 
 
+func _doing() -> void:
+	if about != null and about in game.railway.vehicles:
+		doing.text = game.crew.orders(about.train)
+		doing.visible = true
+
+
 func _process(delta: float) -> void:
+	if visible and about != null:
+		_doing()
 	if visible and left > 0.0 and not get_global_rect().has_point(get_global_mouse_position()):
 		left -= delta
 		if left <= 0.0:
@@ -49,8 +65,10 @@ func close() -> void:
 
 func _show(words: String, rows: Array) -> void:
 	title.text = words
+	about = null
+	doing.visible = false
 	for b in col.get_children():
-		if b != title:
+		if b != title and b != doing:
 			col.remove_child(b)
 			b.queue_free()
 	for r in rows:
@@ -125,6 +143,8 @@ func ask(p: Vector2) -> void:
 			rows.append(["Put the whole train away", func(): put_away(v, true)])
 		rows.append(["Paint and number", func(): _paint(v)])
 		_show("%s No. %d" % [v.spec.label, v.number] if v.number > 0 else v.spec.label, rows)
+		about = v
+		_doing()
 		return
 	var id := thing_at(p)
 	if id >= 0:

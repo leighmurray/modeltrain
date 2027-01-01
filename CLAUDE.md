@@ -46,6 +46,7 @@ before opening a game window on the player's own computer.
   what it has decided.
 - Water, filling up and rescues: `water.gd` (`supply` in `main.gd`); `filler` in `vehicle.gd` is where each tank has its lid.
 - Wear, the gang, the plough and the crane: `upkeep.gd`. Trains that come made up: `SETS` in `vehicle.gd`.
+- What a train is doing, in words: `orders` in `crew.gd`, shown on the slip over the cab and on the right-click card.
 - Putting things away: `tidy.gd` (right-click or Delete, and "Bring back").
 - Options: `settings.gd`. What belongs to the computer (picture, sound, keys) is in `user://settings.cfg`, not in the layout. Sounds go to
   one of three buses: Trains, World or Hands.

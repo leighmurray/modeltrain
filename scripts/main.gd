@@ -57,6 +57,8 @@ var life: Life
 var crew: Crew
 var shop: Shop
 var tidy: Tidy
+var slip: Label               # what the train you are with is doing
+var slip_in := 0.0
 var tables: Turntables
 var boards: Boards
 var weather: Weather
@@ -1334,6 +1336,7 @@ func _process(delta: float) -> void:
 	stories.smooth(delta)
 	_props(delta)
 	_show_way_back(delta)
+	_write_slip(delta)
 	rate_in -= delta
 	if show_rate and rate_in <= 0.0:
 		rate_in = 0.5
@@ -1851,6 +1854,22 @@ func _build_ui() -> void:
 	note.visible = false
 	tidy = Tidy.new()
 	tidy.setup(self, ui)
+	# the order slip: what the train you are with is doing
+	slip = Label.new()
+	var s := StyleBoxFlat.new()
+	s.bg_color = Color("e9dfc6")
+	s.border_color = Color("8a744c")
+	s.set_border_width_all(1)
+	s.set_corner_radius_all(3)
+	s.set_content_margin_all(9)
+	s.content_margin_left = 16
+	s.content_margin_right = 16
+	s.shadow_color = Color(0, 0, 0, 0.4)
+	s.shadow_size = 3
+	slip.add_theme_stylebox_override("normal", s)
+	slip.add_theme_color_override("font_color", Color("2b2115"))
+	slip.add_theme_font_size_override("font_size", 20)
+	ui.add_child(slip)
 	# The one thing left when everything is hidden. It shows itself only when the pointer goes to the
 	# top of the screen, and for a moment at first so that the way back is known.
 	back = Control.new()
@@ -1922,6 +1941,23 @@ func _show_consoles() -> void:
 		consoles[i].visible = wanted[i] and not shop.panel.visible and not builder.open
 		if i < console_buttons.size():
 			console_buttons[i].text = "Shown" if wanted[i] else "Hidden"
+
+
+func _write_slip(delta: float) -> void:
+	slip_in -= delta
+	if slip_in > 0.0 or engines.is_empty() or consoles.size() < 2:
+		return
+	slip_in = 0.25
+	slip.visible = not shop.panel.visible and not builder.open and not options.visible
+	var e = engine()
+	var words := "No. %d    %s" % [e.number, crew.orders(e.train)]
+	if slip.text != words:
+		slip.text = words
+		slip.reset_size()
+	var cab: Control = consoles[1]
+	var wide: float = ui.size.x
+	var left: float = cab.position.x if cab.visible else wide - slip.size.x - 18.0
+	slip.position = Vector2(clampf(left, 18.0, maxf(18.0, wide - slip.size.x - 18.0)), (cab.position.y if cab.visible else ui.size.y - 18.0) - slip.size.y + (34.0 if cab.visible else -6.0))
 
 
 func toggle_jobs() -> void:

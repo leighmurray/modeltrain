@@ -75,6 +75,100 @@ func run(delta: float) -> void:
 				driven = true
 
 
+# --- what they are about, in words --------------------------------------------
+
+## What this train is doing just now, for the order slip by the cab.
+func orders(t) -> String:
+	if t == null or t.cars.any(func(c): return c.wrecked):
+		return "Off the rails"
+	if t.held:
+		return "Being put on the track"
+	var all: Array = t.engines()
+	if all.is_empty():
+		return "Waiting for an engine"
+	var e = _driver(t)
+	if e == null:
+		var due := _errands(t)
+		if due.is_empty():
+			return "You have the engine"
+		return "You have the engine. %s" % _errand(due[0][0], due[0][1])
+	var s: Dictionary = state.get(e, {})
+	if s.is_empty():
+		return "Raising steam" if not e.boiler_ready() else "Getting ready"
+	var still: bool = absf(t.speed) < 0.05
+	if game.upkeep.lifting(t):
+		return "Lifting a train back on to the rails"
+	if s.get("drink") != null:
+		return "Filling up with water"
+	if not s.task.is_empty() and is_instance_valid(s.task.wagon.body):
+		var what: String = s.task.wagon.spec.get("carries", "goods")
+		return ("Loading %s" if s.task.empty else "Unloading %s") % what
+	if s.hold >= 0:
+		return "At %s, for passengers" % game.jobs.title(s.hold)
+	if still and s.wait_for != null and not s.wait_for.cars.is_empty():
+		var o = s.wait_for.engines()
+		return "Waiting for No. %d to pass" % o[0].number if not o.is_empty() else "Waiting for the line to clear"
+	if still and s.may.size() > 1 and s.may[1] in ["signal", "points"]:
+		return "Waiting at a signal"
+	if not game.upkeep.call_out(t).is_empty():
+		return "Going to clear up the crash"
+	if game.supply.desperate(t):
+		return "Looking for water"
+	if not s.trip.is_empty() and s.has("goal") and is_instance_valid(s.goal[0].body):
+		return _errand(s.goal[0], game.scenery.items.get(s.goal[1], {}))
+	var errands := _errands(t)
+	if not errands.is_empty() and shunter != e:
+		return "Next: %s" % _errand(errands[0][0], errands[0][1]).to_lower()
+	if t.cars.any(func(c): return c.spec.has("seats")):
+		var next := _next_stop(t, s)
+		return "Next stop %s" % game.jobs.title(next) if next >= 0 else "Running through with passengers"
+	if t.cars.any(func(c): return c.kind == "snowplough"):
+		return "Clearing the snow" if game.weather.snow > 0.05 else "Waiting for the snow"
+	if t.cars.any(func(c): return c.kind == "ballast_hopper"):
+		return "Mending the track"
+	if t.cars.any(func(c): return c.kind == "steam_crane"):
+		return "On call for breakdowns"
+	if t.cars.any(func(c): return c.spec.has("carries")):
+		return "No goods to carry just now"
+	return "Running light"
+
+
+func _errand(v, place: Dictionary) -> String:
+	if place.is_empty():
+		return "Working the goods"
+	var what: String = v.spec.get("carries", "goods")
+	return ("Fetching %s from the %s" if v.load.is_empty() else "Taking %s to the %s") % [what, Scenery.label(place.kind).to_lower()]
+
+
+## The station it will come to next, as the points now lie, or -1.
+func _next_stop(t, s: Dictionary) -> int:
+	var e = _driver(t)
+	var nose: Array = t.end_at(signf(e.reverser) * e.face > 0.0)
+	var edge: int = nose[0]
+	var x: float = nose[1]
+	var out: int = nose[2]
+	for hop in 30:
+		var best := INF
+		var who := -1
+		for id in stops:
+			var at: Array = stops[id]
+			if at.size() < 3 or at[1] != edge or id == s.served or not game.scenery.items.has(id):
+				continue
+			var d: float = (at[2] - x) * out
+			if d > 0.0 and d < best:
+				best = d
+				who = id
+		if who >= 0:
+			return who
+		var to: Vector2i = game.plan.onward(Vector2i(edge, 1 if out > 0 else 0))
+		if to.x < 0:
+			return -1
+		edge = to.x
+		out = 1 if to.y == 0 else -1
+		x = 0.0 if to.y == 0 else game.plan.edges[edge].len
+	return -1
+
+
 ## Distance along the route from one spot to another, or INF if it is not reached.
 func forget() -> void:
 	state.clear()

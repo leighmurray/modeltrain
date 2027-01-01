@@ -733,8 +733,11 @@ func _carrying(m, ids: Dictionary) -> void:
 	goods[0].crew = true
 	var most := 0
 	var took := 0
+	var said := {}
 	for i in 60 * 240:
 		m.crew.run(DT)
+		if i % 20 == 0:
+			said[m.crew.orders(goods[0].train)] = true
 		m.railway.step(DT)
 		m._pose_all()
 		j.run(DT)
@@ -743,6 +746,7 @@ func _carrying(m, ids: Dictionary) -> void:
 			took = i / 60
 			break
 	ok(took > 0 and most == 2 and j.delivered == 2 and not m.railway.is_wrecked(), "a goods crew fetches two wagons of coal together and delivers them (%d s)" % took)
+	ok(["Fetching coal from the colliery", "Loading coal", "Taking coal to the coal merchant", "Unloading coal"].all(func(w): return said.has(w)), "and the order slip says so at each stage %s" % [said.keys()])
 	goods[0].crew = false
 
 
