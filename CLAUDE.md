@@ -42,7 +42,7 @@ before opening a game window on the player's own computer.
   `land.deep` gets dark rock and lasting snow. Trains may shunt at the same time if their sidings are `APART` (in `crew.gd`).
 - The tidal coast: `coast.gd` (land, line, island); `tide.gd` moves the sea (`land.sea` is where it is now, `land.water` high water) and shuts the
   line while the bank is covered. Crews see it as `SEA` in `crew.gd`.
-- The airfield and the works depot: `airfield.gd`; the aeroplanes' routes and flying: `flying.gd`. Maintenance trains wait there on call
+- The airfield and the works depot: `airfield.gd` (`_fly_in` is the showground); the aeroplanes' routes and flying: `flying.gd`. Maintenance trains wait there on call
   (`duty`, `home` and `called` in `vehicle.gd`; `_standing_by` in `crew.gd`).
 - Where passenger trains go: `_bound` in `crew.gd` picks the station longest without a train; `roads_to` finds the way. `_ways` must see
   every line within reach, or the crews never leave the first table. Measure with the whole of `_props` running.

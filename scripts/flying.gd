@@ -4,12 +4,13 @@ extends Node3D
 
 const Airfield = preload("res://scripts/airfield.gd")
 const Sounds = preload("res://scripts/sounds.gd")
-const KINDS := ["rapide", "tiger_moth"]
+const KINDS := ["rapide", "tiger_moth", "autogiro"]
 const GRAIN := 1.2            # centimetres between the points of a flight
 const EAST := 590.0           # where they turn to take off, always towards the west
 # over the harbour, Elderwick, the sea and the city, and the smaller one round its own field with a loop on the way
 const TOUR := [[470, 2, 0.6], [405, 2, 13], [325, -4, 29], [195, 20, 45], [60, -24, 56], [-66, -38, 58], [-116, 22, 57], [-58, 92, 54], [62, 122, 50], [205, 150, 46], [335, 165, 44], [470, 158, 43], [588, 118, 39], [655, 52, 30], [664, 8, 20], [632, 2, 10.5], [600, 2, 4.2]]
 const HOP := [[478, 2, 0.8], [418, 2, 13], [362, -22, 24], [366, -76, 32], [430, -98, 35], [LOOP, 0, 0], [560, -96, 36], [630, -76, 33], [660, -32, 24], [646, -2, 14], [616, 2, 7.5], [598, 2, 3.8]]
+const GIRO := [[540, 2, 1.0], [512, 2, 10], [470, -4, 20], [418, -20, 27], [392, -62, 30], [440, -98, 30], [520, -98, 29], [596, -92, 27], [634, -52, 23], [628, -12, 15], [610, 1, 8.0], [598, 2, 3.8]]
 const LOOP := -999
 
 var game
@@ -47,7 +48,7 @@ func run(delta: float) -> void:
 		for i in game.scenery.of(kind):
 			if not planes.has(i.id) and game.scenery.nodes.has(i.id):
 				var node: Node3D = game.scenery.nodes[i.id]
-				planes[i.id] = {"node": node, "kind": kind, "item": i, "props": node.find_children("Prop*", "MeshInstance3D", true, false), "d": 0.0, "away": false, "spin": 0.0, "rest": 25.0 + 31.0 * (planes.size() % 4), "voice": null}
+				planes[i.id] = {"node": node, "kind": kind, "item": i, "props": node.find_children("Prop*", "MeshInstance3D", true, false), "rotor": node.find_child("Rotor*", true, false), "d": 0.0, "away": false, "spin": 0.0, "rest": 25.0 + 31.0 * (planes.size() % 4), "voice": null}
 	for id in planes:
 		_fly(id, planes[id], delta)
 	for i in game.scenery.of("windsock"):
@@ -97,8 +98,8 @@ func _route(p: Dictionary) -> void:
 			marks.append([_ground(q[0], q[1]), 7.0])
 	marks.append([_ground(EAST - 14.0, Airfield.RUNWAY), 7.0])
 	marks.append([_ground(EAST - 60.0, Airfield.RUNWAY), 22.0])
-	var fast := 31.0 if p.kind == "rapide" else 26.0
-	for q in (TOUR if p.kind == "rapide" else HOP):
+	var fast: float = {"rapide": 31.0, "tiger_moth": 26.0, "autogiro": 17.0}[p.kind]
+	for q in {"rapide": TOUR, "tiger_moth": HOP, "autogiro": GIRO}[p.kind]:
 		if q[0] == LOOP:
 			for k in range(-1, 10):
 				var a := TAU * clampf(k, 0, 8) / 8.0
@@ -193,6 +194,8 @@ func _fly(id: int, p: Dictionary, delta: float) -> void:
 	p.node.transform = Transform3D(Basis(x, z.cross(x), z), at)
 	for prop in p.props:
 		prop.rotation.x = p.spin * 2.1
+	if p.rotor:
+		p.rotor.rotation.y = p.spin * 0.55
 	if is_instance_valid(p.voice):
 		p.voice.volume_db = game.near(at) - (17.0 if high > 1.0 else 24.0)
-		p.voice.pitch_scale = (0.86 if p.kind == "rapide" else 1.06) * lerpf(0.55, 1.0, clampf(p.pace[k] / 24.0, 0.0, 1.0))
+		p.voice.pitch_scale = (0.86 if p.kind == "rapide" else 1.06 if p.kind == "tiger_moth" else 0.95) * lerpf(0.55, 1.0, clampf(p.pace[k] / 24.0, 0.0, 1.0))

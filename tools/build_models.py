@@ -3682,6 +3682,295 @@ def m_tiger_moth(c):
     airscrew(c, "Prop0", (2.42, 0, 1.5), 1.1)
 
 
+def m_autogiro(c):
+    """The Cierva C.30 of 1934, from photographs of G-ACUU and others: no wings, a seven-cylinder radial in the open, three long
+    blades on a tripod, a tail whose tips turn up, and a wide springy undercarriage. 19 ft 8 in long, a rotor 37 ft across."""
+    p = Part(c, "Body")
+    loft(p, "Paint", [(1.55, 1.5, .34, .34), (1.4, 1.5, .40, .38), (.8, 1.5, .46, .40), (-.4, 1.52, .46, .38), (-1.6, 1.52, .38, .28), (-2.9, 1.55, .26, .15), (-4.2, 1.6, .14, .05)], 16, .6)
+    for s in (-1, 1):
+        p.prism("White", [(1.2, 1.47), (-3.6, 1.55), (-3.6, 1.62), (1.2, 1.62)], *sorted((s * .30, s * .412)), "y", .004) if False else None
+        p.text("White", "G-ALRK", (-1.0, s * .385, 1.56), .34, s)
+    p.cyl("Iron", (1.72, 0, 1.5), .2, .4, "x", seg=18, bevel=.03)
+    for k in range(7):                                # the cylinders, finned
+        a = TAU * k / 7 + PI / 2
+        for h in range(5):
+            r0 = .24 + h * .075
+            q = Matrix.Translation((1.72, r0 * math.cos(a), 1.5 + r0 * math.sin(a))) @ Matrix.Rotation(a - PI / 2, 4, "X")
+            t = bmesh.new()
+            bmesh.ops.create_cone(t, cap_ends=True, segments=12, radius1=.115, radius2=.115, depth=.045, matrix=q)
+            p.take(t, "Iron" if h < 4 else "Steel", True, False, 50)
+    p.tube("Brass", [(1.5, .55 * math.cos(TAU * i / 20), 1.5 + .55 * math.sin(TAU * i / 20)) for i in range(21)], .035, 6)
+    for x in (.45, -.75):
+        p.lathe("Leather", (x, 0, 1.94), [(.25, -.05), (.31, -.03), (.31, .05), (.25, .06)], "z", 18)
+        p.cyl("Interior", (x, 0, 1.94), .25, .04, seg=16)
+        p.prism("Glass", [(-.22, 1.96), (.22, 1.96), (.15, 2.22), (-.15, 2.22)], x + .33, x + .345)
+    p.ball("Leather", (-.8, 0, 2.2), .16, (1, .9, 1.1), 2), p.ball("Skin", (-.72, 0, 2.17), .12, (.9, .8, 1), 2)
+    for a, b in (((.75, .3, 1.85), (.02, 0, 3.25)), ((.75, -.3, 1.85), (.02, 0, 3.25)), ((-.25, 0, 1.95), (-.08, 0, 3.25))):
+        p.tube("Paint", [a, b], .065, 8)
+    p.prism("Paint", [(.28, 2.9), (.1, 3.35), (-.16, 3.35), (-.2, 2.9)], -.09, .09, "y", .03)
+    o = [(-2.9, .1), (-3.1, 1.2), (-3.5, 1.55), (-4.1, 1.5), (-4.3, .9), (-4.2, .05)]
+    for s in (-1, 1):
+        t = bmesh.new()
+        e = [[t.verts.new((x, s * y, 1.68 + d + max(0, y - .95) * 1.1)) for x, y in o] for d in (-.03, .03)]
+        t.faces.new(e[0]), t.faces.new(e[1])
+        for i in range(len(o)):
+            t.faces.new((e[0][i], e[0][(i + 1) % len(o)], e[1][(i + 1) % len(o)], e[1][i]))
+        p.take(t, "WingCloth", True, True, 30)
+        for a in ((1.15, .3, 1.3), (.35, .34, 1.25)):
+            p.tube("Steel", [a if s > 0 else (a[0], -a[1], a[2]), (1.0, s * 1.35, .38)], .035, 6)
+        p.tube("Steel", [(1.0, s * .42, 1.55), (1.0, s * 1.35, .45)], .04, 6)
+        p.cyl("Rubber", (1.0, s * 1.42, .36), .36, .16, "y", seg=24, bevel=.05), p.cyl("Steel", (1.0, s * 1.42, .36), .15, .18, "y", seg=12)
+    p.prism("Paint", [(-2.7, 1.72), (-3.3, 2.25), (-4.0, 2.4), (-4.45, 2.15), (-4.5, 1.6), (-4.2, 1.15), (-3.2, 1.25)], -.035, .035, "y", .012)
+    p.tube("Iron", [(-3.9, 0, 1.3), (-4.1, 0, .95)], .035, 6), p.cyl("Rubber", (-4.1, 0, .92), .12, .07, "y", seg=14)
+    p.done()
+    airscrew(c, "Prop0", (1.98, 0, 1.5), 1.1)
+    r = Part(c, "Rotor", (-.05, 0, 3.42))
+    r.lathe("Iron", (0, 0, 0), [(0, -.1), (.16, -.08), (.16, .06), (0, .14)], "z", 16)
+    for k in range(3):
+        rot = Matrix.Rotation(TAU * k / 3, 4, "Z")
+        t = bmesh.new()
+        rows = []
+        for y, w, z in ((.2, .05, .0), (.7, .13, .0), (2.5, .14, -.06), (4.5, .14, -.16), (6.3, .13, -.28), (6.45, .06, -.3)):
+            rows.append([t.verts.new(rot @ Vector((x, y, z + d))) for x, d in ((-w, 0), (-.3 * w, .03), (w, 0), (-.3 * w, -.015))])
+        for a, b in zip(rows, rows[1:]):
+            for i in range(4):
+                t.faces.new((a[i], a[(i + 1) % 4], b[(i + 1) % 4], b[i]))
+        t.faces.new(rows[0]), t.faces.new(rows[-1])
+        r.take(t, "RoofGrey", True, True, 50)
+    r.done()
+
+
+def m_balloon(c):
+    """A gas balloon as they were raced for the Gordon Bennett Cup, from photographs of the thirties: a netted ball of
+    varnished cotton, a hoop, and a wicker car hung with sandbags. It hangs from the origin at the bottom of its car."""
+    p = Part(c, "Balloon")
+    R, Z = 5.4, 12.6
+    prof = [(.34, 5.6), (.36, 6.3), (1.3, 7.45)] + [(R * math.cos(a), Z + R * math.sin(a)) for a in [-.95 + (PI / 2 + .95) * i / 16 for i in range(17)]]
+    for k in range(16):                              # gores, two and two
+        t = bmesh.new()
+        ring = []
+        for rr, z in prof:
+            ring.append([t.verts.new((max(rr, .01) * math.cos(TAU * (k + u / 3) / 16), max(rr, .01) * math.sin(TAU * (k + u / 3) / 16), z)) for u in range(4)])
+        for a, b in zip(ring, ring[1:]):
+            for i in range(3):
+                t.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
+        p.take(t, "FlowerYellow" if k % 4 < 2 else "BoatBlue", True, False, 60)
+    for k in range(16):                              # the net, in diamonds over the top half, and its lines down to the hoop
+        for d in (-1, 1):
+            pts = []
+            for i in range(13):
+                a = PI / 2 - 1.62 * i / 12
+                th = TAU * (k + d * i * .25) / 16
+                pts.append(((R + .03) * math.cos(a) * math.cos(th), (R + .03) * math.cos(a) * math.sin(th), Z + (R + .03) * math.sin(a)))
+            p.tube("Straw", pts, .014, 4)
+        th = TAU * k / 16
+        p.tube("Straw", [(R * math.cos(th), R * math.sin(th), Z - .25), (.62 * math.cos(th), .62 * math.sin(th), 4.0)], .014, 4)
+    p.tube("Wood", [(.62 * math.cos(TAU * i / 24), .62 * math.sin(TAU * i / 24), 4.0) for i in range(25)], .05, 6)
+    for x in (-.62, .62):
+        for y in (-.5, .5):
+            p.tube("Straw", [(x, y, 1.25), (x * .7, y * .8, 4.0)], .016, 4)
+    for k in range(7):                               # the car
+        z = .05 + k * .17
+        p.box("Wicker", -.68, .68, -.55, .55, z, z + .155, .03)
+    p.box("Leather", -.72, .72, -.59, .59, 1.22, 1.32, .04)
+    p.box("Interior", -.6, .6, -.47, .47, 1.3, 1.33, 0)
+    for k in range(10):
+        a = TAU * k / 10
+        x, y = max(-.78, min(.78, 1.1 * math.cos(a))), max(-.66, min(.66, 1.1 * math.sin(a)))
+        p.ball("Sack", (x, y, .72), .13, (1, 1, 1.5), 1)
+    for x, coat in ((-.28, "CoatTan"), (.3, "CoatNavy")):
+        p.ball(coat, (x, 0, 1.5), .19, (.75, 1.05, 1.5)), p.ball("Skin", (x, 0, 1.95), .105, (1, .85, 1.15))
+        p.lathe("Leather", (x, 0, 1.99), [(.13, 0), (.12, .08), (0, .1)], "z", 12)
+    p.done()
+
+
+def m_landing_circle(c):
+    """The white circle in the middle of the field, with the name of the place to be read from the air, all level with the turf."""
+    p = Part(c, "Chalk")
+    for i in range(48):
+        a, b = TAU * i / 48, TAU * (i + 1) / 48
+        if abs(math.sin((a + b) / 2)) < .2:
+            continue
+        p.prism("Limewash", [(r * math.cos(t), r * math.sin(t)) for r, t in ((9.0, a), (9.0, b), (8.2, b), (8.2, a))], .02, .1, "z", 0)
+    t_ = Part(c, "Words")
+    curve = bpy.data.curves.new("words", "FONT")
+    curve.body, curve.size, curve.align_x, curve.align_y, curve.resolution_u, curve.offset = "LARKFIELD", 4.5, "CENTER", "CENTER", 3, .1
+    curve.font = bpy.data.fonts.load(os.path.join(HERE, "..", "assets", "fonts", "Cabin.ttf"), check_existing=True)
+    obj = bpy.data.objects.new("words", curve)
+    t = bmesh.new()
+    t.from_mesh(obj.to_mesh())
+    bpy.data.objects.remove(obj)
+    t.transform(Matrix.Translation((0, 0, .1)))
+    t_.take(t, "Limewash", False, False)
+    t_.done()
+    p.done()
+
+
+def m_signals_square(c):
+    """The signals square in front of the watch office: a black bed edged in white, the landing T, a dumb-bell, and the mast
+    with its ball. From the one at a British aerodrome."""
+    p = Part(c, "Square")
+    p.box("Ash", -3, 3, -3, 3, -.5, .05, 0)
+    for s in (-1, 1):
+        p.box("White", -3.15, 3.15, *sorted((s * 2.9, s * 3.15)), -.4, .1, .01), p.box("White", *sorted((s * 2.9, s * 3.15)), -3.15, 3.15, -.4, .1, .01)
+    p.box("White", -1.9, .9, -.17, .17, .12, .18, .01), p.box("White", .7, 1.05, -.95, .95, .12, .18, .01)
+    p.cyl("Iron", (-.4, 0, .1), .2, .1, seg=14)
+    for x in (-1.9, -.6):
+        p.cyl("White", (x, -1.95, .08), .38, .06, seg=24)
+    p.box("White", -1.8, -.7, -2.07, -1.83, .05, .11, 0)
+    for k in range(4):
+        p.box("FlowerYellow" if k % 2 else "BoatBlue", 1.2 + .3 * k, 1.5 + .3 * k, 1.3, 2.5, .05, .11, 0)
+    p.tube("White", [(3.6, 2.6, -.5), (3.6, 2.6, 6.2)], .07, 8), p.tube("White", [(3.6, 1.4, 5.0), (3.6, 3.8, 5.0)], .045, 6)
+    for z in (5.0, 4.2):
+        p.ball("Black", (3.6, 1.55, z - .32), .24, sub=2)
+    for y in (1.4, 3.8):
+        p.tube("Steel", [(3.6, y, 5.0), (3.6, 2.6, 6.1)], .012, 4)
+    p.done()
+
+
+def m_bowser(c):
+    """A refuelling trailer and its hand pump, as they stood by the clubhouse, with a mechanic at the handle."""
+    p = Part(c, "Bowser")
+    p.cyl("DoorPaint", (0, 0, 1.15), .72, 2.9, "x", seg=32, bevel=.1)
+    for x in (-1.1, 0, 1.1):
+        p.cyl("Brass", (x, 0, 1.15), .73, .05, "x", seg=32)
+    p.text("PaperCream", "AVIATION SPIRIT", (0, -.735, 1.15), .2, -1), p.text("PaperCream", "AVIATION SPIRIT", (0, .735, 1.15), .2, 1)
+    p.lathe("DoorPaint", (0, 0, 1.84), [(.24, 0), (.24, .16), (.28, .18), (.28, .24), (0, .26)], "z", 18)
+    p.box("Black", -1.6, 1.6, -.45, .45, .42, .55, .02)
+    for x in (-1.0, 1.0):
+        for s in (-1, 1):
+            road_wheel(p, x, s * .66, .36)
+    p.tube("Iron", [(1.6, 0, .48), (2.5, 0, .3)], .05, 6)
+    p.box("Iron", -1.75, -1.5, -.3, .3, .55, 1.5, .03), p.cyl("PaperCream", (-1.77, 0, 1.3), .16, .03, "x", seg=20)
+    p.tube("Iron", [(-1.62, .35, 1.1), (-1.62, .62, 1.1), (-1.62, .66, 1.45)], .03, 6)
+    p.tube("Rubber", [(-1.7, -.2, .9), (-2.0, -.45, .45), (-2.5, -.9, .1), (-3.2, -.7, .06), (-3.6, -1.3, .06), (-4.3, -1.5, .08)], .05, 7)
+    p.done()
+
+
+def m_workshop(c):
+    """Aero engines being seen to: one in its stand, a wing with its cloth off across trestles, steps, a bench and tools."""
+    p = Part(c, "Workshop")
+    for s in (-1, 1):                                  # the engine on its stand: a four in line, as in a Moth
+        p.box("WoodGrey", -4.9, -3.1, s * .5 - .06, s * .5 + .06, .7, .82, .01)
+        for x in (-4.8, -3.2):
+            p.tube("WoodGrey", [(x, s * .5, .75), (x + .2 * (1 if x < -4 else -1) * -1, s * .62, .0)], .05, 6)
+    p.box("Iron", -4.8, -3.1, -.24, .24, .85, 1.2, .05)
+    for k in range(4):
+        x = -4.55 + k * .4
+        for h in range(6):
+            p.cyl("Steel", (x, 0, 1.24 + h * .08), .16, .045, seg=14)
+        p.cyl("Iron", (x, 0, 1.76), .13, .1, seg=12), p.tube("Brass", [(x, .1, 1.72), (x, .34, 1.5), (x - .1, .36, 1.0)], .025, 6)
+    p.cyl("Steel", (-3.02, 0, 1.02), .09, .22, "x", seg=12)
+    for x, n in ((.4, 0), (4.3, 0)):                     # trestles, and the bare wing across them
+        for s in (-1, 1):
+            p.tube("Wood", [(x, s * .1, .98), (x, s * .5, 0)], .05, 6)
+        p.box("Wood", x - .08, x + .08, -.75, .75, .96, 1.06, .01)
+    for y in (-.35, .3):
+        p.box("Teak", -.6, 5.1, y - .03, y + .03, 1.08, 1.2, .005)
+    for k in range(15):
+        x = -.55 + k * .4
+        p.prism("Straw", [(-.72, 1.1), (-.66, 1.22), (-.35, 1.28), (.1, 1.24), (.72, 1.12), (.1, 1.08)], x - .012, x + .012)
+    p.tube("Teak", [(-.6, -.72, 1.13), (5.1, -.72, 1.13)], .03, 6)
+    for s in (-1, 1):                                   # steps
+        p.tube("Wood", [(-2.0, s * .25, 1.8), (-2.55, s * .32, 0)], .035, 5), p.tube("Wood", [(-2.0, s * .25, 1.8), (-1.6, s * .32, 0)], .03, 5)
+    for k in range(5):
+        p.box("Wood", -2.5 + k * .11, -2.32 + k * .11, -.3, .3, .25 + k * .36, .29 + k * .36, .005)
+    p.box("Wood", -2.15, -1.85, -.3, .3, 1.8, 1.86, .01)
+    p.box("Wood", -4.5, .5, 3.0, 3.8, .9, 1.0, .02)      # the bench along the back, with a vice and a board of tools over it
+    for x in (-4.3, .3):
+        for y in (3.1, 3.7):
+            p.box("Wood", x - .07, x + .07, y - .07, y + .07, 0, .9, .01)
+    p.box("Iron", -3.9, -3.5, 3.05, 3.3, 1.0, 1.25, .03)
+    p.box("PaperCream", -4.3, .3, 3.82, 3.88, 1.3, 2.6, .01)
+    for k in range(12):
+        x = -4.0 + k * .36
+        p.tube("Iron", [(x, 3.8, 2.4), (x + .03 * (k % 3), 3.8, 1.75 + .1 * (k % 4))], .02 + .01 * (k % 2), 5)
+    p.box("CoatRed", -1.4, -.8, 3.2, 3.55, 1.0, 1.25, .02)
+    for x, y in ((3.4, 3.2), (4.2, 3.4), (4.9, 3.1)):     # drums
+        p.cyl("BoatBlue" if x < 4 else "RoofGrey", (x, y, .55), .36, 1.1, seg=24)
+        for z in (.1, .4, .7, 1.05):
+            p.cyl("Iron", (x, y, z), .375, .04, seg=24)
+    p.done()
+
+
+def m_marquee(c):
+    """The tea tent: two poles, a scalloped edge, guy ropes, and the front rolled up. The front is -Y."""
+    p = Part(c, "Tent")
+    w, d, h, top = 5.2, 2.6, 2.1, 4.3
+    ridge = 2.6
+    for k in range(10):
+        a, b = -w + k * 2 * w / 10, -w + (k + 1) * 2 * w / 10
+        f = lambda x: max(-ridge, min(ridge, x))
+        for s in (-1, 1):
+            t = bmesh.new()
+            v = [t.verts.new(q) for q in ((a, s * d, h), (b, s * d, h), ((b + f(b)) / 2, s * d * .46, 2.95), ((a + f(a)) / 2, s * d * .46, 2.95), (f(b), 0, top), (f(a), 0, top))]
+            t.faces.new(v[:4])
+            t.faces.new((v[3], v[2], v[4], v[5])) if abs(f(a) - f(b)) > .01 else t.faces.new((v[3], v[2], v[4]))
+            p.take(t, "White" if k % 2 else "AwningBlue", True, False, 60)
+            p.box("AwningBlue" if k % 2 else "White", a, b, *sorted((s * d, s * (d + .03))), h - .32, h, 0)
+    for s in (-1, 1):
+        t = bmesh.new()
+        v = [t.verts.new(q) for q in ((s * w, -d, h), (s * w, d, h), (s * (w + ridge) / 2, d * .46, 2.95), (s * (w + ridge) / 2, -d * .46, 2.95), (s * ridge, 0, top))]
+        t.faces.new(v[:4]), t.faces.new((v[3], v[2], v[4]))
+        p.take(t, "White", True, False, 60)
+        p.box("White", *sorted((s * w, s * (w + .03))), -d, d, 0, h, 0)
+        p.tube("Wood", [(s * ridge, 0, 0), (s * ridge, 0, top + .5)], .06, 7)
+        q = [(s * ridge, .0), (s * ridge + .9, .12), (s * ridge, .24)]
+        p.prism("FlowerYellow", [(a, top + .1 + b * 1.2) for a, b in q], -.01, .01, "y")
+    p.box("White", -w, w, d, d + .03, 0, h, 0)
+    for x in (-w, -w / 3, w / 3, w):
+        p.tube("Wood", [(x, -d, 0), (x, -d, h)], .045, 6)
+        for s in (-1, 1):
+            p.tube("Straw", [(x, s * d, h), (x * 1.06, s * (d + 1.7), .0)], .014, 4)
+    p.box("White", -3.6, 3.6, .9, 1.7, 0, .95, .02)        # the counter: an urn, cups and a cake or two
+    p.lathe("Steel", (-2.4, 1.3, .95), [(.2, 0), (.26, .1), (.26, .55), (.18, .66), (.05, .74), (0, .78)], "z", 16)
+    for k in range(14):
+        p.lathe("Porcelain", (-1.7 + .3 * k, 1.15 + .2 * (k % 3), .95), [(.05, 0), (.07, .09), (.05, .09)], "z", 9)
+    for x in (1.2, 2.6):
+        p.cyl("Porcelain", (x, 1.5, 1.0), .2, .03, seg=18), p.cyl("Teak", (x, 1.5, 1.08), .15, .14, seg=16)
+    p.done()
+
+
+def m_tea_table(c):  # a table under a sunshade, with four chairs and two of the company
+    p = Part(c, "Table")
+    p.cyl("White", (0, 0, .78), .55, .05, seg=28, bevel=.015), p.tube("White", [(0, 0, 0), (0, 0, 2.5)], .04, 7), p.cyl("White", (0, 0, .03), .3, .05, seg=20)
+    for k in range(8):                                 # the sunshade, in closed panels
+        a, b = TAU * k / 8, TAU * (k + 1) / 8
+        t = bmesh.new()
+        hi = [t.verts.new(q) for q in ((1.15 * math.cos(a), 1.15 * math.sin(a), 2.05), (1.15 * math.cos(b), 1.15 * math.sin(b), 2.05), (0, 0, 2.5))]
+        lo = [t.verts.new((v.co.x, v.co.y, v.co.z - .03)) for v in hi]
+        t.faces.new(hi), t.faces.new(lo)
+        for m in range(3):
+            t.faces.new((hi[m], hi[(m + 1) % 3], lo[(m + 1) % 3], lo[m]))
+        p.take(t, "AwningBlue" if k % 2 else "PaperCream", False, True, 20)
+    for k in range(4):
+        a = TAU * k / 4 + .4
+        q = Matrix.Translation((1.0 * math.cos(a), 1.0 * math.sin(a), 0)) @ Matrix.Rotation(a + PI, 4, "Z")
+        for dx, dy in ((-.18, -.18), (-.18, .18), (.18, -.18), (.18, .18)):
+            p.tube("White", [q @ Vector((dx, dy, 0)), q @ Vector((dx, dy, 1.0 if dx < 0 else .48))], .025, 5)
+        t = bmesh.new()
+        bmesh.ops.create_cube(t, size=1, matrix=q @ Matrix.Translation((0, 0, .5)) @ Matrix.Diagonal((.44, .44, .05, 1)))
+        p.take(t, "White")
+        t = bmesh.new()
+        bmesh.ops.create_cube(t, size=1, matrix=q @ Matrix.Translation((-.19, 0, .85)) @ Matrix.Diagonal((.04, .42, .26, 1)))
+        p.take(t, "White")
+    for x, y in ((.2, .1), (-.2, .2), (.05, -.25)):
+        p.lathe("Porcelain", (x, y, .81), [(.05, 0), (.08, .1), (.06, .1)], "z", 10)
+    p.done()
+
+
+def m_bunting(c):  # eight centimetres of it, between two poles
+    p = Part(c, "Bunting")
+    for x in (-4, 4):
+        p.tube("White", [(x, 0, -.4), (x, 0, 3.4)], .06, 7), p.ball("Brass", (x, 0, 3.45), .09, sub=1)
+    z = lambda x: 2.55 + .75 * (x / 4) ** 2
+    xs = span(-4, 4, .5)
+    p.tube("White", [(x, 0, z(x)) for x in xs], .012, 4)
+    for k, (a, b) in enumerate(zip(xs, xs[1:])):
+        p.prism(("FlowerYellow", "BoatBlue", "White")[k % 3], [(a + .05, z(a) - .01), (b - .05, z(b) - .01), ((a + b) / 2, (z(a) + z(b)) / 2 - .5)], -.008, .008, "y", 0)
+    p.done()
+
+
 def m_hangar(c):
     """After the sheds in a row at Old Warden: black corrugated iron, with tall green doors that slide along the front (-Y)."""
     p = Part(c, "Hangar")

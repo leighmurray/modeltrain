@@ -55,6 +55,8 @@ const TABLE := {
 	"TunnelBrick": ["8f7c6e", 0.95, 0.0, {"map": "brick", "tile": 5.0, "grime": 0.9, "specular": 0.1}],
 	"Bore": ["8f7c6e", 0.95, 0.0, {"map": "brick", "tile": 5.0, "grime": 0.9, "specular": 0.1}], "Fascia": ["26352c", 0.6, 0.0, {"grime": 0.15}],
 	"SealPale": ["5d5447", 0.35, 0.0, {}], "SealDark": ["2b2824", 0.35, 0.0, {}], "Granite": ["7d7466", 0.92, 0.0, {"grime": 0.5}],
+	"Ash": ["2b2a29", 0.95, 0.0, {"grime": 0.4}],
+	"AwningBlue": ["2f4a74", 0.85, 0.0, {}],
 	"Fleece": ["a99d84", 1.0, 0.0, {}],
 	"CowRed": ["5a2714", 0.85, 0.0, {}],
 	"CowWhite": ["c9bfab", 0.85, 0.0, {}],

@@ -45,6 +45,15 @@ const KINDS := {
 	"refuge_box": {"label": "Refuge hut", "group": "Harbour", "box": [1.2, -1.1, 4.8], "lamps": [[0.5, 5.6, 1.1, 6.0, 1.2]]},
 	"withy": {"label": "Withy", "group": "Harbour", "box": [0.3, -0.3, 0.3]},
 	"seal": {"label": "Seal", "group": "Harbour", "box": [1.2, -0.4, 0.4]},
+	"autogiro": {"label": "Autogiro", "group": "Airfield", "box": [4.4, -1.8, 1.8]},
+	"balloon": {"label": "Balloon", "group": "Airfield", "box": [1.4, -1.3, 1.3]},
+	"landing_circle": {"label": "Landing circle", "group": "Airfield", "box": [9.0, -9.0, 9.0], "flat": true},
+	"signals_square": {"label": "Signals square", "group": "Airfield", "box": [3.8, -3.2, 3.2], "flat": true},
+	"bowser": {"label": "Fuel bowser", "group": "Airfield", "box": [2.4, -0.9, 0.9]},
+	"workshop": {"label": "Aero engines", "group": "Airfield", "box": [5.2, -3.9, 0.9]},
+	"marquee": {"label": "Tea tent", "group": "Airfield", "box": [5.4, -2.8, 2.8], "flat": true, "lamps": [[0, 2.4, 0, 8.0, 2.0]]},
+	"tea_table": {"label": "Tea table", "group": "Airfield", "box": [1.3, -1.3, 1.3]},
+	"bunting": {"label": "Bunting", "group": "Airfield", "box": [4.1, -0.1, 0.1]},
 	"hangar": {"label": "Hangar", "group": "Airfield", "box": [10.9, -8.3, 9.2], "flat": true, "lamps": [[-5, 4.6, 0, 11.0, 4.0], [5, 4.6, 0, 11.0, 4.0]]},
 	"watch_office": {"label": "Watch office", "group": "Airfield", "box": [7.6, -2.5, 3.4], "flat": true, "lamps": [[0, 3.9, 1.0, 9.0, 3.0]]},
 	"windsock": {"label": "Windsock", "group": "Airfield", "box": [0.5, -0.5, 0.5]},
@@ -338,6 +347,8 @@ func _stand(i: Dictionary) -> void:
 	var paint := {}
 	if i.kind == "car":
 		paint = {"Paint": ["27405e", "5c1f1c", "2f4a34", "22232a", "6d6146"][i.id % 5]}
+	elif i.kind == "autogiro":
+		paint = {"Paint": "1d3566"}
 	elif i.kind in ["rapide", "tiger_moth"]:
 		paint = {"Paint": (["1b2f57", "a3301f", "1c3d2a"] if i.kind == "rapide" else ["e0a81e", "a3301f", "8d9aa5"])[i.id % 3]}
 	elif i.kind == "cow":                  # Swiss browns on the mountain, and a black one here and there below

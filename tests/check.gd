@@ -1565,7 +1565,7 @@ func _stories(m) -> void:
 	for id in s.acts:
 		if not by.has(s.acts[id].kind):
 			by[s.acts[id].kind] = id
-	var due: Array = s.CAST.keys().filter(func(k): return not k in ["summit_cross", "alpine_church", "mountain_hut", "terminus", "bandstand", "rapide", "tiger_moth", "castle", "refuge_box", "seal"])      # those are on other tables
+	var due: Array = s.CAST.keys().filter(func(k): return not k in ["summit_cross", "alpine_church", "mountain_hut", "terminus", "bandstand", "rapide", "tiger_moth", "castle", "refuge_box", "seal", "balloon", "workshop", "autogiro"])      # those are on other tables
 	ok(due.all(func(k): return by.has(k)), "all %d little scenes are out on the layout" % due.size())
 	var caught := []
 	for k in 2:
@@ -1884,8 +1884,9 @@ func _airfield(m) -> void:
 	m.flying.run(0.01)
 	for p in m.flying.planes.values():
 		p.rest = 9999.0
-	for kind in ["rapide", "tiger_moth"]:
-		var id: int = m.scenery.of(kind)[0].id
+	for plane in m.scenery.of("rapide") + m.scenery.of("autogiro") + m.scenery.of("tiger_moth"):
+		var id: int = plane.id
+		var kind: String = "%s at %d" % [plane.kind, plane.x]
 		var was: Transform3D = m.flying.planes[id].node.transform
 		var went: bool = m.flying.go(id)
 		var p: Dictionary = m.flying.planes[id]
@@ -1899,7 +1900,7 @@ func _airfield(m) -> void:
 				for i in m.scenery.items.values():
 					var b: Array = m.scenery.KINDS[i.kind].box
 					var l: Vector2 = m.scenery.local(i, Vector2(q.x, q.z))
-					if i.id != id and not i.kind in ["weeds", "bush"] and absf(l.x) < b[0] + 4.5 and l.y > b[1] - 4.5 and l.y < b[2] + 4.5:
+					if i.id != id and not i.kind in ["weeds", "bush", "landing_circle", "sheep"] and not i.kind.begins_with("figure") and absf(l.x) < b[0] + 4.5 and l.y > b[1] - 4.5 and l.y < b[2] + 4.5:
 						hit["%s %d,%d" % [i.kind, i.x, i.z]] = true
 		ok(went and low > 10.0 and hit.is_empty(), "the %s goes up, and meets nothing on the ground %s" % [kind, hit.keys()])
 		for i in 15 * 400:

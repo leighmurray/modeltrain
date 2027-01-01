@@ -73,37 +73,77 @@ static func _furnish(game) -> void:
 	Harbour._put(game, "signal_box", 428, 52)
 	Harbour._put(game, "water_tower", 520, 64)
 	Harbour._beside(game, "water_crane", Vector2(528, LINE + 3.0))
-	# along the back of the field, facing it
-	for q in [["hangar", 424, -47, 0.0], ["hangar", 449, -47, 0.0], ["watch_office", 480, -46, 0.0], ["house_white", 501, -47, 0.0], ["windsock", 398, -14, 0.0], ["rapide", 452, -24, -1.9], ["tiger_moth", 480, -27, -1.3], ["tiger_moth", 424, -30, -1.75]]:
+	# the club, along the back of the field and facing it: sheds, watch office and clubhouse, with somebody at work in each shed
+	for q in [["hangar", 424, -47, 0.0], ["hangar", 449, -47, 0.0], ["watch_office", 480, -46, 0.0], ["house_white", 501, -47, 0.0], ["windsock", 398, -14, 0.0], ["landing_circle", 455, 13, 0.0], ["signals_square", 513, -40.5, 0.0],
+			["rapide", 452, -27, -1.75], ["tiger_moth", 480, -26, -1.3], ["tiger_moth", 424, -30, -1.75], ["autogiro", 501, -26, -1.5], ["tiger_moth", 522, -25, -1.6], ["tiger_moth", 534, -25.5, -1.5], ["tiger_moth", 546, -25, -1.62]]:
 		Harbour._put(game, q[0], q[1], q[2], q[3])
-	land.pave(Vector2(412, -36), Vector2(505, -36), 3.0)
+	for x in [424, 449]:
+		game.scenery.add("workshop", x + 0.2, -48.6, 0.0)
+		game.scenery.add("figure0", x - 2.6, -46.4, 1.9 if x < 430 else 0.6)
+		game.scenery.add("figure0", x + 2.4, -46.2, 1.5)
+	land.pave(Vector2(412, -36), Vector2(508, -36), 3.0)
 	land.pave(Vector2(480, -36), Vector2(480, -40), 3.4)
 	for x in [410, 434, 437, 461]:
 		land.pave(Vector2(x, -36), Vector2(x, -38), 1.5)
+	land.pave(Vector2(511.6, -40.5), Vector2(514.4, -40.5), 3.0)
 	_mow(land)
 	for x in [424, 449]:                     # bare floors in the hangars
-		land.pave(Vector2(x, -53), Vector2(x, -41), 8.5)
+		for d in [-6.5, 0, 6.5]:
+			land.pave(Vector2(x + d, -53.5), Vector2(x + d, -41), 5.0)
 	# a lane in along the back to the clubhouse, well clear of the flying, and a path from the halt to the edge of the table
-	Roads.lay(game, Roads.even(PackedVector2Array([Vector2(608.4, -40), Vector2(516, -40)])))
+	Roads.lay(game, Roads.even(PackedVector2Array([Vector2(608.4, -55), Vector2(514, -55)])))
 	land.pave(Vector2(470, 27), Vector2(606, 27), 1.5)
+	land.pave(Vector2(516, -50.4), Vector2(566, -50.4), 3.2)
+	_fly_in(game, r)
 	for x in [536, 544, 552, 560]:          # the yard, black with years of coal and oil
 		land.pave(Vector2(x, 45), Vector2(x, 60), 5.0)
 	for q in [["bench", 492, -40.5, 0.0], ["bench", 497, -40.5, 0.0], ["bench", 505, -40.5, 0.0], ["figure1", 487, -38, 0.4], ["figure2", 489, -37.4, 3.0], ["figure2", 501, -38.5, 0.0], ["figure0", 447, -29, 1.0], ["figure1", 490, -31, 2.2],
-			["car", 509, -41, 0.1], ["car", 514.5, -42.5, 1.4], ["bicycle", 496, -43.2, 0.1], ["lorry", 440, -32, 0.2], ["barrels", 436, -37, 0.0], ["crates", 413, -38.5, 0.3], ["phone_box", 510, -45.5, 0.0], ["bus", 486, 25.8, 0.06],
+			["bowser", 466, -32.5, 0.15], ["figure0", 462.6, -31.2, 0.4], ["bicycle", 496, -43.2, 0.1], ["lorry", 440, -32, 0.2], ["barrels", 436, -37, 0.0], ["crates", 413, -38.5, 0.3], ["phone_box", 510, -45.5, 0.0], ["bus", 486, 25.8, 0.06],
 			["crates", 530, 62.4, 0.2], ["barrels", 536, 62.6, 0.1], ["figure0", 527, 50.1, 1.2], ["bicycle", 541, 42.4, 0.0], ["bench", 545, 42.3, PI], ["hoarding", 498, 31, 0.0]]:
 		Harbour._put(game, q[0], q[1], q[2], q[3])
 	for x in [412, 424, 436, 448, 516, 530]:
 		game.scenery.add("platform_lamp", x, 42.6 if x < 440 else 62.0 if x > 500 else 43.0, 0.0)
 	for k in 33:                             # a hedge and trees round the edge, kept low under the way in from the east
 		_plant(game, r, "tree1" if k % 3 else "tree0", Vector2(372 + k * 7.2 + r.randf_range(-2, 2), -58 + r.randf_range(-1, 1.5)), r.randf_range(0.5, 0.75))
-	for clump in 15:
-		var c := Vector2(r.randf_range(370, 392), r.randf_range(-52, 22))
-		for k in 3:
+	for clump in 24:
+		var c := Vector2(r.randf_range(369, 404), r.randf_range(-58, -20)) if clump % 3 else Vector2(r.randf_range(369, 378), r.randf_range(-52, 24))
+		for k in 4:
 			_plant(game, r, ["tree0", "tree3", "tree1"][clump % 3], c + Vector2(r.randfn(0, 4), r.randfn(0, 4)), 0.7)
 	for k in 120:
 		_plant(game, r, "bush" if k % 2 else "weeds", Vector2(r.randf_range(369, 606), [r.randf_range(26, 34), r.randf_range(-58, -52), r.randf_range(42, 64)][k % 3]), 0.7)
 	land.push()
 	land.solidify()
+
+
+## The day of the fly-in: cars in rows, a tea tent, tables under sunshades, bunting, a balloon, and people everywhere.
+static func _fly_in(game, r: RandomNumberGenerator) -> void:
+	for k in 9:
+		if k != 5:
+			Harbour._put(game, "car", 518.5 + k * 5.4, -50.2, PI / 2.0 + r.randf_range(-0.08, 0.08))
+	Harbour._put(game, "bus", 573, -50.6, 0.04)
+	Harbour._put(game, "bus", 585, -50.6, 0.0)
+	Harbour._put(game, "marquee", 590, -41, 0.0)
+	Harbour._put(game, "balloon", 566, -37, 0.3)
+	for q in [[579, -33.5], [586, -31.5], [593, -33.6], [600, -31.6], [582.5, -27.6], [596.5, -27.8]]:
+		Harbour._put(game, "tea_table", q[0], q[1], r.randf() * TAU)
+	for k in 5:
+		game.scenery.add("bunting", 572.0 + k * 8.0, -23.5, 0.0)
+	for k in 3:
+		game.scenery.add("bunting", 603.5, -46.0 + k * 8.0, PI / 2.0)
+	for k in 9:                              # a rail to keep people off the field
+		if k != 4:
+			game.scenery.add("fence", 514.0 + k * 4.0, -32.5, 0.0)
+	# people round the tables, along the rail, by the balloon, and looking the aeroplanes over
+	for spot in [[586, -36.6, 9, 9.0, 1.2], [590, -29.5, 9, 9.0, 3.4], [532, -34.6, 11, 16.0, 0.7], [566, -32.2, 6, 4.5, 1.1], [522, -20.6, 2, 2.0, 0.6], [546, -20.4, 3, 2.0, 0.6], [489, -38.6, 5, 6.0, 0.8], [540, -47.2, 4, 12.0, 0.6]]:
+		for k in spot[2]:
+			var p := Vector2(spot[0] + r.randf_range(-1, 1) * spot[3], spot[1] + r.randf_range(-1, 1) * spot[4])
+			if game.scenery.under(p, 0.5) < 0 and Roads.nearest(game, p, 2.2).is_empty():
+				game.scenery.add(["figure1", "figure2", "figure0", "figure2", "figure1", "figure2"][r.randi() % 6], p.x, p.y, r.randf() * TAU)
+	# a farm over at the far end, whose sheep keep the grass down
+	Harbour._put(game, "barn", 383, 2, 0.5)
+	Harbour._put(game, "hay_barn", 375, 14, -0.3)
+	for k in 9:
+		game.scenery.add("sheep", r.randf_range(388, 404), r.randf_range(8, 20), r.randf() * TAU)
 
 
 ## The flying field is cut short, in stripes, and worn along the middle.
@@ -119,6 +159,8 @@ static func _mow(land) -> void:
 			var stripe := posmod(floori((p.y + 40.0) / 3.0), 2) == 0
 			var much := (150 if stripe else 190) if on else 215
 			land.mask[k] = mini(land.mask[k], much)
+			if p.distance_to(Vector2(455, 13)) < 9.6:          # kept close round the circle and the name
+				land.mask[k] = 46
 
 
 static func _plant(game, r: RandomNumberGenerator, kind: String, p: Vector2, scale: float) -> void:

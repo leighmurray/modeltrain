@@ -7,7 +7,7 @@ const Sounds = preload("res://scripts/sounds.gd")
 const CAST := {
 	"angler": [Vector3(0, 1.0, 0.3), 1.6], "wedding": [Vector3(0, 1.4, 0.4), 3.0], "broken_lorry": [Vector3(0.6, 1.2, 0), 2.6],
 	"harbour_crane": [Vector3(0, 4.2, 0), 3.4], "fishing_boat": [Vector3(0, 1.8, 0), 3.4], "puffer": [Vector3(0, 2.2, 0), 5.5],
-	"summit_cross": [Vector3(0, 1.6, 0), 3.2], "castle": [Vector3(0, 5.0, 0), 7.5], "refuge_box": [Vector3(0, 4.6, 0), 2.6], "seal": [Vector3(0, 0.4, 0), 1.5], "rapide": [Vector3(0, 2.0, 0), 5.5], "tiger_moth": [Vector3(0, 1.8, 0), 4.0], "alpine_church": [Vector3(-1.5, 5.5, 0), 5.0], "mountain_hut": [Vector3(0, 2.4, 0), 3.6], "buoy": [Vector3(0, 0.8, 0), 1.5],
+	"summit_cross": [Vector3(0, 1.6, 0), 3.2], "castle": [Vector3(0, 5.0, 0), 7.5], "refuge_box": [Vector3(0, 4.6, 0), 2.6], "seal": [Vector3(0, 0.4, 0), 1.5], "balloon": [Vector3(0, 9.0, 0), 6.0], "workshop": [Vector3(0, 1.4, 0), 4.5], "autogiro": [Vector3(0, 2.2, 0), 4.0], "rapide": [Vector3(0, 2.0, 0), 5.5], "tiger_moth": [Vector3(0, 1.8, 0), 4.0], "alpine_church": [Vector3(-1.5, 5.5, 0), 5.0], "mountain_hut": [Vector3(0, 2.4, 0), 3.6], "buoy": [Vector3(0, 0.8, 0), 1.5],
 	"terminus": [Vector3(0, 14.0, 4.5), 9.0], "bandstand": [Vector3(0, 2.2, 0), 3.4], "phone_box": [Vector3(0, 1.3, 0), 1.3], "scarecrow": [Vector3(0, 1.3, 0), 1.5],
 }
 const QUIET := ["rowing_boat", "lighthouse", "mill"]      # these only move
@@ -236,6 +236,56 @@ func _click_seal(a: Dictionary) -> void:
 	_sound(a, "splash", 0.0, 1.3)
 	for k in 7:
 		game.plume.puff(a.node.to_global(Vector3(-1.2, 0.5, randf_range(-0.3, 0.3))), Vector3(randf_range(-0.6, 0.6), 2.0, randf_range(-0.8, 0.8)), 0.8, 0.1, 0.4, 0.03, 0.4, 0.05)
+
+
+func _click_autogiro(a: Dictionary) -> void:
+	_click_rapide(a)
+
+
+## The balloon goes up on its rope for the view, hangs there a while, and is wound down again.
+func _set_balloon(a: Dictionary) -> void:
+	a.bag = a.node.find_child("Balloon*", true, false)
+	a.rope = _rope(a.node, 0.03)
+
+
+func _click_balloon(a: Dictionary) -> void:
+	_sound(a, "guard_whistle", 0.0, 0.9)
+
+
+func _run_balloon(a: Dictionary, _delta: float) -> void:
+	var t: float = a.t
+	var high := 0.0 if t < 0.0 else 27.0 * smoothstep(0.5, 13.0, t) * (1.0 - smoothstep(28.0, 42.0, t))
+	var blow: float = 0.35 + game.weather.gale
+	var off := Vector3(sin(a.time * 0.31) + 0.4 * sin(a.time * 0.83), 0, cos(a.time * 0.27)) * (0.03 + 0.075 * high) * blow
+	a.bag.position = Vector3(0, 0.1 + high, 0) + off
+	a.bag.rotation = Vector3(0.02 * sin(a.time * 0.9) * blow, 0.02 * a.time, 0.02 * cos(a.time * 0.7) * blow)
+	_stretch(a.rope, a.bag.position, maxf(0.1, high + 0.1))
+	if t > 42.5:
+		a.t = -1.0
+
+
+## An engine is run up on its stand.
+func _click_workshop(a: Dictionary) -> void:
+	for k in 4:
+		_after(a, 0.05 + k * 0.45, func(): _sound(a, "impact_%d" % (k % 3), -4.0, 1.9, Vector3(3, 1, 0)))
+	_after(a, 2.2, func():
+		var p: AudioStreamPlayer3D = Sounds.source(game.sounds.bank.aero)
+		a.node.add_child(p)
+		p.bus = "World"
+		p.pitch_scale = 0.5
+		p.volume_db = game.near(a.node.global_position) - 20.0
+		p.play()
+		var w := p.create_tween()
+		w.tween_property(p, "pitch_scale", 1.0, 1.6)
+		w.tween_interval(2.6)
+		w.tween_property(p, "pitch_scale", 0.45, 1.2)
+		w.tween_callback(p.queue_free))
+	_after(a, 9.0, func(): a.t = -1.0)
+
+
+func _run_workshop(a: Dictionary, delta: float) -> void:
+	if a.t > 2.2 and a.t < 7.4 and randf() < delta * 12.0:
+		game.plume.puff(a.node.to_global(Vector3(-4.2, 1.0, -0.5)), Vector3(randf_range(-0.6, 0.6), 0.9, randf_range(-1.6, -0.6)), 1.6, 0.14, 0.7, 0.35, 0.3, 0.3)
 
 
 ## Contact! It goes up as soon as the field is clear.
