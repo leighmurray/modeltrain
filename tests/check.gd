@@ -2235,13 +2235,16 @@ func _works(m) -> void:
 			m.evening = 0.0
 			ok(not g.due(false), "but not by day, unless they are very bad")
 			var sparks := 0
+			var fans := 0
 			for i in 60 * 14:
 				t.speed = 5.0
 				m.railway._move(t, DT)
 				m._pose_all()
 				g.run(DT)
 				sparks += int(g.sets[t.cars[2]].on)
+				fans += int(g.sets[t.cars[2]].on and g.sets[t.cars[2]].water.get_children().all(func(c): return c.emitting))
 			ok(g.at(spot.at) < 0.05 and sparks > 30, "it leaves the rails smooth, and throws sparks at it (%.2f, %d)" % [g.at(spot.at), sparks])
+			ok(fans == sparks, "and sprays water all the while it does")
 			for i in 60 * 3:
 				t.speed = 20.0
 				g.run(DT)
@@ -2402,6 +2405,7 @@ func _water(m) -> void:
 
 ## Signalling: one train to a junction, nobody sent to meet another on single line, and arms that say so.
 func _signals(m) -> void:
+	_control(m)
 	m.start_again("elderwick")
 	var g = m.crew.signals
 	g.measure()
@@ -2474,6 +2478,51 @@ func _signals(m) -> void:
 	m.builder.under = Vector2(10, 43)
 	var spot: Array = m.builder._spot()
 	ok(absf(m.plan.nearest(spot[0], 9.0)[0] - 2.6) < 0.1, "a signal put up beside the track stands in its proper place")
+
+
+## One controller for all the trains: where they may wait for each other, and who goes first.
+func _control(m) -> void:
+	m.start_again("harbour")
+	var g = m.crew.signals
+	var c = m.crew.control
+	run(m, 0.5)
+	var find := func(p: Vector2, q: Vector2) -> Vector2i:          # the end of the block from p to q that is at q
+		for b in g.chains:
+			if b.zone < 0 and b.ends.size() == 2:
+				for k in 2:
+					var w: Array = [b.ends[k], b.ends[1 - k]].map(func(e): return m.plan.at(e.x, m.plan.edges[e.x].len if e.y == 1 else 0.0))
+					if w[0].distance_to(p) < 3.0 and w[1].distance_to(q) < 3.0:
+						return b.ends[1 - k]
+		return Vector2i(-1, -1)
+	var link: Vector2i = find.call(Vector2(324, 54), Vector2(273, 25))
+	ok(link.x >= 0 and g.ways_round(link, g.chain_of[link.x]).is_empty(), "no train is left to wait on the short link that everybody needs: a fork is not a passing place")
+	var loop: Vector2i = find.call(Vector2(204, 172), Vector2(316, 172))
+	ok(loop.x >= 0 and not g.ways_round(loop, g.chain_of[loop.x]).is_empty(), "they wait for each other where there are two lines, as at Gull Haven")
+	# two trains one behind the other on the same line: what the one behind has been promised does not stop the one in front
+	var t = m.railway.trains[0]
+	var o = m.railway.trains[1]
+	var lead: Array = t.cars.duplicate()
+	var tail: Array = o.cars.duplicate()
+	var hit: Array = m.plan.nearest(Vector2(150, 48), 6.0)
+	var out := 1 if m.plan.heading(hit[1], hit[2]).x > 0.0 else -1
+	lay(m, [[lead, hit[1], out, hit[2]], [tail, hit[1], out, hit[2] - out * 75.0]])
+	t = m.railway.trains[0]
+	o = m.railway.trains[1]
+	for v in m.railway.trains:
+		v.engines()[0].crew = true
+		v.engines()[0].reverser = v.engines()[0].face
+	g.locks.clear()
+	g.roads.clear()
+	g.where.clear()
+	for v in m.railway.trains:
+		g.where[v] = g._standing(v)
+	ok(g.followed(t) == o and g.followed(o) == null, "the signals know which of two trains is in front")
+	# played forward, two trains that want the same line from opposite ends cost time, and one alone costs none
+	c.forget()
+	var block: int = g.where[t].keys()[0]
+	var end: Vector2i = g.where[t][block]
+	var alone: Dictionary = c.look(t, [[block, g._out_of(end), end, 5.0]], {})
+	ok(alone.cost < 0.5 and alone.stuck.is_empty(), "the controller plays the railway forward in its head")
 
 
 ## Every crew out at once on the whole railway.

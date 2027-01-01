@@ -48,6 +48,7 @@ func _points_at(end: Vector2i) -> bool:
 
 
 func measure() -> void:
+	rounds.clear()
 	chain_of.clear()
 	chains.clear()
 	zone_of.clear()
@@ -208,6 +209,42 @@ func _fits(t, into: Vector2i, out: Vector2i) -> bool:
 	return chains[chain_of[into.x]].len - stops.get(into, 3.0) - stops.get(out, 3.0) > t.length - 2.0
 
 
+## Is this train in the same block as `t` and going the same way, but behind it?
+func _after(o, t) -> bool:
+	for b in where.get(t, {}):
+		var out = where[t][b]
+		if out != null and where.get(o, {}).get(b) == out:
+			return minf(_to_end(o.end_at(true), out), _to_end(o.end_at(false), out)) > minf(_to_end(t.end_at(true), out), _to_end(t.end_at(false), out))
+	return false
+
+
+## Would this train meet somebody head on if it turned round where it is? Somebody is coming along behind, or has been promised the line here.
+func followed(t):
+	for b in where.get(t, {}):
+		var out = where[t][b]
+		if out == null:
+			continue
+		for u in _users(b, t):
+			if u[1] == out and (not u[2] or _after(u[0], t)):
+				return u[0]
+	return null
+
+
+## It is not going that way after all: what it was promised beyond there is for somebody else.
+func trim(t, road: Array) -> void:
+	if not roads.has(t) or roads[t].in or roads[t].from.x != -2:
+		return
+	var r: Dictionary = roads[t]
+	r.ahead = r.ahead.filter(func(a): return road.any(func(q): return q[0] == a[0] and q[2] == a[1]))
+	if r.ahead.is_empty():
+		roads.erase(t)
+
+
+## How much of a block trains can stand in without fouling the points at either end.
+func space(into: Vector2i, out: Vector2i) -> float:
+	return chains[chain_of[into.x]].len - stops.get(into, 3.0) - stops.get(out, 3.0)
+
+
 ## How far along its block from the end of a train to one end of the block.
 func _to_end(nose: Array, end: Vector2i) -> float:
 	var gone := 0.0
@@ -224,15 +261,49 @@ func _to_end(nose: Array, end: Vector2i) -> float:
 	return INF
 
 
+var rounds := {}              # end of a block -> the ways in beside it that come out behind it
+
+
+## The ways past a block, for somebody coming towards this end of it: those that lead round to where it began. A fork is not enough, or
+## two trains that each want the road the other one stands on would wait for ever. At the end of a line, any other platform will do.
+func ways_round(out: Vector2i, block: int) -> Array:
+	if rounds.has(out):
+		return rounds[out]
+	var found := []
+	var other: Vector2i = _out_of(out)
+	var goal: int = zone_of.get(other, -1)
+	for end in zone_of:
+		if end == out or zone_of[end] != zone_of[out] or chain_of[end.x] == block or not exits[end].any(func(q): return q in exits[out]):
+			continue
+		if goal < 0:
+			if not zone_of.has(_out_of(end)):
+				found.append(end)
+			continue
+		var open := [[end, 0]]
+		var seen := {}
+		while not open.is_empty():
+			var now: Array = open.pop_front()
+			var far: Vector2i = _out_of(now[0])
+			if zone_of.get(far, -1) == goal:
+				found.append(end)
+				break
+			if now[1] >= 3 or not exits.has(far) or seen.has(far):
+				continue
+			seen[far] = true
+			for q in exits[far]:
+				if chain_of[q.x] != block:
+					open.append([q, now[1] + 1])
+	rounds[out] = found
+	return found
+
+
 ## Can another train get by while this one waits at the far end of the block?
 func _passing(out: Vector2i, block: int, t) -> bool:
 	if not zone_of.has(out):
 		return false
-	for end in zone_of:
-		if end == out or zone_of[end] != zone_of[out] or chain_of[end.x] == block:
-			continue
+	for end in ways_round(out, block):
 		# the other road has to be open to somebody coming, not full of trains going our way
-		if exits[end].any(func(q): return q in exits[out]) and not _users(chain_of[end.x], t).any(func(u): return u[1] == null or u[1] == end):
+		if not _users(chain_of[end.x], t).any(func(u): return u[1] == null or u[1] == end):
 			return true
 	return false
 
@@ -244,7 +315,7 @@ func _need(into: Vector2i, t, first := true, been := []) -> Array:
 	var out := _out_of(into)
 	if block in been:
 		return [[], null]
-	var room: float = chains[block].len - t.length - 14.0
+	var room: float = space(into, out) - t.length
 	for u in _users(block, t):
 		var coming: bool = u[1] != out
 		if u[1] == null:                          # left standing: only as far as it allows
@@ -253,7 +324,11 @@ func _need(into: Vector2i, t, first := true, been := []) -> Array:
 			return [null, u[0]]
 		if coming:
 			return [null, u[0]]
-		room -= u[0].length + 14.0
+		if first and not zone_of.has(out) and not roads_to_work.has(t):
+			return [null, u[0]]                   # the end of the line: that one will be coming back
+		if not u[2] and _after(u[0], t):          # it has been promised the line, but comes along behind this one
+			continue
+		room -= u[0].length + 13.0
 		if first and room < 0.0:
 			return [null, u[0]]
 	var mine := [[block, out]]
@@ -351,6 +426,8 @@ func _ask(t, from: Vector2i, into: Vector2i, stop: float, dist: float, ask: bool
 	elif need[0] == null:
 		by = need[1]
 		shut = by == null
+	elif ask and game.crew.control.waits_for(t) != null:      # the controller wants somebody else through first
+		by = game.crew.control.waits_for(t)
 	elif ask and _owed(need[0], t):
 		by = waits.keys().filter(func(o): return o != t)[0]
 	if by == null and not shut:

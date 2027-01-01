@@ -12,6 +12,7 @@ extends RefCounted
 
 const Scenery = preload("res://scripts/scenery.gd")
 const Signals = preload("res://scripts/signals.gd")
+const Controller = preload("res://scripts/control.gd")
 const Alpine = preload("res://scripts/alpine.gd")
 const PACE := 11.0
 const SNOW := 1                # what else may lie across the line
@@ -32,12 +33,14 @@ var fresh := 0.0
 var known := 0                # what the track was like when it was last measured
 var turn := 0                 # whose go it is to think
 var signals                   # who has the road over each junction
+var control                   # who sees to it that they fit in with each other
 var stops := {}               # station -> where its platform is on the track
 
 
 func _init(g) -> void:
 	game = g
 	signals = Signals.new(g)
+	control = Controller.new(g, self)
 
 
 func run(delta: float) -> void:
@@ -60,8 +63,10 @@ func run(delta: float) -> void:
 			maps.clear()
 			_measure()
 			signals.measure()
+			control.forget()
 	_survey()
 	signals.run(delta)
+	control.run(delta)
 	turn += 1
 	var n := 0
 	var many: int = game.railway.trains.filter(func(t): return _driver(t) != null).size()
@@ -205,6 +210,7 @@ func forget() -> void:
 	called.clear()
 	leaves.clear()
 	signals.forget()
+	control.forget()
 	known = 0
 	fresh = 0.0
 
@@ -449,11 +455,8 @@ func _may_shunt(e, t, s: Dictionary, delta: float) -> bool:
 			if state.has(o):
 				_done(o, state[o])
 			leaves.erase(o)
-	if leaves.size() >= 3 or _free(e).is_empty():
+	if not control.may_shunt(e):
 		return false
-	for o in state:            # whoever has waited longer, and could begin, goes first
-		if o != e and not leaves.has(o) and o.train != null and state[o].wish > s.wish and state[o].rest <= 0.0 and not game.supply.desperate(o.train) and not _free(o).is_empty():
-			return false
 	leaves[e] = 0.0
 	return true
 
@@ -697,15 +700,13 @@ func _short_of(merge: Array) -> float:
 func _plan(e, t, s: Dictionary, front: bool) -> Array:
 	var nose: Array = t.end_at(front)
 	var coaches: bool = t.cars.any(func(c): return c.spec.has("seats"))
-	var best := {}
-	var best_met := {}
-	var most := -INF
+	var could := []
 	var goals := _goals(t)
 	var dry: bool = game.supply.thirsty(t) != null
 	s.missed = not goals.is_empty()
 	var bound: Array = _bound(e, t, s) if coaches and goals.is_empty() else []
 	var roads: Dictionary = roads_to(bound) if not bound.is_empty() else {}
-	if s.stuck > 28.0:                       # kept waiting too long for that road: take any that is clear, and come round again
+	if s.stuck > 28.0:       # kept waiting too long for that road: take any that is clear, and come round again
 		s.detour = clock + 25.0
 	var firm: float = pull if clock > s.get("detour", 0.0) else 0.1
 	for w in _ways(nose[0], nose[1], nose[2]):
@@ -755,10 +756,22 @@ func _plan(e, t, s: Dictionary, front: bool) -> Array:
 						var its: Array = state[o].hops[into.x]
 						if its[0] == (-1 if into.y == 0 else 1) and its[1] < p[2]:
 							score -= 130.0
-		if score > most:
-			most = score
-			best = w
-			best_met = met
+		# and how far it is to where the controller wants it, by this way
+		var left := INF
+		if not s.trip.is_empty() and not s.trip[0].is_empty():
+			left = _leg(w, s.trip[0])
+		elif not goals.is_empty():
+			left = nearest
+		elif not roads.is_empty():
+			left = _by_road(w, bound, roads)
+		could.append([score, w, met, left])
+	could.sort_custom(func(a, b): return a[0] > b[0])
+	var cut := INF
+	if not s.trip.is_empty() and not s.trip[0].is_empty():
+		cut = _leg(could[0][1], s.trip[0])
+	var pick: int = control.choose(t, could, cut, {"goal": bound, "far": roads} if not roads.is_empty() else {})
+	var best: Dictionary = could[pick][1]
+	var best_met: Dictionary = could[pick][2]
 	s.hops = {}
 	for h in best.hops:
 		if h[3] < 260.0 and not s.hops.has(h[0]):
@@ -857,42 +870,11 @@ func _behind(t, front: bool) -> float:
 	return most
 
 
-## The trains that are all standing waiting for one another, or []. This one may be among them, or waiting behind them.
-func _ring(t) -> Array:
-	var all := [t]
-	var at = t
-	for i in 6:
-		var e = _driver(at)
-		if e == null or not state.has(e) or absf(at.speed) > 0.1 or state[e].may.size() < 3 or state[e].hold >= 0:
-			return []
-		at = state[e].may[2] if state[e].may[2] != null else state[e].wait_for
-		if at == null or not at in game.railway.trains:
-			return []
-		if at == t:
-			return all if all.size() > 1 else []
-		if at in all:
-			return all.slice(all.find(at))        # this train is only behind it
-		all.append(at)
-	return []
-
-
 ## How much clear line it has to set back into, as far as it matters.
 func _room_behind(t) -> float:
 	var e = _driver(t)
 	var back := _behind(t, signf(e.reverser) * e.face > 0.0)
 	return back if back >= 25.0 else -1.0
-
-
-## Of two trains in a ring, should `a` back out of it sooner than `b`? They take turns, or the one with the most room would
-## be sent back for ever and never get its work done; between equals, it is the one with more room.
-func _sooner(a, b) -> bool:
-	var room := [_room_behind(a), _room_behind(b)]
-	if (room[0] < 25.0) != (room[1] < 25.0):
-		return room[1] < 25.0
-	var gave := [state[_driver(a)].get("gave", 0), state[_driver(b)].get("gave", 0)]
-	if gave[0] != gave[1]:
-		return gave[0] < gave[1]
-	return room[0] > room[1] if absf(room[0] - room[1]) > 0.1 else a.cars[0].id < b.cars[0].id
 
 
 ## Standing with something in the way. Is it for us to turn back?
@@ -912,19 +894,9 @@ func _give_way(e, t, s: Dictionary, front: bool, may: Array) -> bool:
 	# waiting for the next, and whoever has clear line behind should back out of it
 	if patience > 30.0 and state.keys().any(func(o): return o != e and o.train != null and state[o].stuck > 25.0 and state[o].may.size() > 2 and state[o].may[2] == t):
 		patience = 30.0
-	if s.stuck > 7.0 and patience > 7.0:
-		var ring := _ring(t)
-		if not ring.is_empty():
-			if not t in ring:                     # only if it is hemming them in, and none of them can move until it does
-				if ring.any(func(o): return _room_behind(o) >= 25.0):
-					ring = []
-			elif s.stuck < 20.0 and ring.any(func(o): return o != t and _sooner(o, t)):
-				return false                      # somebody else should be the one, if it is ready to
-		if not ring.is_empty():
-			patience = 7.0
-			if s.stuck >= patience and _room_behind(t) >= 25.0:
-				s.gave = s.get("gave", 0) + 1
-				return true
+	var told: int = control.back_out(e, t, s, patience)
+	if told != 0:
+		return told > 0
 	if s.stuck < patience:
 		return false
 	var mine := _behind(t, front)
@@ -982,7 +954,7 @@ func _bound(e, t, s: Dictionary) -> Array:
 	if to >= 0 and (not stops.has(to) or clock > s.get("bound_by", 0.0) or s.served >= 0 and _same(s.served, to)):
 		to = -1
 	if to < 0:
-		var best := -INF
+		var could := {}
 		var others := []
 		for o in state:
 			if o != e and state[o].get("bound", -1) >= 0:
@@ -1005,9 +977,9 @@ func _bound(e, t, s: Dictionary) -> Array:
 					worth -= 400.0                # only if there is no other way
 				if others.any(func(o): return _same(o, id)):
 					worth -= 500.0
-				if worth > best:
-					best = worth
-					to = id
+				if not could.has(id) or worth > could[id][0]:
+					could[id] = [worth, id, front]
+		to = control.bound_for(t, could.values())
 		s.bound = to
 		s.bound_by = clock + 300.0
 	return stops[to] if to >= 0 else []
@@ -1194,6 +1166,7 @@ func _drive(e, t, delta: float, think: bool) -> void:
 		s.may[0] -= absf(t.speed) * delta
 	var may: Array = s.may
 	var room: float = may[0]
+	s.kept = s.get("kept", 0.0) + delta if absf(t.speed) < 0.1 and s.hold < 0 and s.get("drink") == null else maxf(0.0, s.get("kept", 0.0) - delta * 2.0)
 	if s.wait_for != null:
 		s.waited += delta
 		s.press = minf(s.press + delta, 14.0)

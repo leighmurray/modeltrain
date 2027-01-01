@@ -54,10 +54,14 @@ before opening a game window on the player's own computer.
 - Props (people, traffic, boats, scenes) run through `_props` in `main.gd`, 15 times a second in stop-motion. The browser renderer
   has no depth of field, so `shaders/tiltshift.gdshader` does the lens.
 - `darkroom.gd` lets you place the camera from the browser console in a debug build, for taking pictures.
+- The controller: `control.gd`. It plays the railway forward in its head (`look`) and settles which road each train takes, who waits for whom,
+  where passenger trains go and who backs out of a standoff; crews only drive. Trains may only wait for each other where there are two lines
+  between the same places (`ways_round` in `signals.gd`), never at a fork. `off` is there to measure without it: about 12-13% of the time
+  spent waiting with it, 17% before. A second line over the valley alone made that worse (21%).
 - Signals: `signals.gd` works out the blocks and junctions from the plan, and gives trains the road; `crew.gd` asks it. Posts only show
   what it has decided.
 - Water, filling up and rescues: `water.gd` (`supply` in `main.gd`); `filler` in `vehicle.gd` is where each tank has its lid.
-- Rough rails and the grinding train (duty "grind", its stones, sparks and night shift): `grinding.gd`; its siding is in `airfield.gd`.
+- Rough rails and the grinding train (duty "grind", its stones, sparks, water and night shift): `grinding.gd`; its siding is in `airfield.gd`.
 - Wear, the gang, the plough and the crane: `upkeep.gd`. Trains that come made up: `SETS` in `vehicle.gd`.
 - What a train is doing, in words: `orders` in `crew.gd`, shown beside the pointer when it is on a train, and on the right-click card.
 - Putting things away: `tidy.gd` (right-click or Delete, and "Bring back").
