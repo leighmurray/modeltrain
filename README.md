@@ -149,6 +149,8 @@ The rolling stock is modelled from photographs of real engines and wagons:
 - Express engine: London & South Western T9 [No. 30120](https://commons.wikimedia.org/wiki/File:LSWR_T9_Class_No_30120_and_5164_(8518145783).jpg) of 1899, with its eight-wheeled tender.
 - Hall class: Great Western [No. 4930](https://commons.wikimedia.org/wiki/File:GWR_4900_Class_4930_Hagley_Hall_Severn_Valley_Railway.jpg) and [No. 4953](https://commons.wikimedia.org/wiki/File:Pitchford_Hall_4953_(2620454827).jpg).
 - Allegheny: Chesapeake & Ohio H-8 [No. 1601](https://commons.wikimedia.org/wiki/File:Chesapeake_%26_Ohio_H-8_Class_Steam_Locomotive_No._1601_at_Henry_Ford_Museum,_February_2018.jpg) in the Henry Ford Museum, a seventh under scale to fit the tunnels.
+- Ballast hopper: British Railways "Dogfish" [No. 983290](https://commons.wikimedia.org/wiki/File:Dogfish_983290_at_Dunster.JPG) and No. 993592.
+- Breakdown crane and runner: Ransomes & Rapier cranes, [81S](https://commons.wikimedia.org/wiki/File:Ransomes_%26_Rapier_steam_crane_81S.jpg), at the [Nene Valley Railway](https://commons.wikimedia.org/wiki/File:Nene_Valley_Railway_-_7190325991.jpg) and on the Severn Valley Railway.
 
 Sound sources and licences are in `tools/recordings/CREDITS.md`. The steam in the drain cocks and safety valves is adapted from
 a [Work With Sounds](https://commons.wikimedia.org/wiki/File:WWS_PrussianpassengersteamlocomotiveP-8.ogg) recording, CC BY 4.0, and

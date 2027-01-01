@@ -54,7 +54,7 @@ func _show(words: String, rows: Array) -> void:
 			col.remove_child(b)
 			b.queue_free()
 	for r in rows:
-		game._plate(col, r[0], r[1], 250)
+		game._plate(col, r[0], r[1], 290)
 	visible = true
 	reset_size()
 	var room := get_parent_area_size()
@@ -119,9 +119,10 @@ func ask(p: Vector2) -> void:
 	var v = vehicle_at(p)
 	if v != null:
 		var own := _with(v)
-		var rows := [["Put it away", func(): put_away(v, false)]]
+		var what := "engine" if own.any(func(c): return c.is_engine) else "coach" if v.kind == "coach" else "wagon"
+		var rows := [["Put this %s away" % what, func(): put_away(v, false)]]
 		if v.train and v.train.cars.size() > own.size():
-			rows.append(["Put the train away", func(): put_away(v, true)])
+			rows.append(["Put the whole train away", func(): put_away(v, true)])
 		rows.append(["Paint and number", func(): _paint(v)])
 		_show("%s No. %d" % [v.spec.label, v.number] if v.number > 0 else v.spec.label, rows)
 		return

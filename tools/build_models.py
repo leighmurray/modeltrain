@@ -690,23 +690,6 @@ def lettering(p, rows, y):
             p.text("White", words, (-s * x, s * (y + .006), z), h, s)
 
 
-def underframe(p, L, ends=(1, -1)):
-    for y in (-.62, .62, -1.28, 1.28):
-        p.box("Black", -L, L, y - .05, y + .05, 1.05, 1.34, .012)
-    for d in ends:
-        buffers(p, d * L, d, 1.2, "Black", 1.33)
-    for s in (-1, 1):
-        for x in (-1.85, 1.85):
-            y = s * 1.16
-            p.prism("Black", [(x - .5, 1.06), (x - .15, .35), (x + .15, .35), (x + .5, 1.06), (x + .4, 1.06), (x + .1, .55), (x - .1, .55), (x - .4, 1.06)], y - .025, y + .025, "y")
-            p.box("Black", x - .15, x + .15, y - .02, y + s * .14, .36, .66, .03)
-            for k in range(5):
-                p.box("Black", x - .62 + k * .1, x + .62 - k * .1, y + s * .05 - .06, y + s * .05 + .06, .9 - k * .038, .934 - k * .038, .004)
-        p.tube("Steel", [(-1.7, s * 1.3, 1.0), (0, s * 1.34, .82), (1.95, s * 1.36, .62), (2.35, s * 1.36, .62)], .028)
-        p.box("Black", -.08, .08, s * .8, s * 1.3, .5, 1.05, .01)
-        p.tube("Black", [(-.9, s * .86, .5), (0, s * .8, .62), (.9, s * .86, .74)], .03)
-
-
 def planks(p, mat, x0, x1, y0, y1, z0, z1, n, seed):
     r = random.Random(seed)
     h = (z1 - z0) / n
@@ -4166,104 +4149,261 @@ def m_snowplough(c):
         wheelset(c, f"Axle{i}", x, .53, 10, "Wheel")
 
 
+def handwheel(p, mat, at, r, axis="y"):
+    """A spoked handwheel, facing along y or x."""
+    x, y, z = at
+    put = (lambda a, b: (x + a, y, z + b)) if axis == "y" else (lambda a, b: (x, y + a, z + b))
+    p.tube(mat, [put(r * math.cos(t), r * math.sin(t)) for t in span(0, TAU, TAU / 20)], r * .11, 6)
+    for k in range(5):
+        t = TAU * k / 5
+        p.tube(mat, [put(0, 0), put(r * .5 * math.cos(t + .25), r * .5 * math.sin(t + .25)), put(r * math.cos(t), r * math.sin(t))], r * .08, 5)
+    p.cyl("Iron", (x, y, z), r * .2, .07, axis, seg=12)
+
+
+def gear(p, mat, at, r, w, teeth, spokes=6):
+    """An open gear wheel lying across y."""
+    x, y, z = at
+    p.lathe(mat, at, [(r * .84, -w / 2), (r * .97, -w / 2), (r * .97, w / 2), (r * .84, w / 2), (r * .84, -w / 2)], "y", 40, 50)
+    for k in range(teeth):
+        t = TAU * k / teeth
+        rot = Matrix.Rotation(-t, 4, "Y")
+        b = bmesh.new()
+        bmesh.ops.create_cube(b, size=1)
+        b.transform(Matrix.Translation(at) @ rot @ Matrix.Translation((r * .99, 0, 0)) @ Matrix.Diagonal((r * .09, w, TAU * r / teeth * .5, 1)))
+        p.take(b, mat, False)
+    for k in range(spokes):
+        t = TAU * k / spokes
+        p.tube(mat, [(x, y, z), (x + r * .86 * math.cos(t), y, z + r * .86 * math.sin(t))], r * .07, 6)
+    p.cyl(mat, at, r * .2, w * 1.3, "y", seg=18, bevel=.01)
+
+
 def m_ballast_hopper(c):
-    L = 3.35
+    """After British Railways' "Dogfish" hoppers Nos. 983290 and 993592 at Dunster. The wheelbase, 14 ft, is painted on the side."""
+    L, M = 3.75, "BrakeGrey"
     p = Part(c, "Body")
-    underframe(p, L)
-    for s in (-1, 1):  # sloping sheets, with ribs
-        o = [(s * 1.42, 3.05), (s * 1.42, 2.3), (s * .7, 1.45), (s * .62, 1.45), (s * 1.34, 2.3), (s * 1.34, 3.05)]
-        p.prism("BrakeGrey", o, -L + .1, L - .1)
-        for x in (-L + .15, -1.1, 1.1, L - .15):
-            p.prism("Iron", [(s * 1.5, 3.05), (s * 1.5, 2.28), (s * .78, 1.4), (s * .7, 1.4), (s * 1.42, 2.3), (s * 1.42, 3.05)], x - .06, x + .06)
-        p.box("BrakeGrey", *sorted((s * (L - .18), s * (L - .08))), -1.36, 1.36, 1.6, 3.05, .01)
-        p.box("Iron", -L + .05, L - .05, *sorted((s * 1.36, s * 1.5)), 3.0, 3.1, .01)
-        p.box("PaperCream", -1.0, 1.0, *sorted((s * 1.425, s * 1.435)), 2.5, 2.85, 0)
-        p.box("Iron", -.8, .8, *sorted((s * .3, s * .75)), .75, 1.1, .02)
-    p.cyl("Iron", (L + .02, .6, 2.3), .34, .05, "x", seg=20)
-    p.box("Ballast", -L + .2, L - .2, -1.3, 1.3, 1.9, 2.95, .06)
+    chassis(p, L, (2.45, -2.45), brake=False)
+    X, W = -.25, 1.38  # the hopper sits towards one end, to leave room for the man who works the doors
+    t = bmesh.new()
+    top, mid, low, foot = 3.34, 2.95, 2.2, 1.42
+    def v(*q):
+        return t.verts.new((X + q[0], q[1], q[2]))
+    sides = []
+    for s in (-1, 1):
+        sides.append([v(-3.0, s * W, top), v(3.0, s * W, top), v(3.0, s * W, mid), v(2.2, s * W, low), v(-2.2, s * W, low), v(-3.0, s * W, mid), v(1.25, s * .6, foot), v(-1.25, s * .6, foot)])
+    a, b = sides
+    for q in sides:
+        t.faces.new(q[:6]), t.faces.new((q[4], q[3], q[6], q[7]))
+    for i, j in ((0, 1), (1, 2), (0, 5), (6, 7)):
+        t.faces.new((a[i], a[j], b[j], b[i]))
+    for i, j, k in ((2, 3, 6), (5, 4, 7)):
+        t.faces.new((a[i], a[k], b[k], b[i])), t.faces.new((a[i], a[j], a[k])), t.faces.new((b[i], b[j], b[k]))
+    p.take(t, M, False, True)
+    for s in (-1, 1):
+        o = s * W
+        p.box("Iron", X - 3.05, X + 3.05, *sorted((o - s * .04, o + s * .05)), top - .03, top + .05, .008)
+        p.box("Iron", *sorted((X + s * 2.97, X + s * 3.06)), -W, W, top - .03, top + .05, .008)
+        for x in (-1.5, -.1, 1.3):  # ribs down the side, and struts under the slope
+            p.box(M, X + x - .07, X + x + .07, *sorted((o, o + s * .05)), low - .08, top, .008)
+            p.prism("Black", [(s * (W + .02), low), (s * (W - .06), low), (s * .72, 1.5), (s * .8, 1.45)], X + x - .025, X + x + .025, "x")
+            p.box("Black", X + x - .05, X + x + .05, *sorted((s * .95, s * 1.1)), 1.3, 1.78, .008)
+        for x in (-3.0, -2.25, 2.25, 3.0):  # the legs it stands on
+            p.box("Black", X + x - .05, X + x + .05, *sorted((s * 1.12, s * 1.24)), 1.3, mid if abs(x) > 2.5 else low + .05, .008)
+        for d in (-1, 1):
+            p.tube("Black", [(X + d * 3.0, s * 1.15, 1.35), (X + d * 2.3, s * 1.0, 2.15)], .035, 5)
+        # chutes between the wheels, brown with stone dust
+        p.prism("Iron", [(s * .3, 1.2), (s * .36, 1.24), (s * 1.3, .74), (s * 1.26, .68)], X - 1.25, X + 1.25, "x")
+        for x in span(-1.15, 1.15, .23):
+            p.prism("Iron", [(s * .36, 1.25), (s * 1.28, .76), (s * 1.28, .74), (s * .36, 1.23)], X + x - .012, X + x + .012, "x")
+        for x in (-1.32, 1.32):
+            p.box("Black", X + x - .05, X + x + .05, *sorted((s * 1.05, s * 1.2)), .6, 1.05, .008)
+        handwheel(p, "White", (-s * 3.2, s * 1.36, .92), .24)
+        p.box("WoodGrey", 2.95, 3.65, *sorted((s * 1.2, s * 1.48)), .6, .65, .008)
+        for x in (3.05, 3.55):
+            p.box("White", x - .03, x + .03, *sorted((s * 1.3, s * 1.34)), .6, 1.05, .004)
+        p.tube("White", [(3.68, s * 1.2, 1.35), (3.68, s * 1.2, 2.55), (3.68, s * .75, 2.55), (3.68, s * .75, 1.35)], .028, 6)
+        p.tube("White", [(2.98, s * 1.24, 1.35), (2.98, s * 1.24, 2.5), (3.2, s * 1.24, 2.62), (3.3, s * 1.24, 2.4), (3.3, s * 1.24, 1.35)], .028, 6)
+    p.box("WoodGrey", 2.85, 3.75, -1.25, 1.25, 1.32, 1.38, .006)
+    for y in (-.7, 0, .7):  # three wheels for three sets of doors
+        p.cyl("Iron", (3.1, y, 1.85), .035, 1.0, seg=10)
+        handwheel(p, "White", (3.16, y, 2.35), .3, "x")
+    for s in (-1, 1):  # between the ribs, which are not the same on both sides
+        for words, x, z, h in (("BALLAST", .35, 2.86, .17), ("24 Tons", -2.45, 2.98, .11)):
+            p.text("Black", words, (x - s * h * .07, s * (W + .011), z - h * .07), h, s)
+            p.text("White", words, (x, s * (W + .014), z), h, s)
+    p.box("Ballast", X - 2.85, X + 2.85, -W + .08, W - .08, 3.0, 3.3, .05)
     r = random.Random(3)
     for i in range(330):
-        x, y = r.uniform(-L + .3, L - .3), r.uniform(-1.2, 1.2)
-        p.ball("Ballast", (x, y, 2.95 + .35 * (1 - (y / 1.35) ** 2) * (1 - (x / 3.4) ** 4) + r.uniform(-.04, .05)), r.uniform(.07, .14), (1, r.uniform(.6, 1), r.uniform(.55, .9)), 1, .25, i)
+        x, y = r.uniform(-2.8, 2.8), r.uniform(-1.24, 1.24)
+        p.ball("Ballast", (X + x, y, 3.28 + .33 * (1 - (y / 1.35) ** 2) * (1 - (x / 2.95) ** 4) + r.uniform(-.04, .05)), r.uniform(.07, .14), (1, r.uniform(.6, 1), r.uniform(.55, .9)), 1, .25, i)
     p.done()
-    for i, x in enumerate((-1.85, 1.85)):
+    for i, x in enumerate((2.45, -2.45)):
         wheelset(c, f"Axle{i}", x, .53, 8, "Wheel")
 
 
-def m_steam_crane(c):  # the top turns about the origin; the jib is hinged at (1.0, 0, 2.5) and points along +X
-    L = 3.9
+def m_steam_crane(c):
+    """After Ransomes & Rapier's steam breakdown cranes, from photographs of 81S and of those at the Nene Valley and Severn Valley
+    Railways. The top turns about the origin; the jib is hinged at (1.0, 0, 2.5), points along +X, and its rope falls at 10.4."""
+    L, M = 4.2, "PillarRed"
+    xs = (2.25, .75, -.75, -2.25)
     p = Part(c, "Body")
-    for y in (-.62, .62, -1.25, 1.25):
-        p.box("Black", -L, L, y - .07, y + .07, 1.0, 1.42, .015)
-    p.box("BrakeGrey", -L, L, -1.36, 1.36, 1.42, 1.58, .02)
+    for s in (-1, 1):  # deep plate girders, with ribs and rows of rivets
+        o = s * 1.28
+        p.box(M, -L, L, *sorted((o - s * .07, o)), .98, 1.6, .012)
+        for z in (.98, 1.57):
+            p.box(M, -L, L, *sorted((o - s * .1, o + s * .1)), z, z + .04, .006)
+        for x in span(-L + .15, L - .15, .78):
+            p.box(M, x - .02, x + .02, *sorted((o, o + s * .09)), 1.0, 1.58, .004)
+        p.rivets(M, [(x, o, z) for x in span(-L + .1, L - .1, .14) for z in (1.06, 1.52)], (0, s, 0), .014)
+        for x in xs:
+            p.box("Black", x - .17, x + .17, *sorted((s * 1.05, s * 1.34)), .36, .74, .03)
+            p.box("Black", x - .1, x + .1, *sorted((s * 1.33, s * 1.37)), .42, .62, .012)
+            for k in range(4):
+                h = .5 - .1 * k
+                q = span(-h, h, h / 3)
+                leaf = [(x + t, .78 - k * .03 + .3 * t * t) for t in q]
+                p.prism("Black", [(u, z + .026) for u, z in leaf] + leaf[::-1], s * 1.24 - .05, s * 1.24 + .05, "y", 0)
+        for x in (-3.45, 0, 3.45):  # the ends of the outriggers, pushed in, and their jacks
+            p.box("PaperCream", x - .2, x + .2, *sorted((s * .9, s * 1.44)), 1.1, 1.4, .02)
+            p.cyl("Steel", (x, s * 1.36, .88), .07, .45, seg=12)
+            p.cyl("Iron", (x, s * 1.36, .64), .17, .06, seg=18, bevel=.01)
+        handwheel(p, "White", (1.5, s * 1.42, 1.28), .17)
+        handwheel(p, "White", (-1.5, s * 1.42, 1.28), .17)
+    p.box(M, -L, L, -1.3, 1.3, 1.58, 1.64, .01)
+    for y in (-.5, .5):
+        p.box("Black", -L, L, y - .05, y + .05, .9, 1.58, .01)
     for x, d in ((L, 1), (-L, -1)):
         buffers(p, x, d, 1.2, "Red", 1.33)
-    for x in (-2.9, 2.9):  # the outriggers, pushed in
-        for s in (-1, 1):
-            p.box("PillarRed", x - .2, x + .2, *sorted((s * .9, s * 1.5)), 1.05, 1.35, .02)
-            p.cyl("Steel", (x, s * 1.42, .8), .07, .5, seg=10)
-            p.cyl("Iron", (x, s * 1.42, .55), .17, .06, seg=14)
-    for s in (-1, 1):
-        for x in (-2.1, 0, 2.1):
-            p.box("Black", x - .16, x + .16, s * 1.16 - .1, s * 1.16 + .1, .36, .72, .03)
-    p.cyl("Iron", (0, 0, 1.68), 1.15, .2, seg=36, bevel=.02)
+        p.box("Red", *sorted((x, x + d * .1)), -1.36, 1.36, .9, 1.62, .012)
+    p.cyl("Iron", (0, 0, 1.7), 1.2, .14, seg=48, bevel=.015)
+    for k in range(64):  # the ring it turns on, with teeth
+        t = TAU * k / 64
+        b = bmesh.new()
+        bmesh.ops.create_cube(b, size=1)
+        b.transform(Matrix.Rotation(t, 4, "Z") @ Matrix.Translation((1.22, 0, 1.7)) @ Matrix.Diagonal((.07, .06, .11, 1)))
+        p.take(b, "Iron", False)
     p.done()
-    for i, x in enumerate((-2.1, 0, 2.1)):
+    for i, x in enumerate(xs):
         wheelset(c, f"Axle{i}", x, .53, 8, "Wheel")
+
     t = Part(c, "CraneTop", (0, 0, 1.78))
-    t.box("PillarRed", -2.9, 1.3, -1.15, 1.15, 0, .22, .03)
-    t.cyl("SmokeboxBlack", (-2.05, 0, 1.3), .72, 2.1, seg=32, bevel=.03)  # an upright boiler
-    t.cyl("Brass", (-2.05, 0, 1.9), .735, .07, seg=32)
-    t.lathe("SmokeboxBlack", (-2.05, 0, 2.3), [(.72, 0), (.5, .16), (.22, .2), (.2, .62), (.26, .66), (.26, .72), (0, .72)], "z", 24)
-    t.box("PillarRed", -2.9, -2.5, -1.1, 1.1, .2, 1.3, .05)
+    t.box(M, -3.0, 1.35, -1.12, 1.12, 0, .16, .02)
+    t.box("Black", -3.15, -1.5, -1.24, 1.24, .02, .62, .03)  # balance weights
     for s in (-1, 1):
-        t.prism("PillarRed", [(-1.2, .2), (1.3, .2), (1.15, .95), (.6, 1.15), (-.4, 1.5), (-1.2, 1.5)], *sorted((s * .78, s * .88)), "y", .02)
-        t.cyl("Iron", (.1, s * .95, .7), .5, .1, "y", seg=28)
-        t.cyl("Brass", (-.7, s * .95, .62), .14, .1, "y", seg=16)
-        for x in (-1.1, 1.0):
-            t.tube("IronPaint", [(x, s * 1.05, .2), (x, s * 1.05, 2.5)], .035, 6)
-    t.cyl("Steel", (.1, 0, .7), .28, 1.5, "y", seg=22)
-    t.cyl("Rope", (.1, 0, .7), .34, 1.1, "y", seg=22)
-    t.prism("RoofGrey", [(-1.2, 2.5), (1.2, 2.5), (1.2, 2.56), (-1.2, 2.56)], -1.3, 1.15)
+        for x in (-2.7, -2.1):
+            t.box("Black", x - .22, x + .22, *sorted((s * 1.24, s * 1.3)), .1, .55, .02)
+    # the boiler house: a steel cab with round windows behind, a hipped roof and a stubby funnel
+    t.box(M, -3.05, -1.45, -1.16, 1.16, .6, 2.0, .015)
+    roof = [(1.16, 2.0), (1.0, 2.34), (.62, 2.56), (-.62, 2.56), (-1.0, 2.34), (-1.16, 2.0)]
+    t.prism(M, roof, -3.05, -1.5, "x", .01)
+    t.prism("RoofBlack", [(y * 1.05, z + .03) for y, z in roof[:3]] + [(-y * 1.05, z + .03) for y, z in roof[2::-1]], -2.9, -.55, "x", .01)
+    for y in (-.66, .66):
+        t.lathe("Iron", (-3.06, y, 1.9), [(.2, -.03), (.25, -.03), (.25, .03), (.2, .03), (.2, -.03)], "x", 26)
+        t.cyl("Glass", (-3.07, y, 1.9), .2, .012, "x", seg=26)
+    t.box("Black", -3.075, -3.05, -.36, .36, .7, 1.5, .01)
+    t.cyl("SmokeboxBlack", (-2.35, .2, 2.72), .22, .5, seg=28)
+    t.lathe("SmokeboxBlack", (-2.35, .2, 2.9), [(.22, 0), (.26, .05), (.26, .1), (.19, .1), (.18, -.1), (0, -.1)], "z", 28, 50)
+    for s in (-1, 1):
+        o = s * 1.16
+        t.rivets(M, [(x, o, z) for x in span(-2.98, -1.52, .13) for z in (.66, 1.94)] + [(x, o, z) for x in (-2.98, -1.52) for z in span(.8, 1.85, .13)], (0, s, 0), .013)
+        t.box(M, -2.55, -1.85, *sorted((o, o + s * .03)), 1.2, 1.72, .008)  # the coal door
+        for x in (-2.4, -2.0):
+            t.box("Iron", x - .03, x + .03, *sorted((o + s * .03, o + s * .05)), 1.18, 1.74, .004)
+        # the side frames that carry the machinery and the foot of the jib
+        t.prism(M, [(-1.45, .16), (1.35, .16), (1.3, .5), (1.18, .95), (.85, 1.25), (.5, 1.95), (.1, 2.0), (-.25, 1.7), (-.75, 1.55), (-1.45, 1.5)], *sorted((s * .8, s * .88)), "y", .015)
+        t.rivets(M, [(x, s * .88, .24) for x in span(-1.35, 1.2, .14)], (0, s, 0), .014)
+        gear(t, "Iron", (-.35, s * 1.0, 1.0), .52, .1, 34)
+        gear(t, M, (.42, s * .98, .62), .3, .1, 20, 5)
+        t.cyl(M, (-.95, s * 1.04, .48), .16, .8, "x", seg=24, bevel=.02)  # the engine, one cylinder a side
+        t.cyl("Black", (-.53, s * 1.04, .48), .18, .05, "x", seg=24, bevel=.01)
+        t.cyl("Steel", (-.2, s * 1.04, .5), .03, .65, "x", seg=10)
+        t.tube("Copper", [(-1.45, s * .95, 1.2), (-1.1, s * 1.05, 1.1), (-1.0, s * 1.05, .64)], .035, 8)
+        for x in (.2, .55):  # sheaves over the frame
+            t.cyl(M, (x, s * .4, 2.05), .34, .07, "y", seg=28, bevel=.015)
+            t.lathe("Iron", (x, s * .4, 2.05), [(.1, -.06), (.1, .06)], "y", 14)
+        t.tube("Steel", [(-1.4, s * 1.12, .2), (-1.4, s * 1.12, 1.1)], .025, 6)
+        for k in range(3):  # levers by the driver's place
+            t.tube("Steel", [(-1.25 + .12 * k, s * .6, .2), (-1.2 + .12 * k, s * .62, 1.0)], .02, 6)
+    t.cyl("Rope", (-.35, 0, 1.0), .36, 1.4, "y", seg=28)
+    for k in range(13):
+        t.lathe("Rope", (-.35, -.66 + .11 * k, 1.0), [(.355, -.05), (.395, 0), (.355, .05)], "y", 28, 80)
+    t.cyl("Rope", (.42, 0, .62), .2, 1.4, "y", seg=24)
+    t.cyl("Iron", (.38, 0, 2.05), .07, 1.9, "y", seg=14)
     top = t.done()
+
     j = Part(c, "CraneJib", (1.0, 0, .72), top)
-    N = 9
+    wide = lambda x: .66 - .036 * x
+    # the jib: a pair of plate girders that deepen outwards and end in a swan neck, white inside the bend
+    upper = [(-.05, .16), (2.0, .44), (5.0, .8), (8.2, 1.14), (9.3, 1.16), (9.95, 1.0), (10.4, .68), (10.68, .2), (10.78, -.4), (10.8, -1.0)]
+    under = [(10.42, -1.05), (10.32, -.6), (10.1, -.15), (9.75, .14), (9.3, .28), (8.6, .32), (5.0, .1), (2.0, -.08), (-.05, -.14)]
+    neck = [(10.66, -.95), (10.6, -.4), (10.42, .1), (10.1, .52), (9.6, .78), (9.05, .84), (8.75, .34), (9.3, .29), (9.75, .15), (10.1, -.14), (10.32, -.59), (10.42, -.98)]
+    def plate_(mat, o, s, a, b):
+        m = bmesh.new()
+        e = [[m.verts.new((x, s * (wide(x) + d), z)) for x, z in o] for d in (a, b)]
+        m.faces.new(e[0]), m.faces.new(e[1])
+        for i in range(len(o)):
+            k = (i + 1) % len(o)
+            m.faces.new((e[0][i], e[0][k], e[1][k], e[1][i]))
+        j.take(m, mat, False, True)
     for s in (-1, 1):
-        for a, b in (((0, 0), (10.4, .25)), ((0, .2), (5.0, 1.15)), ((5.0, 1.15), (10.4, .45))):
-            j.tube("PillarRed", [(a[0], s * (.62 - .05 * a[0]), a[1]), (b[0], s * (.62 - .05 * b[0]), b[1])], .075, 8)
-        for k in range(N):
-            x0, x1 = 10.4 * k / N, 10.4 * (k + 1) / N
-            up = lambda x: (.2 + .19 * x) if x < 5 else (1.15 - .13 * (x - 5))
-            lo = lambda x: .024 * x
-            f, g = (lo, up) if k % 2 else (up, lo)
-            j.tube("PillarRed", [(x0, s * (.62 - .05 * x0), f(x0)), (x1, s * (.62 - .05 * x1), g(x1))], .035, 6)
-    for k in range(1, N):
-        x = 10.4 * k / N
-        j.tube("PillarRed", [(x, -.62 + .05 * x, .024 * x), (x, .62 - .05 * x, .024 * x)], .03, 5)
-    j.cyl("Iron", (10.4, 0, .35), .3, .24, "y", seg=20)
-    j.cyl("Iron", (0, 0, 0), .12, 1.6, "y", seg=14)
+        plate_(M, upper + under, s, -.03, .03)
+        plate_("White", neck, s, .03, .036)
+        for o in (upper, under):
+            j.tube(M, [(x, s * (wide(x) + .03), z) for x, z in o], .05, 6)
+        j.rivets(M, [(x, s * (wide(x) + .03), .16 + .14 * x - .1 - .007 * x) for x in span(.2, 8.0, .17)] + [(x, s * (wide(x) + .03), -.06 + .034 * x + .02) for x in span(.2, 8.4, .17)], (0, s, 0), .016)
+    for x in span(.8, 8.4, .76):  # lattice across the top and bottom between them
+        for z in (.15 + .12 * x, -.12 + .05 * x):
+            j.tube(M, [(x, -wide(x), z), (x + .6, wide(x + .6), z + .05)], .025, 5)
+            j.tube(M, [(x, -wide(x), z), (x, wide(x), z)], .03, 5)
+    for x, z, r in ((10.36, .32, .3), (10.0, .7, .24), (6.3, 1.25, .3)):  # sheaves at the head, and a pair halfway for the topping ropes
+        for y in ((-.1, .1) if x > 9 else (-.34, .34)):
+            j.cyl("Iron" if x > 9 else M, (x, y, z), r, .08, "y", seg=28, bevel=.015)
+    j.cyl("Iron", (6.3, 0, 1.25), .06, .95, "y", seg=12)
+    for s in (-1, 1):
+        j.box(M, 6.18, 6.42, *sorted((s * .42, s * .47)), .85, 1.35, .01)
+        for dz in (-.27, .27):  # the topping ropes, back to the frame, and the hoist rope to the head
+            j.tube("Rope", [(6.3, s * .34, 1.25 + dz), (-.45, s * .4, 1.33 + dz)], .022, 5)
+    j.tube("Rope", [(10.1, 0, .98), (6.3, 0, 1.6), (-.3, 0, 1.62)], .025, 5)
+    j.cyl("Iron", (0, 0, 0), .12, 1.7, "y", seg=18)
     j.done()
 
 
-def m_jib_runner(c):  # a low wagon that runs under the jib, with the gang's gear on it
-    L = 4.4
+def m_jib_runner(c):
+    """The wagon that runs under the jib, as with the cranes at the Nene Valley Railway: a trestle for the jib to rest on, lockers and packing."""
+    L, M = 4.4, "PillarRed"
     p = Part(c, "Body")
-    for y in (-.62, .62, -1.28, 1.28):
-        p.box("Black", -L, L, y - .05, y + .05, 1.02, 1.34, .012)
-    for x, d in ((L, 1), (-L, -1)):
-        buffers(p, x, d, 1.2, "Black", 1.33)
-    p.box("WoodGrey", -L, L, -1.4, 1.4, 1.34, 1.44, .01)
+    chassis(p, L, (2.95, 0, -2.95), M)
+    p.box("WoodGrey", -L, L, -1.32, 1.32, 1.32, 1.42, .008)
     for s in (-1, 1):
-        for x in (-2.6, 2.6):
-            p.box("Black", x - .15, x + .15, s * 1.16 - .1, s * 1.16 + .1, .36, .66, .03)
-    p.box("Wood", -.9, .9, -1.2, -.4, 1.44, 2.1, .03), p.box("Iron", -.95, .95, -1.22, -.38, 1.9, 1.98, .01)
-    for k in range(6):
-        p.box("Sleeper", 1.5 + .05 * (k % 2), 4.1, -1.25 + .28 * (k % 3), -1.0 + .28 * (k % 3), 1.44 + .24 * (k // 3), 1.66 + .24 * (k // 3), .01)
+        for d in (-1, 1):  # the trestle
+            p.tube(M, [(d * .75, s * .95, 1.42), (d * .2, s * .5, 3.42)], .07, 4)
+            p.tube(M, [(d * .58, s * .8, 2.05), (-d * .32, s * .6, 2.95)], .035, 5)
+        p.box(M, -.85, .85, *sorted((s * .84, s * 1.06)), 1.42, 1.5, .01)
+        p.tube(M, [(-.6, s * .83, 2.0), (.6, s * .83, 2.0)], .045, 5)
+    for x in (-.2, .2):
+        p.tube(M, [(x, -.5, 3.42), (x, .5, 3.42)], .06, 5)
+    for a, b in ((-.5, .5),):
+        p.tube(M, [(0, -.83, 2.0), (0, .6, 3.0)], .035, 5), p.tube(M, [(0, .83, 2.0), (0, -.6, 3.0)], .035, 5)
+    p.box("Wood", -.32, .32, -.56, .56, 3.46, 3.6, .03)
+    for d in (-1, 1):  # low ends, and lockers for the tackle along both sides
+        p.box(M, *sorted((d * (L - .06), d * L)), -1.3, 1.3, 1.42, 1.86, .01)
+        for s in (-1, 1):
+            p.box(M, *sorted((d * (L - 1.0), d * L)), *sorted((s * 1.26, s * 1.31)), 1.42, 1.86, .01)
+            p.box(M, *sorted((d * 1.25, d * 3.05)), *sorted((s * .68, s * 1.28)), 1.42, 2.02, .02)
+            p.box("Iron", *sorted((d * 1.22, d * 3.08)), *sorted((s * .64, s * 1.31)), 2.02, 2.06, .01)
+            for x in (1.6, 2.7):
+                p.box("Iron", d * x - .05, d * x + .05, *sorted((s * 1.28, s * 1.31)), 1.72, 2.03, .006)
+            p.rivets(M, [(d * x, s * 1.28, z) for x in span(1.32, 2.98, .16) for z in (1.48, 1.96)], (0, s, 0), .013)
+    r = random.Random(8)
+    for k in range(7):  # timber packing, chains and a coil of wire rope
+        y = -.5 + .3 * (k % 4)
+        p.box("Sleeper", 1.35 + r.uniform(0, .15), 3.0 + r.uniform(0, .15), y - .13, y + .13, 1.42 + .24 * (k // 4), 1.65 + .24 * (k // 4), .01)
+    p.tube("Rope", [(-3.75 + .34 * math.cos(a), .2 + .34 * math.sin(a), 1.48 + a * .012) for a in span(0, TAU * 4, .5)], .05, 5)
     for k in range(3):
-        p.cyl("Iron", (-2.4 - k * .7, -.9, 1.72), .28, .5, "y", seg=18)
-    p.tube("Rope", [(-3.3 + .32 * math.cos(a), .85 + .32 * math.sin(a), 1.5 + a * .012) for a in span(0, TAU * 4, .5)], .05, 5)
+        p.cyl("Iron", (-1.7 - k * .55, -.25, 1.66), .24, .5, "y", seg=20, bevel=.02)
+    for y in (-.35, .1, .5):
+        p.tube("Steel", [(-2.9, y, 1.5), (-1.4, y * .8, 1.5)], .05, 8)
     p.done()
-    for i, x in enumerate((-2.6, 2.6)):
+    for i, x in enumerate((2.95, 0, -2.95)):
         wheelset(c, f"Axle{i}", x, .53, 8, "Wheel")
 
 
