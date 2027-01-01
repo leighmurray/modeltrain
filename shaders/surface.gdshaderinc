@@ -69,6 +69,18 @@ varying vec3 opos;
 varying vec3 onrm;
 varying vec3 wnrm;
 
+// Where the snowplough has been: how well it cleared, and the level of the rails there.
+global uniform sampler2D swept_map;
+global uniform vec4 swept_at;
+
+float swept(vec3 p) {
+	if (swept_at.z <= 0.0) return 0.0;
+	vec2 at = (p.xz - swept_at.xy) / swept_at.zw;
+	if (at.x < 0.0 || at.y < 0.0 || at.x > 1.0 || at.y > 1.0) return 0.0;
+	vec4 m = textureLod(swept_map, at, 0.0);
+	return p.y < m.g * 40.0 - 12.0 + 1.25 ? m.r : 0.0;
+}
+
 void vertex() {
 #ifdef MIXED
 	int row = int(UV2.x + 0.5);
@@ -160,7 +172,7 @@ void fragment() {
 	float soak = season_wet * open;
 	c *= mix(1.0, 0.66, soak * clamp(0.45 + 0.55 * top, 0.0, 1.0));
 	r = mix(r, 0.16 + 0.2 * fine.g, soak * clamp(0.35 + 0.5 * top, 0.0, 1.0));
-	float lying = smoothstep(0.0, 0.22, season_snow * 1.12 * open * smoothstep(0.38, 0.80, top + (fine.r - 0.5) * 0.25) - 0.30 * big.g - 0.12);
+	float lying = smoothstep(0.0, 0.22, season_snow * 1.12 * (1.0 - 0.92 * swept(wpos)) * open * smoothstep(0.38, 0.80, top + (fine.r - 0.5) * 0.25) - 0.30 * big.g - 0.12);
 	c = mix(c, vec3(0.80, 0.85, 0.92) * (0.9 + 0.15 * fine.g), lying);
 	r = mix(r, 0.82, lying);
 	m *= 1.0 - lying;

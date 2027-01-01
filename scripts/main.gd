@@ -27,6 +27,7 @@ const Harbour = preload("res://scripts/harbour.gd")
 const City = preload("res://scripts/city.gd")
 const Stories = preload("res://scripts/stories.gd")
 const Settings = preload("res://scripts/settings.gd")
+const Upkeep = preload("res://scripts/upkeep.gd")
 const Tunnels = preload("res://scripts/tunnels.gd")
 
 signal ready_to_play
@@ -63,6 +64,7 @@ var guards: Guards
 var people: Passengers
 var water: ShaderMaterial
 var stories: Stories
+var upkeep: Upkeep
 var tunnels: Tunnels
 var story_under := -1        # the little scene the pointer is on
 var table_under := -1        # the turntable the pointer is on
@@ -81,11 +83,12 @@ var attrs: CameraAttributesPractical
 var lens: ColorRect           # softens the picture above and below, as a tilt-shift lens does
 var tilt_shift := true
 const FRAMES := 15.0          # pictures a second for everything animated by hand
-var motion := 1               # 0 all smooth, 1 props in stop-motion, 2 the trains and their steam as well
+var motion := 1               # 0 all smooth, 1 props in stop-motion, 2 wheels, rods and steam as well
 var stop_motion: bool:        # props move a picture at a time
 	get: return motion > 0
 	set(on): motion = maxi(motion, 1) if on else 0
-var picture := 0.0            # time since the trains were last moved into their places
+var picture := 0.0            # time since the wheels, rods and steam were last moved
+var turning := true           # are they to be moved this time?
 var resting := false          # time is stopped, though the camera still moves
 var settings: Settings
 var frame := 0.0              # time since the last of those pictures
@@ -187,6 +190,9 @@ func _ready() -> void:
 	life = Life.new()
 	add_child(life)
 	life.setup(self)
+	upkeep = Upkeep.new()
+	add_child(upkeep)
+	upkeep.setup(self)
 	stories = Stories.new()
 	add_child(stories)
 	stories.setup(self)
@@ -418,6 +424,7 @@ func take_table(b: Vector2i) -> void:
 ## Build one of the layouts that come with the game.
 func _lay_out(which: String) -> void:
 	_clear_trains()
+	upkeep.reset()
 	land.hush = true
 	var own := which != "bare"
 	_set_hill(own)
@@ -526,7 +533,7 @@ func start_again(which: String) -> void:
 func to_dict() -> Dictionary:
 	return {"version": 1, "hill": has_hill(), "land": land.to_dict(), "plan": plan.to_dict(), "scenery": scenery.to_dict(),
 		"railway": railway.to_dict(), "current": current, "evening": evening_on, "consoles": wanted.duplicate(),
-		"jobs": jobs.to_dict(), "weather": weather.to_dict(), "hour": life.hour, "ticking": life.ticking, "tilt_shift": tilt_shift, "stop_motion": stop_motion, "motion": motion, "show_rate": show_rate}
+		"jobs": jobs.to_dict(), "weather": weather.to_dict(), "upkeep": upkeep.to_dict(), "hour": life.hour, "ticking": life.ticking, "tilt_shift": tilt_shift, "stop_motion": stop_motion, "motion": motion, "show_rate": show_rate}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -582,6 +589,7 @@ func from_dict(d: Dictionary) -> void:
 	choose(clampi(d.current, 0, engines.size() - 1))
 	jobs.from_dict(d.get("jobs", {}))
 	life.reset()
+	upkeep.from_dict(d.get("upkeep", {}))
 	life.hour = d.get("hour", 9.0)
 	tilt_shift = d.get("tilt_shift", true)
 	motion = d.get("motion", 1 if d.get("stop_motion", true) else 0)
@@ -902,7 +910,7 @@ func make_vehicle(kind: String, number := 0, colour := ""):
 	for m in n.find_children("*", "MeshInstance3D", true, false):
 		var id := String(m.name)
 		m.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		if not id.begins_with("Body") and not id.begins_with("Boiler") and not id.begins_with("Unit"):
+		if not id.begins_with("Body") and not id.begins_with("Boiler") and not id.begins_with("Unit") and not id.begins_with("Crane"):
 			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF       # wheels and rods stand in the shadow of the rest
 		if id.begins_with("Bogie"):
 			v.bogies.append(m)
@@ -1149,6 +1157,8 @@ func _pose(t, j: int) -> void:
 			var on: Vector2 = t.behind(at)
 			var there: Vector3 = place.affine_inverse() * Vector3(on.x, place.origin.y, on.y)
 			car.bogies[b].position = Vector3(there.x, car.bogies[b].position.y, there.z)
+	if not turning:
+		return
 	for w in car.wheels:
 		w[0].rotation.z = -(car.turned if w[1] == car.spec.get("driver", 0.0) else car.rolled) / w[1]
 	if car.rods.is_empty():
@@ -1178,7 +1188,10 @@ func _lean(t, j: int) -> float:
 		return 0.0
 	var d: float = t.origins[j]
 	var turn: float = t.heading(d + 1.5).angle_to(t.heading(d - 1.5)) / 3.0
-	return -clampf(turn * t.speed * t.speed * 0.0062, -0.06, 0.06)
+	# worn track rocks whatever goes over it
+	var p: Vector3 = t.place(d)
+	var rough := smoothstep(0.45, 1.0, upkeep.worn(p)) * 0.022 * sin(t.cars[j].rolled * 1.1 + j) * minf(absf(t.speed) / 9.0, 1.0)
+	return -clampf(turn * t.speed * t.speed * 0.0062, -0.06, 0.06) + rough
 
 
 func engine():
@@ -1226,18 +1239,21 @@ func _props(delta: float) -> void:
 		frame -= delta
 	life.run(delta)
 	stories.run(delta)
+	upkeep.run(delta)
 	people.run(delta)
 	guards.run(delta)
 	jobs.run(delta)
 
 
-## The trains keep their own time underneath; with everything in stop-motion they are only moved into their
-## places now and then, and the steam with them.
+## The trains always glide along. With everything in stop-motion their wheels and rods are only moved now
+## and then, and the steam with them.
 func _take_picture(delta: float) -> void:
 	picture += delta
-	if motion == 2 and picture < 1.0 / FRAMES:
-		return
+	turning = motion < 2 or picture >= 1.0 / FRAMES
 	_pose_all()
+	if not turning:
+		turning = true
+		return
 	plume.run(minf(picture, 0.1))
 	picture = fmod(picture, 1.0 / FRAMES) if motion == 2 else 0.0
 

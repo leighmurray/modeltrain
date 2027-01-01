@@ -6,6 +6,32 @@ var game
 var held = null
 
 
+## The engineers at work: a gang, a ploughed line in the snow, and a crash being cleared.
+func _works() -> void:
+	game.start_again("elderwick")
+	game.weather.turning = false
+	game.weather.changing = false
+	game.weather.season = 3
+	game.weather.sky = 2
+	game.weather.settle()
+	game.railway.trains.clear()
+	for v in game.railway.vehicles.duplicate():
+		game.discard(v)
+	for k in ["breakdown", "plough", "ballast"]:
+		game.shop.bring_set(k)
+	for v in game.railway.vehicles:
+		v.lift = 1.0
+	for t in game.railway.trains:
+		t.held = false
+	for x in range(10, 200, 6):
+		var q: Vector2 = game.plan.at(0, x * 0.6)
+		var s: Dictionary = game.upkeep._place(q, 0.0)
+		if not s.is_empty():
+			game.upkeep.wear[game.upkeep._key(s.at)] = 1.15
+			break
+	game.upkeep.look = 0.0
+
+
 ## A bare board with one of each of the newer tools used on it.
 func _demo() -> void:
 	game.start_again("bare")
@@ -34,6 +60,7 @@ func _process(_delta: float) -> void:
 		"lens": game.tilt_shift = not game.tilt_shift
 		"evening": game.toggle_evening()
 		"demo": _demo()
+		"works": _works()
 		"run":
 			for e in game.engines:
 				e.crew = true

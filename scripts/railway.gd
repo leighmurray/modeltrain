@@ -68,11 +68,12 @@ func step(delta: float) -> void:
 	for v in vehicles:
 		if v.is_engine:
 			v.boil(delta)
+			v.footing = game.upkeep.grip(v)
 		v.ride(delta)
 		if v.lift < 1.0:
 			v.lift_wait -= delta
 			if v.lift_wait <= 0.0:
-				v.lift = minf(1.0, v.lift + delta / 1.5)
+				v.lift = minf(1.0, v.lift + delta / v.lift_time)
 	for t in trains.duplicate():
 		if not t in trains:
 			continue
@@ -410,7 +411,9 @@ func _struck(v, hard: float) -> void:
 # --- putting it back -------------------------------------------------------
 
 ## Lift every wrecked vehicle and set its train down again on the nearest clear track.
-func rerail() -> void:
+## Given a `pace`, the crane does it: one at a time, each taking that many seconds. Returns what is lifted.
+func rerail(pace := 0.0) -> Array:
+	var moved := []
 	for l in links:
 		l[0].queue_free()
 	links.clear()
@@ -444,12 +447,15 @@ func rerail() -> void:
 			c.lift_from = c.body.global_transform
 			c.body.freeze = true
 			c.lift = 0.0
-			c.lift_wait = 0.14 * i
+			c.lift_time = pace if pace > 0.0 else 1.5
+			c.lift_wait = (pace + 0.8) * moved.size() if pace > 0.0 else 0.14 * i
+			moved.append(c)
 			c.regulator = 0.0
 			c.brake = 0.0
 			c.reverser = 1.0
 			c.pressure = maxf(c.pressure, 175.0)
 	wrecks = wrecks.filter(func(w): return w.any(func(row): return row[0].wrecked))
+	return moved
 
 
 ## Somewhere clear for these vehicles to stand, near a place; null if there is none.

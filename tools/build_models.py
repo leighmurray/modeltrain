@@ -528,11 +528,11 @@ def m_coach(c):
 
 # --- goods stock -----------------------------------------------------------
 
-def underframe(p, L):
+def underframe(p, L, ends=(1, -1)):
     for y in (-.62, .62, -1.28, 1.28):
         p.box("Black", -L, L, y - .05, y + .05, 1.05, 1.34, .012)
-    for x, d in ((L, 1), (-L, -1)):
-        buffers(p, x, d, 1.2, "Black", 1.33)
+    for d in ends:
+        buffers(p, d * L, d, 1.2, "Black", 1.33)
     for s in (-1, 1):
         for x in (-1.85, 1.85):
             y = s * 1.16
@@ -3379,6 +3379,201 @@ def m_bandstand(c):
                 p.tube("IronPaint", [(*a, z), (*b, z)], .035, 6)
     p.lathe("RoofGrey", (0, 0, 3.75), [(3.2, -.05), (3.2, .05), (2.0, .75), (.5, 1.25), (.12, 1.7), (0, 1.75)], "z", 8, 20)
     p.lathe("Brass", (0, 0, 5.4), [(.05, 0), (.14, .15), (.03, .35), (0, .6)], "z", 10)
+    p.done()
+
+
+# --- the engineers' trains, and the gang that looks after the track -------------
+
+def m_snowplough(c):  # the blade is at +X
+    L = 3.35
+    p = Part(c, "Body")
+    underframe(p, L, (-1,))
+    p.box("WoodGrey", -L, L, -1.4, 1.4, 1.34, 1.44, .008)
+    p.box("VanBrown", -L + .05, 1.9, -1.3, 1.3, 1.44, 3.5, .02)
+    for s in (-1, 1):
+        planks(p, "VanBrown", -L, 1.95, *sorted((s * 1.3, s * 1.38)), 1.44, 3.5, 9, 31 + s)
+        for x in (-2.2, .6):
+            p.box("Interior", x - .35, x + .35, *sorted((s * 1.37, s * 1.39)), 2.6, 3.15, 0)
+            p.box("White", x - .4, x + .4, *sorted((s * 1.37, s * 1.4)), 2.52, 2.6, .005)
+    p.prism("RoofGrey", arch(1.5, 3.5, .36, .05, 20), -L - .08, 2.0, sharp=30)
+    p.cyl("Black", (-1.2, .5, 4.1), .09, .6, seg=12)
+    t = bmesh.new()  # two curved shares meeting in a prow
+    n, m = 12, 8
+    for s in (-1, 1):
+        rows = []
+        for i in range(n + 1):
+            f = i / n
+            row = []
+            for k in range(m + 1):
+                g = k / m
+                x = 5.25 - 3.3 * f ** 1.25 - .75 * math.sin(g * PI / 2) * (1 - f * .6)
+                y = s * (.02 + 1.62 * f + .32 * f * math.sin(g * PI / 2) ** 2)
+                row.append(t.verts.new((x, y, .1 + 3.5 * g * (.72 + .28 * f))))
+            rows.append(row)
+        for a, b in zip(rows, rows[1:]):
+            for k in range(m):
+                t.faces.new((b[k], b[k + 1], a[k + 1], a[k]) if s > 0 else (a[k], a[k + 1], b[k + 1], b[k]))
+    p.take(t, "PillarRed", True, False, 60)
+    t = bmesh.new()  # and the back of them
+    for s in (-1, 1):
+        rows = [[t.verts.new((5.15 - 3.3 * (i / n) ** 1.25 - .75 * math.sin(k / m * PI / 2) * (1 - i / n * .6), s * (.01 + 1.56 * i / n + .32 * i / n * math.sin(k / m * PI / 2) ** 2), .1 + 3.5 * k / m * (.72 + .28 * i / n))) for k in range(m + 1)] for i in range(n + 1)]
+        for a, b in zip(rows, rows[1:]):
+            for k in range(m):
+                t.faces.new((a[k], a[k + 1], b[k + 1], b[k]) if s > 0 else (b[k], b[k + 1], a[k + 1], a[k]))
+    p.take(t, "Iron", True, False, 60)
+    for s in (-1, 1):
+        for z in (1.2, 2.6):
+            p.tube("Iron", [(1.95, s * .9, z), (3.3, s * .75, z)], .07, 8)
+    p.tube("Steel", [(5.2, 0, .14), (3.9, .9, .12), (1.95, 1.64, .12)], .05, 6), p.tube("Steel", [(5.2, 0, .14), (3.9, -.9, .12), (1.95, -1.64, .12)], .05, 6)
+    headlamp(p, 2.1, 3.75, 1)
+    p.done()
+    for i, x in enumerate((-1.85, 1.85)):
+        wheelset(c, f"Axle{i}", x, .53, 8, "Wheel")
+
+
+def m_ballast_hopper(c):
+    L = 3.35
+    p = Part(c, "Body")
+    underframe(p, L)
+    for s in (-1, 1):  # sloping sheets, with ribs
+        o = [(s * 1.42, 3.05), (s * 1.42, 2.3), (s * .7, 1.45), (s * .62, 1.45), (s * 1.34, 2.3), (s * 1.34, 3.05)]
+        p.prism("BrakeGrey", o, -L + .1, L - .1)
+        for x in (-L + .15, -1.1, 1.1, L - .15):
+            p.prism("Iron", [(s * 1.5, 3.05), (s * 1.5, 2.28), (s * .78, 1.4), (s * .7, 1.4), (s * 1.42, 2.3), (s * 1.42, 3.05)], x - .06, x + .06)
+        p.box("BrakeGrey", *sorted((s * (L - .18), s * (L - .08))), -1.36, 1.36, 1.6, 3.05, .01)
+        p.box("Iron", -L + .05, L - .05, *sorted((s * 1.36, s * 1.5)), 3.0, 3.1, .01)
+        p.box("PaperCream", -1.0, 1.0, *sorted((s * 1.425, s * 1.435)), 2.5, 2.85, 0)
+        p.box("Iron", -.8, .8, *sorted((s * .3, s * .75)), .75, 1.1, .02)
+    p.cyl("Iron", (L + .02, .6, 2.3), .34, .05, "x", seg=20)
+    p.box("Ballast", -L + .2, L - .2, -1.3, 1.3, 1.9, 2.95, .06)
+    r = random.Random(3)
+    for i in range(330):
+        x, y = r.uniform(-L + .3, L - .3), r.uniform(-1.2, 1.2)
+        p.ball("Ballast", (x, y, 2.95 + .35 * (1 - (y / 1.35) ** 2) * (1 - (x / 3.4) ** 4) + r.uniform(-.04, .05)), r.uniform(.07, .14), (1, r.uniform(.6, 1), r.uniform(.55, .9)), 1, .25, i)
+    p.done()
+    for i, x in enumerate((-1.85, 1.85)):
+        wheelset(c, f"Axle{i}", x, .53, 8, "Wheel")
+
+
+def m_steam_crane(c):  # the top turns about the origin; the jib is hinged at (1.0, 0, 2.5) and points along +X
+    L = 3.9
+    p = Part(c, "Body")
+    for y in (-.62, .62, -1.25, 1.25):
+        p.box("Black", -L, L, y - .07, y + .07, 1.0, 1.42, .015)
+    p.box("BrakeGrey", -L, L, -1.36, 1.36, 1.42, 1.58, .02)
+    for x, d in ((L, 1), (-L, -1)):
+        buffers(p, x, d, 1.2, "Red", 1.33)
+    for x in (-2.9, 2.9):  # the outriggers, pushed in
+        for s in (-1, 1):
+            p.box("PillarRed", x - .2, x + .2, *sorted((s * .9, s * 1.5)), 1.05, 1.35, .02)
+            p.cyl("Steel", (x, s * 1.42, .8), .07, .5, seg=10)
+            p.cyl("Iron", (x, s * 1.42, .55), .17, .06, seg=14)
+    for s in (-1, 1):
+        for x in (-2.1, 0, 2.1):
+            p.box("Black", x - .16, x + .16, s * 1.16 - .1, s * 1.16 + .1, .36, .72, .03)
+    p.cyl("Iron", (0, 0, 1.68), 1.15, .2, seg=36, bevel=.02)
+    p.done()
+    for i, x in enumerate((-2.1, 0, 2.1)):
+        wheelset(c, f"Axle{i}", x, .53, 8, "Wheel")
+    t = Part(c, "CraneTop", (0, 0, 1.78))
+    t.box("PillarRed", -2.9, 1.3, -1.15, 1.15, 0, .22, .03)
+    t.cyl("SmokeboxBlack", (-2.05, 0, 1.3), .72, 2.1, seg=32, bevel=.03)  # an upright boiler
+    t.cyl("Brass", (-2.05, 0, 1.9), .735, .07, seg=32)
+    t.lathe("SmokeboxBlack", (-2.05, 0, 2.3), [(.72, 0), (.5, .16), (.22, .2), (.2, .62), (.26, .66), (.26, .72), (0, .72)], "z", 24)
+    t.box("PillarRed", -2.9, -2.5, -1.1, 1.1, .2, 1.3, .05)
+    for s in (-1, 1):
+        t.prism("PillarRed", [(-1.2, .2), (1.3, .2), (1.15, .95), (.6, 1.15), (-.4, 1.5), (-1.2, 1.5)], *sorted((s * .78, s * .88)), "y", .02)
+        t.cyl("Iron", (.1, s * .95, .7), .5, .1, "y", seg=28)
+        t.cyl("Brass", (-.7, s * .95, .62), .14, .1, "y", seg=16)
+        for x in (-1.1, 1.0):
+            t.tube("IronPaint", [(x, s * 1.05, .2), (x, s * 1.05, 2.5)], .035, 6)
+    t.cyl("Steel", (.1, 0, .7), .28, 1.5, "y", seg=22)
+    t.cyl("Rope", (.1, 0, .7), .34, 1.1, "y", seg=22)
+    t.prism("RoofGrey", [(-1.2, 2.5), (1.2, 2.5), (1.2, 2.56), (-1.2, 2.56)], -1.3, 1.15)
+    top = t.done()
+    j = Part(c, "CraneJib", (1.0, 0, .72), top)
+    N = 9
+    for s in (-1, 1):
+        for a, b in (((0, 0), (10.4, .25)), ((0, .2), (5.0, 1.15)), ((5.0, 1.15), (10.4, .45))):
+            j.tube("PillarRed", [(a[0], s * (.62 - .05 * a[0]), a[1]), (b[0], s * (.62 - .05 * b[0]), b[1])], .075, 8)
+        for k in range(N):
+            x0, x1 = 10.4 * k / N, 10.4 * (k + 1) / N
+            up = lambda x: (.2 + .19 * x) if x < 5 else (1.15 - .13 * (x - 5))
+            lo = lambda x: .024 * x
+            f, g = (lo, up) if k % 2 else (up, lo)
+            j.tube("PillarRed", [(x0, s * (.62 - .05 * x0), f(x0)), (x1, s * (.62 - .05 * x1), g(x1))], .035, 6)
+    for k in range(1, N):
+        x = 10.4 * k / N
+        j.tube("PillarRed", [(x, -.62 + .05 * x, .024 * x), (x, .62 - .05 * x, .024 * x)], .03, 5)
+    j.cyl("Iron", (10.4, 0, .35), .3, .24, "y", seg=20)
+    j.cyl("Iron", (0, 0, 0), .12, 1.6, "y", seg=14)
+    j.done()
+
+
+def m_jib_runner(c):  # a low wagon that runs under the jib, with the gang's gear on it
+    L = 4.4
+    p = Part(c, "Body")
+    for y in (-.62, .62, -1.28, 1.28):
+        p.box("Black", -L, L, y - .05, y + .05, 1.02, 1.34, .012)
+    for x, d in ((L, 1), (-L, -1)):
+        buffers(p, x, d, 1.2, "Black", 1.33)
+    p.box("WoodGrey", -L, L, -1.4, 1.4, 1.34, 1.44, .01)
+    for s in (-1, 1):
+        for x in (-2.6, 2.6):
+            p.box("Black", x - .15, x + .15, s * 1.16 - .1, s * 1.16 + .1, .36, .66, .03)
+    p.box("Wood", -.9, .9, -1.2, -.4, 1.44, 2.1, .03), p.box("Iron", -.95, .95, -1.22, -.38, 1.9, 1.98, .01)
+    for k in range(6):
+        p.box("Sleeper", 1.5 + .05 * (k % 2), 4.1, -1.25 + .28 * (k % 3), -1.0 + .28 * (k % 3), 1.44 + .24 * (k // 3), 1.66 + .24 * (k // 3), .01)
+    for k in range(3):
+        p.cyl("Iron", (-2.4 - k * .7, -.9, 1.72), .28, .5, "y", seg=18)
+    p.tube("Rope", [(-3.3 + .32 * math.cos(a), .85 + .32 * math.sin(a), 1.5 + a * .012) for a in span(0, TAU * 4, .5)], .05, 5)
+    p.done()
+    for i, x in enumerate((-2.6, 2.6)):
+        wheelset(c, f"Axle{i}", x, .53, 8, "Wheel")
+
+
+def m_shovel(c):  # held at the origin, the blade away down -Z
+    p = Part(c, "Shovel")
+    p.tube("Wood", [(0, 0, .45), (0, 0, -.75)], .03, 7)
+    p.box("Wood", -.12, .12, -.03, .03, .43, .5, .01)
+    p.prism("Steel", [(-.17, -.7), (.17, -.7), (.16, -1.02), (0, -1.12), (-.16, -1.02)], -.02, .02, "y")
+    p.done()
+
+
+def m_hand_trolley(c):  # pumped along by two men, and lifted off the line to let trains by
+    p = Part(c, "Trolley")
+    p.box("Wood", -1.5, 1.5, -.95, .95, .62, .74, .02)
+    for x in (-.95, .95):
+        p.cyl("Steel", (x, 0, .36), .05, 2.0, "y", seg=10)
+        for s in (-1, 1):
+            p.cyl("Iron", (x, s * .86, .36), .36, .1, "y", seg=22, bevel=.01)
+    for s in (-1, 1):
+        p.tube("Iron", [(-.35, s * .3, .74), (0, s * .2, 1.75), (.35, s * .3, .74)], .045, 7)
+    p.tube("Iron", [(-1.35, 0, 1.95), (0, 0, 1.78), (1.35, 0, 1.61)], .05, 8)
+    for x, z in ((-1.35, 1.95), (1.35, 1.61)):
+        p.tube("Wood", [(x, -.55, z), (x, .55, z)], .045, 7)
+    p.box("BarnRed", .5, 1.3, -.8, -.25, .74, 1.1, .02)
+    p.done()
+
+
+def m_slow_board(c):  # a yellow arrow-ended board with its word put on by the game
+    p = Part(c, "Board")
+    p.box("WoodGrey", -.05, .05, -.05, .05, -.4, 2.3, .01)
+    p.prism("FlowerYellow", [(-.85, 1.7), (.6, 1.7), (.95, 2.05), (.6, 2.4), (-.85, 2.4), (-.5, 2.05)], -.1, -.05, "y", 0)
+    p.prism("FlowerYellow", [(-.85, 1.7), (.6, 1.7), (.95, 2.05), (.6, 2.4), (-.85, 2.4), (-.5, 2.05)], -.03, .02, "y", 0)
+    p.prism("Black", [(-.93, 1.65), (.63, 1.65), (1.03, 2.05), (.63, 2.45), (-.93, 2.45), (-.57, 2.05)], -.05, -.03, "y", 0)
+    p.done()
+
+
+def m_sleeper_stack(c):
+    p = Part(c, "Stack")
+    for k in range(7):
+        z = .22 * (k // 3)
+        p.box("Sleeper", -1.45, 1.45, -.45 + .32 * (k % 3) + .1 * (k // 3), -.2 + .32 * (k % 3) + .1 * (k // 3), z, z + .2, .012)
+    r = random.Random(4)
+    for i in range(70):
+        a, q = r.uniform(0, TAU), r.uniform(0, 1) ** .5
+        p.ball("Ballast", (2.3 + .75 * q * math.cos(a), .6 * q * math.sin(a), .42 * (1 - q) + .05), r.uniform(.08, .15), (1, .8, .7), 1, .25, i)
     p.done()
 
 

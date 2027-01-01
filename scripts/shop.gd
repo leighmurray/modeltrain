@@ -73,6 +73,9 @@ func show_page(which: String) -> void:
 			if not Vehicle.is_tender(k):        # it comes with its engine
 				var spec: Dictionary = Vehicle.KINDS[k]
 				_card(k, spec.colour, _what(spec), func(): bring(k))
+		for k in Vehicle.SETS:
+			var s: Dictionary = Vehicle.SETS[k]
+			_card(s.picture, Vehicle.KINDS[s.picture].colour, "%s\n%s" % [s.label, s.about], func(): bring_set(k))
 	else:
 		for v in game.railway.vehicles:
 			if not Vehicle.is_tender(v.kind):
@@ -114,6 +117,13 @@ func _photograph(b: Button, kind: String, colour: String) -> void:
 	game.studio.shoot(kind, p, func(t): if is_instance_valid(b): b.icon = t)
 
 
+## A whole train, already in the hands of its crew.
+func bring_set(which: String) -> bool:
+	var s: Dictionary = Vehicle.SETS[which]
+	var made: Array = s.cars.map(func(row): return game.make_vehicle(row[0], _free_number(row[0]), row[1]))
+	return _lower(made, s.label, true)
+
+
 func bring(kind: String) -> bool:
 	var spec: Dictionary = Vehicle.KINDS[kind]
 	var made := [game.make_vehicle(kind, _free_number(kind))]
@@ -124,6 +134,10 @@ func bring(kind: String) -> bool:
 	if spec.has("train") and game.railway.find_room(made, Vector2(20, 52)) == null:      # the engine alone, then
 		while made.size() > 2:
 			game.discard(made.pop_back())
+	return _lower(made, spec.label, false)
+
+
+func _lower(made: Array, label: String, crewed: bool) -> bool:
 	var t = game.railway.find_room(made, Vector2(20, 52))
 	if t == null:
 		for v in made:
@@ -138,9 +152,12 @@ func bring(kind: String) -> bool:
 		v.lift_wait = 0.3 * i
 		var p: Vector2 = t.behind(t.origins[i])
 		v.lift_from = Transform3D(Basis(Vector3.UP, -t.heading(t.origins[i]).angle()), Vector3(p.x, 30.0, p.y))
-	if made[0] in game.engines:          # a new engine is the one you drive
-		game.choose(game.engines.find(made[0]))
-	game.say("%s on its way down to the track" % spec.label)
+	for v in made:
+		if v in game.engines:            # a new engine is the one you drive, unless its crew came with it
+			v.crew = crewed
+			if not crewed:
+				game.choose(game.engines.find(v))
+	game.say("%s on its way down to the track" % label)
 	if panel.visible:
 		game.toggle_shop()
 	game.show_spot(t.behind(t.length / 2.0))

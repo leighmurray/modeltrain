@@ -63,8 +63,15 @@ Some things do something when they are clicked: the angler, the wedding, the lor
 one or two that are not so obvious. All of them are in the building tray too.
 
 Under **Options > Picture**, **Lens** softens the picture above and below like a tilt-shift photograph, and under **World**, **Movement** animates
-people, animals, road traffic, boats and the little scenes fifteen pictures a second, like stop-motion, or the trains and their steam
-as well, or nothing. Light, water and weather always run smoothly. **Frame rate** shows how many pictures a second the game is managing.
+people, animals, road traffic, boats and the little scenes fifteen pictures a second, like stop-motion, or the
+wheels, rods and steam of the trains as well, or nothing. The trains themselves always glide, and light, water and weather run smoothly. **Frame rate** shows how many pictures a second the game is managing.
+
+## Looking after the line
+
+Trains wear the track, some places sooner than others, and worn track rocks what goes over it. In time a gang turns out with a hand
+trolley to mend it, and stands back to let trains by. Under **Trains** there are also three that come made up, with a crew who know
+what they are for: a ballast train, which mends whatever it passes over; a snowplough, which clears lying snow so that the rails hold
+better; and a breakdown train, whose crane goes to a crash and lifts everything back on the rails.
 
 ## Seasons and weather
 

@@ -1147,6 +1147,8 @@ func _initialize() -> void:
 		await _tools(m)
 	if half.is_empty() or half.has("city"):
 		await _city(m)
+	if half.is_empty() or half.has("works"):
+		await _works(m)
 	print("%d failed" % fails)
 	quit(1 if fails else 0)
 
@@ -1255,7 +1257,11 @@ func _settings(m) -> void:
 		seen.append([s.quality(), s.p.edges, s.p.shadows, s.p.grass])
 	ok(seen.size() == 3 and seen.map(func(x): return x[0]) == ["Low", "Medium", "High"] and m.sun.shadow_enabled, "the picture can be made plainer, and back (%s)" % [seen])
 	s.set_to("grass", 0)
-	ok(s.quality() == "My own", "or mixed to taste")
+	ok(s.quality() == "A mixture", "or mixed to taste")
+	var things: Array = m.get_tree().get_nodes_in_group("fine").filter(func(n): return n.get_meta("until") > 0.0)
+	var far: float = things[0].visibility_range_end
+	s.set_to("detail", 0)
+	ok(things.size() > 20 and things[0].visibility_range_end < far * 0.8, "and quality changes something of its own (%d to %d cm)" % [far, things[0].visibility_range_end])
 	s.set_to("Trains", 0.0)
 	var bus := AudioServer.get_bus_index("Trains")
 	ok(AudioServer.get_bus_volume_db(bus) < -60.0 and AudioServer.get_bus_volume_db(AudioServer.get_bus_index("World")) > -1.0, "trains can be silenced by themselves")
@@ -1271,20 +1277,26 @@ func _settings(m) -> void:
 	# movement
 	var loco: Node3D = m.railway.trains[0].cars[0].body
 	var moves := []
+	var wheels := []
+	var wheel: Node3D = m.railway.trains[0].cars[0].wheels[0][0]
 	for kind in 3:
 		m.motion = kind
 		m.picture = 0.0
 		m.railway.trains[0].speed = 8.0
 		var n := 0
+		var w := 0
 		for i in 60:
 			var at := loco.position
+			var turned := wheel.rotation.z
 			m.railway.trains[0].advance(0.02)
 			m._take_picture(DT)
 			n += 0 if loco.position.is_equal_approx(at) else 1
+			w += 0 if is_equal_approx(wheel.rotation.z, turned) else 1
 		moves.append(n)
+		wheels.append(w)
 	m.railway.trains[0].speed = 0.0
 	m.motion = 1
-	ok(moves[0] >= 58 and moves[1] >= 58 and absi(moves[2] - 15) <= 1, "trains move %s times a second when smooth, with props, and with all in stop-motion" % [moves])
+	ok(moves.min() >= 58 and wheels[1] >= 58 and absi(wheels[2] - 15) <= 1, "trains always glide, and their wheels turn %s times a second when smooth, with props, and with all in stop-motion" % [wheels])
 	# copies of a layout
 	var copy: PackedByteArray = s.pack()
 	var d: Dictionary = s.unpack(copy)
@@ -1736,3 +1748,127 @@ func _city(m) -> void:
 	m.start_again("elderwick")
 	m.add_city()
 	ok(m.land.boards.size() == 1, "but not to a layout without one")
+
+
+## The engineers: wear and mending, the plough, and the breakdown crane.
+func _works(m) -> void:
+	m.start_again("elderwick")
+	var up = m.upkeep
+	passenger = m.railway.trains[0].cars.duplicate()
+	goods = m.railway.trains[1].cars.duplicate()
+	lay(m, [[passenger, 0, 1, 90.0]])
+	for i in 60 * 40:
+		m.railway.trains[0].speed = 9.0
+		up._wear(DT)
+	ok(not up.wear.is_empty() and up.wear.values().max() > 0.0, "trains wear the track")
+	# a gang turns out to a worn place, mends it and goes
+	up.reset()
+	lay(m, [])
+	var spot := {}
+	for x in range(-50, 50, 5):
+		spot = up._place(m.plan.at(4 if x % 2 else 5, 60.0 + x), 0.0)
+		if not spot.is_empty():
+			break
+	ok(not spot.is_empty(), "there is somewhere for the gang to stand")
+	up.wear[up._key(spot.at)] = 1.1
+	up.look = 0.0
+	up.run(DT)
+	ok(up.sites.size() == 1 and up.sites[0].men.size() == 3, "a gang turns out to worn track")
+	if up.sites.is_empty():
+		return
+	spot = up.sites[0]
+	var clear := INF
+	for i in 60 * 20:
+		up.run(DT)
+		for man in up.sites[0].men:
+			var q: Vector3 = man.node.position
+			if q.y < 3.0:
+				clear = minf(clear, m.plan.nearest(Vector2(q.x, q.z), 9.0)[0])
+	ok(clear > 2.3, "they keep clear of the rails (%.1f cm)" % clear)
+	lay(m, [[passenger, 5, 1, 30.0]])
+	var t = m.railway.trains[0]
+	var near: Array = m.plan.nearest(Vector2(up.sites[0].at.x, up.sites[0].at.z), 3.0)
+	lay(m, [[passenger, near[1], 1, near[2] + 4.0]])
+	t = m.railway.trains[0]
+	ok(up.pace(t, true) < 6.0, "trains go by them slowly")
+	up.run(DT)
+	up.run(1.0)
+	ok(up.sites[0].back > 0.9, "and they stand back to let one pass")
+	lay(m, [])
+	for i in 60 * 60:
+		up.run(DT)
+	ok(up.sites.is_empty() and up.worn(spot.at) == 0.0, "when it is mended they are gone")
+	# every made-up train arrives whole, with its crew
+	for k in m.Vehicle.SETS:
+		m.railway.trains.clear()
+		ok(m.shop.bring_set(k), "the %s fits on the track" % m.Vehicle.SETS[k].label.to_lower())
+		t = m.railway.trains[-1]
+		for v in t.cars:
+			v.lift = 1.0
+		t.held = false
+		ok(t.engines().size() == 1 and t.engines()[0].crew and t.cars.size() == m.Vehicle.SETS[k].cars.size(), "with somebody to drive it")
+		if k == "ballast":
+			var at: Array = m.plan.nearest(Vector2(spot.at.x, spot.at.z), 3.0)
+			lay(m, [[t.cars, at[1], 1, at[2] - 2.0]])
+			up.wear[up._key(spot.at)] = 0.9
+			run(m, 0.1)
+			m.railway.trains[0].speed = 5.0
+			for i in 60 * 9:
+				m.railway.trains[0].speed = 5.0
+				m.railway._move(m.railway.trains[0], DT)
+				m._pose_all()
+				up.run(DT)
+			ok(up.worn(spot.at) < 0.05, "it mends the track it passes over")
+		elif k == "plough":
+			m.weather.season = 3
+			m.weather.sky = 2
+			m.weather.settle()
+			lay(m, [[t.cars, 5, 1, 90.0]])
+			m._pose_all()
+			var ahead: Vector3 = m.railway.trains[0].place(-8.0)
+			var held: float = up.grip(t.engines()[0])
+			for i in 60 * 8:
+				m.railway.trains[0].speed = 6.0
+				m.railway._move(m.railway.trains[0], DT)
+				m._pose_all()
+				up.run(DT)
+			ok(up.swept.size() > 60 and up.is_swept(m.railway.trains[0].cars[0].body.global_position) and up.map != null, "it sweeps the line clean (%d squares)" % up.swept.size())
+			ok(up.grip(m.railway.trains[0].engines()[0]) > held + 0.05, "and the rails hold better where it has been")
+			m.weather.season = 1
+			m.weather.sky = 0
+			m.weather.settle()
+			up.run(DT)
+			ok(up.swept.is_empty(), "the thaw puts an end to it")
+	# a crash, and the crane goes to it by itself
+	var crane = m.railway.trains[-1].cars.duplicate()
+	lay(m, [[goods, 5, 1, 120.0], [crane, 0, 1, 100.0]])
+	for v in crane:
+		v.crew = v.is_engine
+	m.crew.forget()
+	for i in 4:
+		m._pose_all()
+		await physics_frame
+	m.railway._derail(m.railway.trains[0], true, 14.0)
+	ok(m.railway.is_wrecked(), "a goods train comes off the rails")
+	var lifted := false
+	var out := false
+	var secs := 0
+	for i in 60 * 110:
+		m.crew.run(DT)
+		m.railway.step(DT)
+		m._pose_all()
+		up.run(DT)
+		if i % 2 == 0:
+			await physics_frame
+		lifted = lifted or up.lifting(crane[1].train) if crane[1].train else lifted
+		out = out or crane[1].train != null and absf(crane[1].train.speed) > 3.0
+		if not m.railway.is_wrecked() and m.railway.vehicles.all(func(v): return v.lift >= 1.0):
+			secs = i / 60
+			break
+	ok(out and lifted, "the breakdown train goes to it and the crane sets to work")
+	ok(not m.railway.is_wrecked() and m.railway.vehicles.all(func(v): return not v.wrecked), "and everything is back on the rails after %d s" % secs)
+	var kept: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
+	m.upkeep.wear = {Vector3i(1, 0, 1): 0.5}
+	kept = bytes_to_var(var_to_bytes(m.to_dict()))
+	m.from_dict(kept)
+	ok(m.upkeep.wear.get(Vector3i(1, 0, 1), 0.0) == 0.5, "the state of the track is saved")

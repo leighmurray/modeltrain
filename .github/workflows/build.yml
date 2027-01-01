@@ -52,7 +52,8 @@ jobs:
           ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- harbour & five=$!
           ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- tools & six=$!
           ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- city & seven=$!
-          wait $one && wait $two && wait $three && wait $four && wait $five && wait $six && wait $seven
+          ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- works & eight=$!
+          wait $one && wait $two && wait $three && wait $four && wait $five && wait $six && wait $seven && wait $eight
 
       - name: Export
         run: |

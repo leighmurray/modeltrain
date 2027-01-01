@@ -5,9 +5,9 @@ extends Node
 const FILE := "user://settings.cfg"
 const BUSES := ["Trains", "World", "Hands"]
 const QUALITY := {
-	"Low": {"edges": 0, "shadows": 1, "sharp": 75.0, "grass": 0},
-	"Medium": {"edges": 1, "shadows": 1, "sharp": 100.0, "grass": 1},
-	"High": {"edges": 2, "shadows": 2, "sharp": 100.0, "grass": 2},
+	"Low": {"detail": 0, "edges": 0, "shadows": 1, "sharp": 75.0, "grass": 0},
+	"Medium": {"detail": 1, "edges": 1, "shadows": 1, "sharp": 100.0, "grass": 1},
+	"High": {"detail": 2, "edges": 2, "shadows": 2, "sharp": 100.0, "grass": 2},
 }
 const KEYS := [["More steam", KEY_UP], ["Less steam", KEY_DOWN], ["Reverser back", KEY_LEFT], ["Reverser forward", KEY_RIGHT], ["Brake", KEY_SPACE], ["Reverse, when stopped", KEY_R],
 	["Whistle", KEY_H], ["Crew drives", KEY_P], ["Next engine", KEY_TAB], ["Uncouple", KEY_X], ["Re-rail", KEY_T], ["Turntable", KEY_G],
@@ -16,7 +16,7 @@ const KEYS := [["More steam", KEY_UP], ["Less steam", KEY_DOWN], ["Reverser back
 
 var game
 # what this computer is set to
-var p := {"edges": 2, "shadows": 2, "sharp": 100.0, "grass": 2, "bright": 100.0, "all": 100.0, "Trains": 100.0, "World": 100.0, "Hands": 100.0,
+var p := {"detail": 2, "edges": 2, "shadows": 2, "sharp": 100.0, "grass": 2, "bright": 100.0, "all": 100.0, "Trains": 100.0, "World": 100.0, "Hands": 100.0,
 	"hush": true, "size": 100.0, "look": 100.0, "zoom": 100.0, "flip": false}
 var keys := {}                # the key as first set -> the one the player has chosen
 var panel: PanelContainer
@@ -83,6 +83,9 @@ func apply() -> void:
 	var root: Window = get_tree().root
 	root.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][p.edges]
 	root.scaling_3d_scale = p.sharp / 100.0
+	root.mesh_lod_threshold = [4.0, 2.0, 1.0][p.detail]
+	for n in get_tree().get_nodes_in_group("fine"):
+		fine(n)
 	root.content_scale_factor = p.size / 100.0
 	game.env.tonemap_exposure = exposure * p.bright / 100.0
 	var sun: DirectionalLight3D = game.sun
@@ -99,6 +102,14 @@ func apply() -> void:
 		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(b), _loud(p[b]))
 
 
+## How far away fine detail goes on being drawn: each thing has its own distance, and this stretches or
+## shrinks them all.
+func fine(n: GeometryInstance3D) -> void:
+	var much: float = [0.45, 0.7, 1.0][p.detail]
+	n.visibility_range_begin = n.get_meta("from", 0.0) * much
+	n.visibility_range_end = n.get_meta("until", 0.0) * (much if n.get_meta("until", 0.0) < 200.0 else lerpf(much, 1.0, 0.5))
+
+
 static func _loud(v: float) -> float:
 	return -80.0 if v < 1.0 else linear_to_db(pow(v / 100.0, 1.6))
 
@@ -107,7 +118,7 @@ func quality() -> String:
 	for q in QUALITY:
 		if QUALITY[q].keys().all(func(k): return QUALITY[q][k] == p[k]):
 			return q
-	return "My own"
+	return "A mixture"
 
 
 func _next_quality() -> void:
@@ -298,7 +309,8 @@ func _world(g: Control) -> void:
 
 
 func _picture(g: Control) -> void:
-	_switch(g, "Quality", quality, _next_quality)
+	_switch(g, "Set all to", quality, _next_quality)
+	_switch(g, "Quality", func(): return ["Low", "Medium", "High"][p.detail], func(): set_to("detail", (p.detail + 1) % 3))
 	game.lens_button = _switch(g, "Lens", func(): return "Tilt-shift" if game.tilt_shift else "Plain", func():
 		game.tilt_shift = not game.tilt_shift
 		game.changed())

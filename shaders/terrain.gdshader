@@ -33,6 +33,18 @@ float water_level(vec2 p) {
 	return -0.75;
 }
 
+// Where the snowplough has been: how well it cleared, and the level of the rails there.
+global uniform sampler2D swept_map;
+global uniform vec4 swept_at;
+
+float swept(vec3 p) {
+	if (swept_at.z <= 0.0) return 0.0;
+	vec2 at = (p.xz - swept_at.xy) / swept_at.zw;
+	if (at.x < 0.0 || at.y < 0.0 || at.x > 1.0 || at.y > 1.0) return 0.0;
+	vec4 m = textureLod(swept_map, at, 0.0);
+	return p.y < m.g * 40.0 - 12.0 + 1.25 ? m.r : 0.0;
+}
+
 void vertex() {
 	ivec2 c = ivec2(round((VERTEX.xz - origin) / STEP));
 	VERTEX.y = h(c);
@@ -72,7 +84,7 @@ void fragment() {
 	ROUGHNESS = mix(ROUGHNESS, mix(0.55, 0.08, smoothstep(0.56, 0.72, n.g + 0.3 * f.b) * (1.0 - smoothstep(0.1, 0.4, slope))), season_wet);
 	// snow, thin along the line where trains run and off the steep faces
 	float line = smoothstep(0.9, 3.2, mask.a * 8.0);
-	float lying = smoothstep(0.0, 0.30, season_snow * 1.15 * (1.0 - smoothstep(0.9, 1.9, slope + (n.g - 0.5) * 0.8)) * mix(0.52, 1.0, line) - 0.26 * f.r - 0.16 * n.g) * step(-0.95, over);
+	float lying = smoothstep(0.0, 0.30, season_snow * 1.15 * (1.0 - 0.8 * swept(wpos)) * (1.0 - smoothstep(0.9, 1.9, slope + (n.g - 0.5) * 0.8)) * mix(0.52, 1.0, line) - 0.26 * f.r - 0.16 * n.g) * step(-0.95, over);
 	ALBEDO = mix(ALBEDO, vec3(0.80, 0.85, 0.93) * (0.90 + 0.16 * f.g), lying);
 	ROUGHNESS = mix(ROUGHNESS, 0.85, lying);
 	NORMAL_MAP_DEPTH = mix(1.2, 0.3, lying);

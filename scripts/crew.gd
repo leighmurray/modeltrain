@@ -519,6 +519,8 @@ func _plan(e, t, s: Dictionary, front: bool) -> Array:
 	var best := {}
 	var best_met := {}
 	var most := -INF
+	var crash: Array = game.upkeep.call_out(t)
+	s.missed = not crash.is_empty()
 	for w in _ways(nose[0], nose[1], nose[2]):
 		var met := _met(w, t)
 		var reach: float = minf(horizon, w.dead)
@@ -534,6 +536,11 @@ func _plan(e, t, s: Dictionary, front: bool) -> Array:
 				score += 20000.0 - d * 10.0      # by the shortest road, not some time after the next station
 				if w.dead < horizon:
 					score += 220.0
+		if not crash.is_empty():              # the breakdown train makes straight for it
+			var d := _along(w, crash[1], crash[2])
+			if d < INF:
+				score += 20000.0 - d * 10.0
+				s.missed = false
 		if coaches:
 			for i in stops:
 				var d := _along(w, stops[i][1], stops[i][2])
@@ -743,6 +750,26 @@ func _give_way(e, t, s: Dictionary, front: bool, may: Array) -> bool:
 	return true
 
 
+## Called to a crash that lies the other way: stop, and go back.
+func _wrong_way(e, t, s: Dictionary, front: bool, delta: float) -> bool:
+	if not s.get("missed", false):
+		s.lost = 0.0
+		return false
+	s.lost = s.get("lost", 0.0) + delta
+	if s.lost < 1.5:
+		return false
+	var crash: Array = game.upkeep.call_out(t)
+	var tail: Array = t.end_at(not front)
+	if crash.is_empty() or not _ways(tail[0], tail[1], tail[2]).any(func(w): return _along(w, crash[1], crash[2]) < INF):
+		return false
+	e.regulator = 0.0
+	e.brake = 0.5
+	if absf(t.speed) < 0.05:
+		e.reverser = -e.reverser
+		s.merge({"stuck": 0.0, "served": -1, "wait_for": null, "waited": 0.0, "go": {}, "picked": {}, "may": [], "trip": [], "rest": 0.0, "missed": false, "lost": 0.0}, true)
+	return true
+
+
 func _drive(e, t, delta: float, think: bool) -> void:
 	if not state.has(e):
 		state[e] = {"served": -1, "wait": 0.0, "stuck": 0.0, "hold": -1, "wait_for": null, "waited": 0.0, "go": {}, "picked": {}, "may": [], "trip": [], "task": {}, "why": [], "idle": 0, "wish": 0.0, "linger": 0.0, "press": 0.0, "rest": 0.0, "hops": {}, "merges": {}}
@@ -754,6 +781,13 @@ func _drive(e, t, delta: float, think: bool) -> void:
 		e.regulator = 0.0
 		e.brake = 0.35
 		s.stuck = 0.0
+		return
+	if game.upkeep.lifting(t):              # the crane is at work
+		e.regulator = 0.0
+		e.brake = 0.6
+		s.stuck = 0.0
+		return
+	if _wrong_way(e, t, s, front, delta):
 		return
 	front = signf(e.reverser) * e.face > 0.0
 	if think or s.may.is_empty():
@@ -810,7 +844,8 @@ func _drive(e, t, delta: float, think: bool) -> void:
 		stopping = true
 	elif absf(t.speed) > 1.0:
 		s.linger = 0.0
-	var pace := minf(PACE, sqrt(maxf(0.0, room - 0.3) * 5.0))
+	var cap := minf(PACE, game.upkeep.pace(t, front))
+	var pace := minf(cap, sqrt(maxf(0.0, room - 0.3) * 5.0))
 	var v := absf(t.speed)
 	if pace >= 0.4:
 		s.stuck = 0.0
@@ -828,7 +863,7 @@ func _drive(e, t, delta: float, think: bool) -> void:
 	# What it takes to hold this speed here is known from the weight, the slope and the speed. A good driver
 	# sets the regulator for that and leaves it alone, and only moves it when something has really changed.
 	var climb: float = t.slope() * (1.0 if front else -1.0) * t.GRAVITY
-	var closing := pace < PACE - 0.05                 # coming up to somewhere it has to stop or slow down
+	var closing := pace < cap - 0.05                 # coming up to somewhere it has to stop or slow down
 	if t.speed * (1.0 if front else -1.0) < -0.3:     # running back: stop first
 		e.regulator = 0.0
 		e.brake = 0.5
@@ -841,11 +876,11 @@ func _drive(e, t, delta: float, think: bool) -> void:
 	e.brake = 0.0
 	var change := clampf((pace - v) * 0.30, -0.5, 1.2)
 	var push: float = (0.15 + 0.004 * v * v + climb + change) * t.mass() / (e.spec.pull * maxf(1.0 - v / t.TOP_SPEED, 0.2))
-	var want := clampf(push / pow(absf(e.reverser), 0.6), 0.0, 0.7 * game.Vehicle.rail_grip)
+	var want := clampf(push / pow(absf(e.reverser), 0.6), 0.0, 0.7 * game.upkeep.grip(e))
 	if closing and v > pace * 0.85 and climb < 0.1:   # shut off and roll in, but never on a hill, or it would roll back
 		want = 0.0
 	if v < minf(1.5, pace * 0.85):                    # getting away takes a good pull, however little is needed after
-		want = clampf(maxf(want, 0.16 + t.mass() / 700.0 + maxf(climb, 0.0) * t.mass() / e.spec.pull * 1.25), 0.0, 0.7 * game.Vehicle.rail_grip)
+		want = clampf(maxf(want, 0.16 + t.mass() / 700.0 + maxf(climb, 0.0) * t.mass() / e.spec.pull * 1.25), 0.0, 0.7 * game.upkeep.grip(e))
 	if absf(want - s.get("set", 0.0)) > 0.05 or want == 0.0:
 		s.set = want
 	e.regulator = move_toward(e.regulator, s.set, delta * (0.5 if s.set == 0.0 or v < 2.0 or climb > 0.1 else 0.16))

@@ -268,7 +268,7 @@ func _stand(i: Dictionary) -> void:
 			_gather.call_deferred()
 	if spec.group in ["Village", "Harbour"] and spec.box[0] < 2.3:      # too small to see from across the room
 		for m in n.find_children("*", "MeshInstance3D", true, false):
-			m.visibility_range_end = 240.0
+			_fine(m, 0.0, 240.0)
 	if spec.box[0] > 1.0 and i.kind != "fence":
 		game._solid(n)
 	for l in spec.get("lamps", []):
@@ -353,13 +353,13 @@ func _plant() -> void:
 		for patch in _patches(spots):
 			var near := _draw_patch(leafy[kind][0], patch, groves[kind])
 			if leafy[kind][1] == null:
-				near.visibility_range_end = 330.0
+				_fine(near, 0.0, 330.0)
 				continue
 			near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			near.visibility_range_end = 150.0
+			_fine(near, 0.0, 150.0)
 			var far := _draw_patch(leafy[kind][1], patch, groves[kind])
 			far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			far.visibility_range_begin = 150.0
+			_fine(far, 150.0, 0.0)
 			_draw_patch(leafy[kind][1], patch, groves[kind]).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 
 
@@ -372,6 +372,13 @@ static func _patches(spots: Array) -> Array:
 			by[k] = []
 		by[k].append(s)
 	return by.values()
+
+
+func _fine(n: GeometryInstance3D, from: float, until: float) -> void:
+	n.set_meta("from", from)
+	n.set_meta("until", until)
+	n.add_to_group("fine")
+	game.settings.fine(n)
 
 
 func _draw_patch(mesh: Mesh, patch: Array, into: Node3D) -> MultiMeshInstance3D:

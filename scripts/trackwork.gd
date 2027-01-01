@@ -153,8 +153,11 @@ func _many(mesh: Mesh, rows: PackedFloat32Array, shadow := true, until := 0.0, f
 		mm.buffer = about
 	var n := MultiMeshInstance3D.new()
 	n.position = mid
-	n.visibility_range_end = until
-	n.visibility_range_begin = from
+	if until > 0.0 or from > 0.0:
+		n.set_meta("from", from)
+		n.set_meta("until", until)
+		n.add_to_group("fine")
+		game.settings.fine(n)
 	n.multimesh = mm
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return n

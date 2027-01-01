@@ -42,8 +42,23 @@ const KINDS := {
 		"solid": [[-3.35, 3.35, 1.42, 1.0, 3.7], [-3.3, 3.3, 0.9, 3.7, 4.05], [-2.4, 2.4, 1.0, 0.02, 1.0]]},
 	"tank_wagon": {"label": "Milk tank", "front": 3.92, "rear": 3.92, "pivots": [1.85, -1.85], "axles": [1.85, -1.85], "half": 3.35, "mass": 11.0, "skin": "TankPaint", "colour": "d9d6cb", "carries": "milk",
 		"solid": [[-3.2, 3.2, 1.05, 1.0, 3.5], [-2.4, 2.4, 1.0, 0.02, 1.0]]},
+	"snowplough": {"label": "Snowplough", "front": 5.4, "rear": 3.92, "pivots": [1.85, -1.85], "axles": [1.85, -1.85], "half": 3.6, "mass": 18.0, "skin": "VanBrown", "colour": "5d6468",
+		"solid": [[-3.35, 2.0, 1.42, 1.0, 3.7], [2.0, 5.0, 1.2, 0.1, 3.3], [-2.4, 2.4, 1.0, 0.02, 1.0]]},
+	"ballast_hopper": {"label": "Ballast hopper", "front": 3.92, "rear": 3.92, "pivots": [1.85, -1.85], "axles": [1.85, -1.85], "half": 3.35, "mass": 22.0, "skin": "BrakeGrey", "colour": "7d8a8c",
+		"solid": [[-3.35, 3.35, 1.45, 1.0, 3.2], [-2.4, 2.4, 1.0, 0.02, 1.0]]},
+	"steam_crane": {"label": "Breakdown crane", "front": 4.47, "rear": 4.47, "pivots": [2.1, -2.1], "axles": [2.1, 0.0, -2.1], "half": 3.9, "mass": 48.0, "skin": "PillarRed", "colour": "8c1a14",
+		"solid": [[-3.9, 3.9, 1.40, 0.6, 2.0], [-2.9, 1.3, 1.15, 2.0, 4.2], [-2.6, 2.6, 1.0, 0.02, 0.6]]},
+	"jib_runner": {"label": "Crane runner", "front": 4.97, "rear": 4.97, "pivots": [2.6, -2.6], "axles": [2.6, -2.6], "half": 4.4, "mass": 11.0, "skin": "WoodGrey", "colour": "a39c90",
+		"solid": [[-4.4, 4.4, 1.40, 0.9, 2.1], [-3.2, 3.2, 1.0, 0.02, 0.9]]},
 	"brake_van": {"label": "Brake van", "front": 4.27, "rear": 4.27, "pivots": [1.85, -1.85], "axles": [1.85, -1.85], "half": 3.7, "mass": 16.0, "skin": "BrakeGrey", "colour": "8b8f90",
 		"solid": [[-3.7, 3.7, 1.42, 1.0, 2.5], [-2.2, 2.2, 1.42, 2.5, 4.05], [-2.4, 2.4, 1.0, 0.02, 1.0]]},
+}
+
+# Trains that arrive made up, with a crew who know what they are for.
+const SETS := {
+	"plough": {"label": "Snowplough train", "about": "clears the line", "picture": "snowplough", "cars": [["snowplough", ""], ["loco", "26272b"], ["brake_van", ""]]},
+	"ballast": {"label": "Ballast train", "about": "mends the track", "picture": "ballast_hopper", "cars": [["saddle", "26272b"], ["ballast_hopper", ""], ["ballast_hopper", ""], ["brake_van", ""]]},
+	"breakdown": {"label": "Breakdown train", "about": "goes to crashes", "picture": "steam_crane", "cars": [["jib_runner", ""], ["steam_crane", ""], ["van", "8c1a14"], ["loco", "26272b"]]},
 }
 
 static var rail_grip := 1.0   # less in the wet, and less again in snow
@@ -65,6 +80,8 @@ var turned: float:          # mileage of the driving wheels
 	get: return rolled + spun
 var rim: float:             # speed of their rims
 	get: return speed + slip * signf(reverser)
+var footing := 0.0         # how well the rails hold just here, if anyone has looked
+var lift_time := 1.5       # how long it takes to be lowered into place
 var face := 1               # 1 when it points towards the front of its train
 var rolled := 0.0           # its own mileage, forwards positive
 var body: RigidBody3D
@@ -141,7 +158,7 @@ func pull() -> float:
 func traction(delta: float) -> float:
 	var at_rim := pull() * maxf(0.0, 1.0 - (absf(speed) + slip) / 46.0)
 	var rail := 1.0 + 0.05 * sin(rolled * 0.13) + 0.03 * sin(rolled * 0.41)     # cleaner here, greasier there
-	var holds: float = spec.pull * 0.72 * rail * rail_grip
+	var holds: float = spec.pull * 0.72 * rail * (footing if footing > 0.0 else rail_grip)
 	if slip <= 0.0 and absf(at_rim) <= holds:
 		return pull()
 	var skid: float = spec.pull * 0.40
