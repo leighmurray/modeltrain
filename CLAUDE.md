@@ -14,6 +14,7 @@ adds it up and fails if anything has changed it. New things go in the harbour la
 - The player is colour-blind. Never tell things apart by colour alone: use shape, movement, position or words as well, and avoid
   red/amber/green pairs. Pale yellow against deep blue is the usual choice.
 - No money: no prices, pay, fares or balance. Everything is free to use, and jobs are done for their own sake.
+- Look up photos of the real thing before modelling anything, work from them, and show the player which ones they were.
 - Realistic, not toy-like or amateur. Controls look like those of a real engine; sounds are lifelike, and recorded where possible.
 - Cosy and uncluttered. Things used now and then go in Options. Crews find their own work and drive well.
 
