@@ -73,6 +73,8 @@ func _write() -> void:
 func set_to(what: String, v) -> void:
 	p[what] = v
 	apply()
+	if what == "room":
+		game.opening_view()
 	show_all()
 	_keep()
 

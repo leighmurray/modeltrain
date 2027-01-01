@@ -2642,6 +2642,18 @@ func _rooms(m) -> void:
 			if not clear or not r.sides.any(func(s): return not s.node.visible):
 				ok(false, "%s: nothing stands between the camera and the tables from %s" % [r.NAMES[k], d])
 		ok(r.hands.size() == 2, "%s: the clock has its hands" % r.NAMES[k])
+	# another room is seen from the same good place, wherever the camera had got to
+	for k in [2, 3, 0, 1]:
+		m.yaw = 2.9
+		m.pitch = 0.1
+		m.distance = 30.0
+		m.settings.set_to("room", k)
+		var seen: bool = absf(m.yaw) < 0.8 and m.distance > 90.0
+		for b in m.land.boards:
+			seen = seen and m.cam.is_position_in_frustum(Vector3(m.land.rect(b).get_center().x, 0.0, m.land.rect(b).get_center().y))
+		if not seen:
+			ok(false, "%s does not open on the whole railway" % m.room.NAMES[k])
+	ok(true, "every room opens on the whole railway")
 	# and so it is in the game itself, as it runs, wherever the camera is taken
 	var was_at := [m.yaw, m.pitch, m.distance, m.view]
 	m.set_view(0)

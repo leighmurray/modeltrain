@@ -260,7 +260,7 @@ func _ready() -> void:
 		from_dict(kept)
 	_build_ui()
 	_pose_all()
-	_place_camera(1.0)
+	opening_view()
 	if DisplayServer.get_name() != "headless" and not OS.has_environment("MODELTRAIN_QUICK"):
 		warming = true
 		var w := Warmup.new()
@@ -647,6 +647,7 @@ func start_again(which: String) -> void:
 	builder.undos.clear()
 	_lay_out(which)
 	builder.pick("track")
+	opening_view()
 	changed()
 
 
@@ -1644,7 +1645,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			MOUSE_BUTTON_WHEEL_UP:
 				distance = maxf(distance * pow(0.9, settings.p.zoom / 100.0), 11.0)
 			MOUSE_BUTTON_WHEEL_DOWN:
-				distance = minf(distance * pow(1.1, settings.p.zoom / 100.0), 420.0 + 130.0 * (land.boards.size() - 1))
+				distance = minf(distance * pow(1.1, settings.p.zoom / 100.0), farthest())
 	elif e is InputEventMouseMotion:
 		if not builder.open:
 			_find_hook(e.position)
@@ -1897,6 +1898,33 @@ func withdraw(v) -> void:
 			railway.trains.erase(t)
 	hook = []
 	discard(v)
+
+
+## Where a game begins, and what you come back to in another room: the whole railway, from the front and a little to one side.
+func opening_view() -> void:
+	set_view(0)
+	yaw = [-0.4, -0.36, -0.45, -0.4][maxi(room.kind, 0)]
+	pitch = 0.5
+	var all: Rect2 = land.bounds()
+	focus = Vector3(all.get_center().x, 0.0, all.get_center().y)
+	var back := _orbit().normalized()
+	var across := Vector3.UP.cross(back).normalized()
+	var up := back.cross(across)
+	var screen := get_viewport().get_visible_rect().size
+	var tall := tan(deg_to_rad(16.0))
+	var wide := tall * screen.x / screen.y
+	distance = 0.0
+	for c in [all.position, all.end, Vector2(all.position.x, all.end.y), Vector2(all.end.x, all.position.y)]:
+		var q := Vector3(c.x, 0.0, c.y) - focus
+		distance = maxf(distance, q.dot(back) + maxf(absf(q.dot(across)) / wide, absf(q.dot(up)) / tall / 0.8))
+	distance = clampf(distance, 92.0, farthest())
+	focus += Vector3(back.x, 0.0, back.z) * distance * 0.09       # clear of the cab controls
+	_place_camera(0.0)
+	room.run(10.0)                   # the walls in the way are gone from the first
+
+
+func farthest() -> float:
+	return 420.0 + 130.0 * (land.boards.size() - 1)
 
 
 func show_spot(p: Vector2) -> void:
