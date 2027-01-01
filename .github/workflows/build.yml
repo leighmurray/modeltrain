@@ -45,17 +45,21 @@ jobs:
         run: |
           ~/godot/godot --headless --path . --import
           export MODELTRAIN_TEST=1
-          ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- first & one=$!
-          ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- second & two=$!
-          ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- third & three=$!
-          ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- crews & four=$!
-          ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- harbour & five=$!
-          ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- tools & six=$!
-          ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- city & seven=$!
-          ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- works & eight=$!
-          ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- water & nine=$!
-          ~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- signals & ten=$!
-          wait $one && wait $two && wait $three && wait $four && wait $five && wait $six && wait $seven && wait $eight && wait $nine && wait $ten
+          parts="first second third crews harbour tools city works water signals"
+          for p in $parts; do
+            (~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- $p > $p.log 2>&1; echo $? > $p.code) &
+          done
+          wait
+          bad=0
+          for p in $parts; do
+            cat $p.log
+            if [ "$(cat $p.code)" != 0 ]; then
+              bad=1
+              echo "::error::$p: $(grep -m3 'FAIL\|SCRIPT ERROR' $p.log | tr '\n' ' ')"      # shown on the run's page
+            fi
+          done
+          rm -f *.code
+          exit $bad
 
       - name: Export
         run: |
