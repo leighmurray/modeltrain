@@ -37,6 +37,47 @@ func reset() -> void:
 
 # --- where it is to be had ------------------------------------------------
 
+# Cranes where the engines come to a stand at the platforms, just off the ends, so that they fill up while people get on and off.
+# [table, near here]. Elderwick keeps what it has always had.
+const CRANES := [
+	[Vector2i(1, 1), Vector2(264, 168)], [Vector2i(1, 1), Vector2(311, 168)],
+	[Vector2i(2, 0), Vector2(446, 34)], [Vector2i(2, 0), Vector2(494, 34)],
+	[Vector2i(0, 1), Vector2(-35, 157)], [Vector2i(0, 1), Vector2(-81, 157)],
+	[Vector2i(1, -1), Vector2(157, -104)], [Vector2i(1, -1), Vector2(157, -57)],
+	[Vector2i(1, -1), Vector2(311, -78)], [Vector2i(1, -1), Vector2(311, -124)],
+	[Vector2i(2, 1), Vector2(489, 112)],
+]
+
+
+## Put them up, wherever there is track for them and nothing in the way. Gives how many.
+static func bring_cranes(game) -> int:
+	var n := 0
+	for c in CRANES:
+		if not c[0] in game.land.boards:
+			continue
+		var s: Array = game.scenery.beside_track("water_crane", c[1])
+		var why := "" if not s.is_empty() else "no track"
+		if why == "" and s[0].distance_to(c[1]) > 4.0:
+			why = "the track is elsewhere"
+		if why == "":
+			why = game.scenery.track_unfit("water_crane", s[3])
+		if why == "" and not game.plan.nearest(s[0], 2.4, 1 << 30, -1, s[2]).is_empty():
+			why = "too near another line"
+		if why == "" and game.scenery.under(s[0], 0.7) >= 0:
+			var k: String = game.scenery.items[game.scenery.under(s[0], 0.7)].kind
+			if k in ["bush", "weeds", "sheep"]:
+				game.scenery.remove(game.scenery.under(s[0], 0.7))
+			else:
+				why = k
+		if why == "":
+			game.land.level(s[0], s[1], game.scenery.KINDS.water_crane.box, s[2])
+			game.scenery.add("water_crane", s[0].x, s[0].y, s[1], {"y": s[2], "name": ""})
+			n += 1
+		elif OS.has_environment("MODELTRAIN_TEST"):
+			print("no water crane at ", c[1], ": ", why, " ", s.slice(0, 1))
+	return n
+
+
 func _find() -> void:
 	taps.clear()
 	for kind in ["water_tower", "water_crane"]:

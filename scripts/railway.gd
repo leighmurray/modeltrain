@@ -348,6 +348,16 @@ func _remember(t) -> void:
 	wrecks.append(t.cars.map(func(c): return [c, c.face]))
 
 
+## It has been put away: it is nobody's wreck any more.
+func forget(v) -> void:
+	for l in links.duplicate():
+		if v.body in [l[1], l[3]]:
+			l[0].queue_free()
+			links.erase(l)
+	wrecks = wrecks.map(func(w): return w.filter(func(row): return row[0] != v)).filter(func(w): return w.any(func(row): return row[0].wrecked))
+	recent.erase(v)
+
+
 func _burst(at: Vector3, force: float) -> void:
 	crash.emit(at, force)
 

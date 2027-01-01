@@ -391,6 +391,7 @@ func add_harbour() -> void:
 		return
 	land.hush = true
 	Harbour.build(self, false)
+	Water.bring_cranes(self)
 	crew.signals.plant([Harbour.VALLEY, Harbour.PORT])
 	_show_all()
 	Harbour.trains(self)
@@ -410,6 +411,7 @@ func add_city() -> void:
 		return
 	land.hush = true
 	City.build(self)
+	Water.bring_cranes(self)
 	crew.signals.plant([City.PLACE])
 	_show_all()
 	City.trains(self)
@@ -427,6 +429,7 @@ func add_coast() -> void:
 		return
 	land.hush = true
 	Coast.build(self)
+	Water.bring_cranes(self)
 	scenery.clear_trees()
 	crew.signals.plant([Coast.PLACE])
 	_show_all()
@@ -444,6 +447,7 @@ func add_airfield() -> void:
 		return
 	land.hush = true
 	Airfield.build(self)
+	Water.bring_cranes(self)
 	scenery.clear_trees()
 	crew.signals.plant([Airfield.PLACE])
 	_show_all()
@@ -462,6 +466,7 @@ func add_mountain() -> void:
 		return
 	land.hush = true
 	Mountain.build(self)
+	Water.bring_cranes(self)
 	scenery.clear_trees()
 	crew.signals.plant([Mountain.PLACE])
 	_show_all()
@@ -585,6 +590,7 @@ func _lay_out(which: String) -> void:
 			Mountain.build(self)
 			Airfield.build(self)
 			Coast.build(self)
+		Water.bring_cranes(self)
 		scenery.clear_trees()
 		crew.signals.plant(land.boards.filter(func(b): return b != Vector2i.ZERO))
 		Harbour.trains(self)
@@ -643,7 +649,7 @@ func start_again(which: String) -> void:
 func to_dict() -> Dictionary:
 	return {"version": 1, "hill": has_hill(), "land": land.to_dict(), "plan": plan.to_dict(), "scenery": scenery.to_dict(),
 		"railway": railway.to_dict(), "current": current, "evening": evening_on, "consoles": wanted.duplicate(),
-		"jobs": jobs.to_dict(), "weather": weather.to_dict(), "upkeep": upkeep.to_dict(), "grinding": grinding.to_dict(), "made": 1, "tide": tide.to_dict(), "hour": life.hour, "ticking": life.ticking, "tilt_shift": tilt_shift, "stop_motion": stop_motion, "motion": motion, "show_rate": show_rate}
+		"jobs": jobs.to_dict(), "weather": weather.to_dict(), "upkeep": upkeep.to_dict(), "grinding": grinding.to_dict(), "made": 2, "tide": tide.to_dict(), "hour": life.hour, "ticking": life.ticking, "tilt_shift": tilt_shift, "stop_motion": stop_motion, "motion": motion, "show_rate": show_rate}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -724,6 +730,8 @@ func from_dict(d: Dictionary) -> void:
 	weather.from_dict(d.get("weather", {}))
 	if d.get("made", 0) < 1 and Airfield.PLACE in land.boards:      # from before there was a rail grinder
 		Airfield.bring_grinder(self)
+	if d.get("made", 0) < 2:                       # or water where the trains stop
+		Water.bring_cranes(self)
 
 
 func _clear_trains() -> void:
@@ -1852,6 +1860,7 @@ func toggle_shop() -> void:
 ## Remove a vehicle altogether.
 func discard(v) -> void:
 	railway.vehicles.erase(v)
+	railway.forget(v)
 	if v in engines:
 		var driving = engine()
 		engines.erase(v)
@@ -1866,13 +1875,16 @@ func discard(v) -> void:
 ## Lift a vehicle out of its train, leaving the rest where it stands.
 func withdraw(v) -> void:
 	var t = v.train
-	var i: int = t.cars.find(v)
-	if i < t.cars.size() - 1:
-		railway.trains.append(t.cut(i))
-	if i > 0:
-		t.cut(i - 1)
-	else:
-		railway.trains.erase(t)
+	if t != null:                         # lying beside the track it is in no train
+		var i: int = t.cars.find(v)
+		if i < t.cars.size() - 1:
+			var rest = t.cut(i)
+			rest.held = t.held
+			railway.trains.append(rest)
+		if i > 0:
+			t.cut(i - 1)
+		else:
+			railway.trains.erase(t)
 	hook = []
 	discard(v)
 

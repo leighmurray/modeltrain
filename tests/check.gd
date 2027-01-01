@@ -1221,6 +1221,7 @@ func _initialize() -> void:
 	var half := OS.get_cmdline_user_args()      # "-- first", "-- second" and so on, to run them side by side
 	if half.is_empty() or half.has("first"):
 		await _first(m)
+		await _put_away_wrecks(m)
 	if half.is_empty() or half.has("second"):
 		await _second(m)
 	if half.is_empty() or half.has("third"):
@@ -2580,3 +2581,40 @@ func _callout(m) -> void:
 	m.start_again("bare")
 	m.from_dict(kept)
 	ok(m.engines.filter(func(e): return e.duty != "" and e.home != Vector2.INF).size() == 4, "and all of them are saved")
+
+
+## Whatever has come off the rails can be put away where it lies.
+func _put_away_wrecks(m) -> void:
+	m.start_again("bare")
+	var r = m.railway
+	var n: int = r.vehicles.size()
+	var t = r.trains.filter(func(x): return x.engines()[0].kind == "saddle")[0]
+	var all: Array = t.cars.duplicate()
+	t.speed = 20.0
+	r._derail(t, true, 60.0)
+	for i in 90:
+		r.step(DT)
+		await physics_frame
+	var down: Array = all.filter(func(v): return v.wrecked)
+	ok(down.size() > 1 and down.all(func(v): return v.train == null), "a crash leaves %d of them lying by the line" % down.size())
+	var one = down.filter(func(v): return not v.is_engine)[0]
+	ok(m.tidy.put_away(one, false) and r.vehicles.size() == n - 1 and not one in r.vehicles, "a wagon is put away from where it lies")
+	await process_frame
+	ok(r.links.all(func(l): return is_instance_valid(l[1]) and is_instance_valid(l[3])), "and nothing is left tied to it")
+	for i in 30:
+		r.step(DT)
+		m._props(DT)
+		await physics_frame
+	m.tidy.bring_back()
+	ok(r.vehicles.size() == n, "it can be brought back")
+	var held = r.vehicles.filter(func(v): return v.train != null and v.train.held)[0]
+	ok(m.tidy.put_away(held, false) and r.vehicles.size() == n - 1, "or put away again while it is still in the air")
+	var left: Array = all.filter(func(v): return v in r.vehicles)
+	ok(m.tidy.put_away(left.filter(func(v): return v.wrecked)[0], true) and left.all(func(v): return not v in r.vehicles) and not r.is_wrecked(), "and the rest of the train all at once, which ends the crash")
+	for i in 30:
+		r.step(DT)
+		m._props(DT)
+		m.crew.run(DT)
+		await physics_frame
+	m._pose_all()
+	ok(r.vehicles.size() == 3 and r.trains.size() == 1, "with the other train as it was")

@@ -139,7 +139,7 @@ func ask(p: Vector2) -> void:
 		var own := _with(v)
 		var what := "engine" if own.any(func(c): return c.is_engine) else "coach" if v.kind == "coach" else "wagon"
 		var rows := [["Put this %s away" % what, func(): put_away(v, false)]]
-		if v.train and v.train.cars.size() > own.size():
+		if _all(v).size() > own.size():
 			rows.append(["Put the whole train away", func(): put_away(v, true)])
 		rows.append(["Paint and number", func(): _paint(v)])
 		_show("%s No. %d" % [v.spec.label, v.number] if v.number > 0 else v.spec.label, rows)
@@ -180,8 +180,8 @@ func _paint(v) -> void:
 
 ## An engine and its tender go together, whichever of them was pointed at.
 func _with(v) -> Array:
-	if v.train == null:
-		return [v]
+	if v.train == null:                       # off the rails: its other half may be lying anywhere
+		return _all(v).filter(func(c): return c == v or c.spec.get("with", "") == v.kind or v.spec.get("with", "") == c.kind).slice(0, 2)
 	var i: int = v.train.cars.find(v)
 	if i > 0 and game._fixed(v.train, i - 1):
 		return [v.train.cars[i - 1], v]
@@ -190,16 +190,26 @@ func _with(v) -> Array:
 	return [v]
 
 
-## Put away a vehicle, or the whole train it is in. True if it went.
+## Everything in the same train, or that was in it before it came off the rails.
+func _all(v) -> Array:
+	var all := [v]
+	if v.train != null:
+		all = v.train.cars.duplicate()
+	for w in game.railway.wrecks:
+		if w.any(func(row): return row[0] == v):
+			for row in w:
+				if not row[0] in all:
+					all.append(row[0])
+	return all
+
+
+## Put away a vehicle, or the whole train it is in, on the rails or off them. True if it went.
 func put_away(v, whole: bool) -> bool:
 	close()
 	if not v in game.railway.vehicles:
 		return false
-	if v.wrecked or v.train == null or v.train.held:
-		game.say("It has to be standing on the track")
-		return false
-	var going: Array = v.train.cars.duplicate() if whole else _with(v)
-	if not whole and absf(v.speed) > 0.0:
+	var going: Array = _all(v) if whole else _with(v)
+	if not whole and v.train != null and not v.train.held and absf(v.speed) > 0.0:
 		game.say("Stop the train first, or put all of it away")
 		return false
 	if game.engines.all(func(e): return e in going):
