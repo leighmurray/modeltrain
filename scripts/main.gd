@@ -962,6 +962,10 @@ func make_vehicle(kind: String, number := 0, colour := ""):
 			var l := _sign(n, "", Vector3(v.spec.plate.x, v.spec.plate.y, s * v.spec.plate.z), 0.0052, Color("f0cf86"))
 			l.rotation.y = 0.0 if s > 0 else PI
 			l.name = "Number%d" % int(s + 1)
+		if v.spec.has("board"):                # lit from behind, over the front
+			var l := _sign(n, "", v.spec.board, 0.0066, Color("f4e6b0"))
+			l.rotation.y = PI / 2.0
+			l.name = "Number3"
 		if v.spec.has("name"):
 			_nameplates(n, v.spec.name)
 		_lamp(n, v.spec.lamps[0] + Vector3(1.6, -1.6, 0), 10.0, 1.6)

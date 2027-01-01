@@ -148,6 +148,7 @@ The rolling stock is modelled from photographs of real engines and wagons:
 - Coach: Great Western "Toplights" [No. 2434](https://commons.wikimedia.org/wiki/File:GWR_C30_Third_2434_at_Totnes_(2023).JPG), [No. 3930](https://commons.wikimedia.org/wiki/File:GWR_C32_TK_3930_at_Kidderminster.jpg) and No. 9055, shortened by a sixth for the curves.
 - Express engine: London & South Western T9 [No. 30120](https://commons.wikimedia.org/wiki/File:LSWR_T9_Class_No_30120_and_5164_(8518145783).jpg) of 1899, with its eight-wheeled tender.
 - Hall class: Great Western [No. 4930](https://commons.wikimedia.org/wiki/File:GWR_4900_Class_4930_Hagley_Hall_Severn_Valley_Railway.jpg) and [No. 4953](https://commons.wikimedia.org/wiki/File:Pitchford_Hall_4953_(2620454827).jpg).
+- Allegheny: Chesapeake & Ohio H-8 [No. 1601](https://commons.wikimedia.org/wiki/File:Chesapeake_%26_Ohio_H-8_Class_Steam_Locomotive_No._1601_at_Henry_Ford_Museum,_February_2018.jpg) in the Henry Ford Museum, a seventh under scale to fit the tunnels.
 
 Sound sources and licences are in `tools/recordings/CREDITS.md`. The steam in the drain cocks and safety valves is adapted from
 a [Work With Sounds](https://commons.wikimedia.org/wiki/File:WWS_PrussianpassengersteamlocomotiveP-8.ogg) recording, CC BY 4.0, and

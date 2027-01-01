@@ -1980,19 +1980,24 @@ def driving_unit(c, name, at, tag, lead):
         for x in (-1.0, 1.0):
             p.box("Black", x - .06, x + .06, s * RAILC - .1, s * RAILC + .1, .5, 1.1, .02)
     if lead:
-        # pilot beam, deck, steps and the sloping bars of the pilot
-        p.box("Black", 5.75, 6.0, -1.36, 1.36, .85, 1.5, .02)
-        p.box("Black", 4.5, 5.95, -1.2, 1.2, 1.66, 1.74, .012)
-        p.box("Black", 4.75, 5.55, -.95, .95, 1.74, 2.1, .05)
-        for y in span(-1.05, 1.05, .15):
-            p.tube("Black", [(6.0, y, .92), (6.42 - .1 * abs(y), y * .92, .2)], .03, 6)
-        p.tube("Black", [(6.3, -1.0, .2), (6.44, 0, .2), (6.3, 1.0, .2)], .045, 8)
-        p.box("Iron", 5.95, 6.42, -.14, .14, 1.02, 1.3, .03)  # knuckle coupler
-        p.box("Iron", 6.3, 6.5, -.2, .1, .98, 1.34, .05)
+        # a cast pilot with a drop coupler, wide steps, and roller bearings outside the leading wheels
+        p.box("Black", 5.55, 5.85, -1.4, 1.4, .95, 1.5, .04)
+        p.box("Black", 4.5, 5.75, -1.2, 1.2, 1.6, 1.7, .012)
+        p.prism("Black", [(5.85, 1.5), (5.95, 1.5), (6.4, .32), (6.4, .2), (6.2, .2), (5.85, .9)], -.78, .78, "y", .02)
+        for y in span(-.6, .6, .3):
+            p.prism("SmokeboxBlack", [(5.93, 1.46), (5.97, 1.46), (6.43, .28), (6.39, .28)], y - .03, y + .03, "y")
+        p.box("Iron", 5.85, 6.35, -.16, .16, 1.0, 1.32, .03)  # knuckle coupler
+        p.box("Iron", 6.25, 6.5, -.22, .1, .97, 1.36, .05)
+        p.tube("Rubber", [(5.9, .45, 1.45), (6.1, .46, 1.3), (6.2, .42, .9), (6.1, .36, .6)], .045, 8)
+        p.tube("Steel", [(5.9, -1.3, 1.6), (6.12, -1.25, 1.62), (6.12, 1.25, 1.62), (5.9, 1.3, 1.6)], .024, 8)
         for s in (-1, 1):
-            for q in (.45, .8, 1.15):
-                p.box("Black", 5.5, 5.8, *sorted((s * 1.15, s * 1.4)), q, q + .04, .008)
-            p.tube("Steel", [(5.9, s * 1.25, 1.5), (5.9, s * 1.25, 2.35), (4.7, s * 1.1, 2.55)], .022)
+            for q, e in ((.42, .5), (.85, .4)):
+                p.box("Black", 5.6, 5.6 + e, *sorted((s * .95, s * 1.45)), q, q + .05, .01)
+            p.box("Black", 5.58, 5.64, *sorted((s * .95, s * 1.45)), .42, 1.2, .01)
+            p.cyl("LampBody", (5.9, s * 1.15, 1.32), .1, .12, "x", seg=16, bevel=.015)
+            p.prism("Black", [(4.5, .62), (4.62, .84), (5.62, .84), (5.74, .62), (5.5, .5), (4.74, .5)], *sorted((s * 1.08, s * 1.16)), "y", .015)
+            p.cyl("Black", (5.12, s * 1.18, .45), .22, .16, "y", seg=24, bevel=.02)
+            p.cyl("Steel", (5.12, s * 1.27, .45), .1, .03, "y", seg=18, bevel=.008)
     o = p.done()
     for i, x in enumerate(xs):
         wheelset(c, f"Drv{tag or 1}{i}", x, r, 16, "WheelPaint", .33, parent=o, axle=.12)
@@ -2002,83 +2007,148 @@ def driving_unit(c, name, at, tag, lead):
 
 
 def m_allegheny(c):
+    """After the Chesapeake & Ohio's H-8 "Allegheny" No. 1601 of 1941, in the Henry Ford Museum. The real one is 16 ft 7 in high and
+    11 ft 1 in wide, too big for these tunnels and platforms, so it is made a seventh under scale, and narrower still over the running boards."""
     p = Part(c, "Body")
-    z, R = 3.42, 1.16
-    p.cyl("Paint", (1.55, 0, z), R, 10.3, "x", seg=64)
-    p.cyl("SmokeboxBlack", (8.35, 0, z), R + .035, 3.3, "x", seg=64, bevel=.025)
-    for x in span(-3.2, 6.4, 1.2):  # clothing bands
-        p.lathe("SmokeboxBlack", (x, 0, z), [(R - .01, -.045), (R + .014, -.045), (R + .014, .045), (R - .01, .045)], "x", 64)
-    for x in (6.85, 8.3, 9.85):
-        p.rivets("SmokeboxBlack", [(x, (R + .035) * math.cos(a), z + (R + .035) * math.sin(a)) for a in span(0, TAU, .16)[:-1]], (0, 0, 1), .02)
-    # the firebox, as wide as the rails allow, over the trailing truck
-    top = [(1.36 * math.cos(a), 3.2 + 1.42 * math.sin(a)) for a in span(0, PI, .12)]
-    p.prism("Paint", [(1.36, 1.75)] + top + [(-1.36, 1.75)], -8.5, -3.5, "x", .03)
+    z, R = 3.45, 1.34
+    K = 10.02  # the face of the smokebox
+    p.cyl("Paint", (1.55, 0, z), R, 10.3, "x", seg=72)
+    p.cyl("SmokeboxBlack", (8.35, 0, z), R + .03, 3.3, "x", seg=72, bevel=.025)
+    for x in (-3.2, -2.1, -.9, .5, 2.1, 3.7, 5.2, 6.4):  # clothing bands
+        p.lathe("SmokeboxBlack", (x, 0, z), [(R - .01, -.04), (R + .012, -.04), (R + .012, .04), (R - .01, .04)], "x", 72)
+    for x in (6.82, 6.92, 9.86):
+        p.rivets("SmokeboxBlack", [(x, (R + .03) * math.sin(a), z + (R + .03) * math.cos(a)) for a in span(-2.5, 2.5, .1)], (0, 0, 1), .018)
+    # the firebox over the trailing truck: fifteen feet long, and as wide as the rails allow
+    top = [(1.45 * math.cos(a), 3.3 + 1.5 * math.sin(a)) for a in span(0, PI, .1)]
+    p.prism("Paint", [(1.45, 1.75)] + top + [(-1.45, 1.75)], -8.5, -3.5, "x", .03)
     for x in span(-8.2, -3.8, 1.1):
-        p.prism("SmokeboxBlack", [(y * 1.008, 3.2 + (q - 3.2) * 1.008) for y, q in top] + [(-1.33, 3.2), (1.33, 3.2)], x - .04, x + .04)
-    p.box("Black", -8.4, -3.6, -1.2, 1.2, 1.3, 1.8, .06)  # ashpan
+        ring = [(y * 1.007, 3.3 + (q - 3.3) * 1.007) for y, q in top]
+        p.tube("SmokeboxBlack", [(x, y, q) for y, q in [(1.455, 1.9)] + ring + [(-1.455, 1.9)]], .022, 5)
+    p.box("Black", -8.4, -3.6, -1.25, 1.25, 1.3, 1.8, .06)  # ashpan
     for s in (-1, 1):
-        p.rivets("Black", [(x, s * 1.36, q) for x in span(-8.2, -3.8, .4) for q in (1.95, 2.35, 2.75)], (0, s, 0), .03)
-        # running boards, stepped down towards the front, with their edges and rails
-        for a, b, h in ((-3.5, 4.2, 2.62), (4.2, 10.0, 2.45)):
-            p.box("Black", a, b, *sorted((s * 1.0, s * 1.46)), h, h + .05, .008)
-            p.box("Black", a, b, *sorted((s * 1.42, s * 1.46)), h - .1, h + .06, .006)
-            for x in span(a + .3, b - .3, 1.4):
-                p.box("Black", x - .025, x + .025, *sorted((s * .95, s * 1.42)), h - .16, h, .006)
-        p.tube("Steel", [(-3.4, s * 1.06, 4.0), (9.9, s * 1.06, 4.0)], .024)
-        for x in span(-3.0, 9.6, 1.4):
-            p.cyl("Steel", (x, s * 1.02, 4.0), .035, .14, "y", seg=8)
-        # air reservoirs, coolers and the pipes that run everywhere on such an engine
-        p.cyl("Black", (-1.9, s * 1.2, 2.3), .22, 2.6, "x", seg=22, bevel=.06)
-        p.cyl("Black", (6.2, s * 1.18, 2.2), .2, 2.2, "x", seg=22, bevel=.06)
-        for k, (q, y) in enumerate(((2.86, 1.12), (2.97, 1.16), (3.08, 1.18))):
-            p.tube("SmokeboxBlack", [(-3.4 + k * .5, s * y, q), (3.2 + k * .8, s * y, q), (3.5 + k * .8, s * (y + .02), q - .2), (9.0 - k * .5, s * y, q - .2)], .03, 6)
-        p.tube("SmokeboxBlack", [(8.9, s * 1.15, 3.2), (9.0, s * 1.22, 2.7), (9.1, s * 1.05, 2.15)], .15, 12)  # steam to the front cylinders
-        p.tube("SmokeboxBlack", [(1.6, s * 1.1, 3.0), (1.55, s * 1.2, 2.5), (1.45, s * 1.0, 2.1)], .15, 12)
-        p.tube("Steel", [(-3.9, s * 1.3, 4.1), (-3.0, s * .95, 4.35), (2.0, s * .8, 4.42)], .028, 6)
-        p.box("Black", -7.6, -6.2, *sorted((s * 1.3, s * 1.5)), 1.9, 2.5, .05)  # injector and stoker gear
-        p.tube("Black", [(-6.2, s * 1.42, 2.2), (-4.4, s * 1.42, 2.2), (-3.4, s * 1.3, 2.5)], .06, 8)
-    # along the top: a long sandbox, the steam dome, turret and stack
-    for a, b in ((-.1, 1.9), (3.4, 5.4)):
-        p.box("Paint", a, b, -.5, .5, 4.35, 4.93, .2, seg=5)
-        for x in span(a + .45, b - .45, .55):
-            p.cyl("Paint", (x, 0, 4.94), .13, .05, seg=18, bevel=.012)
-    p.lathe("Paint", (2.65, 0, 4.5), [(.62, -.1), (.52, .05), (.47, .2), (.45, .32), (.34, .43), (0, .46)], "z", 40, 60)
-    p.box("Black", -4.6, -3.7, -.35, .35, 4.55, 4.85, .08)
-    p.lathe("SmokeboxBlack", (8.35, 0, 4.5), [(.62, -.1), (.52, .04), (.46, .14), (.45, .42), (.5, .46), (.5, .52), (.38, .54), (.36, .2), (0, .2)], "z", 44, 45)
-    for x, y in ((-2.2, .3), (-2.2, -.3), (-2.6, 0)):  # safety valves
-        p.lathe("Brass", (x, y, 4.52), [(.09, 0), (.09, .1), (.06, .12), (.07, .28), (0, .3)], "z", 16)
-    p.lathe("Brass", (-3.2, .62, 4.35), [(.05, 0), (.05, .15), (.12, .18), (.12, .5), (.09, .55), (0, .57)], "z", 20, 50)  # a deep chime whistle
-    # the front: door, two air pumps behind their shields, bell and lamp
-    x = 10.02
-    p.lathe("SmokeboxBlack", (x, 0, z), [(R + .03, 0), (R, .05), (R * .72, .07), (R * .68, .12), (R * .3, .19), (0, .2)], "x", 48)
-    p.rivets("Steel", [(x + .05, (R * .86) * math.cos(a), z + R * .86 * math.sin(a)) for a in span(0, TAU, .3)[:-1]], (1, 0, 0), .035)
+        for q in span(1.95, 3.3, .22):  # rows of staybolts
+            p.rivets("Black", [(x, s * 1.45, q) for x in span(-8.3, -3.7, .23)], (0, s, 0), .016)
+        # the running boards, edged in white, stepping down towards the front
+        for a, b, h in ((-3.5, 5.3, 2.92), (5.3, 9.75, 2.66)):
+            p.box("Black", a, b, *sorted((s * 1.1, s * 1.5)), h, h + .04, .006)
+            p.box("White", a, b, *sorted((s * 1.5, s * 1.52)), h - .03, h + .05, .004)
+            for x in span(a + .3, b - .3, 1.3):
+                p.prism("Black", [(s * 1.1, h), (s * 1.48, h), (s * 1.15, h - .28)], x - .02, x + .02, "x")
+        p.box("White", 5.27, 5.31, *sorted((s * 1.44, s * 1.52)), 2.63, 2.97, .004)
+        p.tube("Steel", [(-3.4, s * 1.2, 4.32), (9.6, s * 1.2, 4.32)], .024, 6)
+        for x in span(-3.0, 9.3, 1.37):
+            p.cyl("Steel", (x, s * 1.14, 4.3), .032, .14, "y", seg=8)
+        # steam pipes as thick as a man, to and from the cylinders
+        p.tube("SmokeboxBlack", [(.2, s * 1.24, 2.56), (4.4, s * 1.24, 2.56), (6.3, s * 1.24, 2.42), (7.3, s * 1.22, 2.4)], .2, 16)
+        p.tube("SmokeboxBlack", [(7.1, s * 1.2, 2.42), (7.9, s * 1.24, 2.42), (8.5, s * 1.24, 2.34), (8.85, s * 1.16, 2.14), (9.05, s * .98, 1.84)], .21, 16)
+        p.tube("SmokeboxBlack", [(9.55, s * .98, 2.95), (9.75, s * 1.2, 2.6), (9.8, s * 1.22, 2.3), (9.75, s * 1.08, 1.98)], .17, 14)
+        for x in (1.4, 3.1, 7.15):
+            p.cyl("SmokeboxBlack", (x, s * 1.24, 2.56 if x < 5 else 2.4), .25, .1, "x", seg=22, bevel=.012)
+        p.tube("SmokeboxBlack", [(1.7, s * 1.2, 2.9), (1.55, s * 1.28, 2.5), (1.45, s * 1.05, 2.1)], .16, 12)
+        # reservoirs, lubricators and injectors, and pipework everywhere
+        p.cyl("Black", (-2.1, s * 1.27, 2.5), .23, 2.3, "x", seg=24, bevel=.07)
+        for x in (-2.9, -1.3):
+            p.cyl("SmokeboxBlack", (x, s * 1.27, 2.5), .24, .05, "x", seg=24)
+        for k in range(4):
+            q = 3.05 + .09 * k
+            y = s * (math.sqrt(R * R - (q - z) ** 2) + .03)
+            p.tube("SmokeboxBlack", [(-3.4 + k * .4, y, q), (4.9 - k * .7, y, q), (5.1 - k * .7, y, q + .12), (8.9 - k * 1.1, y, q + .12)], .024, 5)
+        for x in (-.6, .9, 3.4, 5.9, 7.6):  # pipes that climb over the boiler
+            p.tube("SmokeboxBlack", [(x + .1 * math.sin(3 * a), s * (R + .025) * math.cos(a), z + (R + .025) * math.sin(a)) for a in span(-.2, 1.15, .13)], .022, 5)
+        for x in (5.7, 6.1):
+            p.box("Black", x - .15, x + .15, *sorted((s * 1.22, s * 1.44)), 2.7, 2.98, .03)
+        p.box("Black", -7.6, -6.2, *sorted((s * 1.3, s * 1.52)), 1.9, 2.5, .05)
+        p.cyl("Brass", (-5.6, s * 1.5, 2.3), .07, .4, "x", seg=14, bevel=.012)
+        p.tube("Black", [(-6.2, s * 1.48, 2.2), (-4.4, s * 1.48, 2.2), (-3.4, s * 1.3, 2.5)], .06, 8)
+        p.tube("Copper", [(-5.4, s * 1.5, 2.3), (-4.6, s * 1.52, 2.5), (-4.2, s * 1.5, 3.1), (-3.3, s * 1.34, 3.5)], .035, 8)
+        for q in (1.02, 1.4):  # steps and rails by the cab
+            p.box("Black", -10.4, -9.95, *sorted((s * 1.14, s * 1.46)), q, q + .04, .008)
+        p.box("Black", -10.42, -10.38, *sorted((s * 1.14, s * 1.46)), .68, 1.95, .008)
+        p.box("Black", -10.4, -9.95, *sorted((s * 1.14, s * 1.46)), .68, .72, .008)
+    # along the top: sandboxes and a dome kept low to clear the bridges, turret, valves, stack and whistle
+    for a, b in ((-.3, 2.0), (3.3, 5.6)):
+        o = [(1.02, z + .8), (.95, 4.72), (.86, 4.92), (.7, 5.0), (-.7, 5.0), (-.86, 4.92), (-.95, 4.72), (-1.02, z + .8)]
+        p.prism("Paint", o, a, b, "x", .09)
+        for x in span(a + .45, b - .45, .7):
+            p.cyl("Paint", (x, 0, 5.0), .14, .05, seg=18, bevel=.012)
+        for s in (-1, 1):
+            p.tube("SmokeboxBlack", [((a + b) / 2, s * .95, 4.7), ((a + b) / 2, s * 1.2, 4.1), ((a + b) / 2 - .3, s * 1.37, 3.4)], .024, 5)
+    p.lathe("Paint", (2.65, 0, 4.7), [(.62, -.1), (.54, .05), (.48, .16), (.34, .27), (0, .31)], "z", 40, 60)
+    p.box("Black", -4.6, -3.7, -.35, .35, 4.74, 4.98, .07)
+    p.lathe("SmokeboxBlack", (8.35, 0, 4.7), [(.62, -.1), (.52, .03), (.47, .08), (.46, .26), (.5, .29), (.5, .34), (.38, .35), (.36, .1), (0, .1)], "z", 44, 45)
+    for x, y in ((-2.2, .3), (-2.2, -.3), (-2.6, 0)):
+        p.lathe("Brass", (x, y, 4.7), [(.09, 0), (.09, .1), (.06, .12), (.07, .28), (0, .3)], "z", 16)
+    p.lathe("Brass", (-3.2, .62, 4.55), [(.05, 0), (.05, .1), (.12, .13), (.12, .42), (.09, .47), (0, .48)], "z", 20, 50)  # a deep chime whistle
+    # the smokebox front
+    p.lathe("SmokeboxBlack", (K, 0, z), [(R + .02, 0), (R, .05), (R * .74, .07), (R * .7, .11), (R * .3, .17), (0, .18)], "x", 56)
+    p.rivets("SmokeboxBlack", [(K + .05, (R * .88) * math.cos(a), z + R * .88 * math.sin(a)) for a in span(0, TAU, .19)[:-1]], (1, 0, 0), .03)
+    # the deck in front of it, edged in white, and the shield that hangs below
+    D, E_ = 2.5, 11.0
+    p.box("Black", 9.7, E_, -1.4, 1.4, D, D + .05, .01)
+    p.box("White", E_, E_ + .025, -1.42, 1.42, D - .03, D + .07, .004)
+    p.prism("SmokeboxBlack", [(-.98, 1.78), (.98, 1.78), (.98, 2.28), (.72, 2.5), (-.72, 2.5), (-.98, 2.28)], E_ - .12, E_ - .05, "x", .01)
+    p.rivets("SmokeboxBlack", [(E_ - .05, y, 1.84) for y in span(-.9, .9, .15)] + [(E_ - .05, y, q) for y in (-.92, .92) for q in span(1.95, 2.25, .15)], (1, 0, 0), .016)
     for s in (-1, 1):
-        for q, h, rad in ((3.55, .62, .2), (2.9, .6, .23)):
-            p.cyl("Black", (x + .32, s * .55, q), rad, h, seg=22, bevel=.03)
-            for k in range(5):
-                p.cyl("Black", (x + .32, s * .55, q - h * .36 + k * h * .18), rad + .035, .03, seg=22)
-        shield = [(x + .32 + .33 * math.cos(a), s * .55 + .33 * math.sin(a)) for a in span(-1.15, 1.15, .2)]
-        t = bmesh.new()
-        rows = [[t.verts.new((a, b, q)) for a, b in shield] for q in (2.55, 3.2)]
-        for i in range(len(shield) - 1):
-            t.faces.new((rows[0][i], rows[0][i + 1], rows[1][i + 1], rows[1][i]))
-        bmesh.ops.solidify(t, geom=t.faces[:], thickness=.03)
-        p.take(t, "SmokeboxBlack", True, True)
-        p.tube("Steel", [(x + .1, s * .95, 2.6), (x + .12, s * 1.0, 3.4), (x + .08, s * .7, 4.05), (x + .08, 0, 4.2)], .022)
-    p.box("Black", x - .1, x + .3, -.2, .2, 4.3, 4.36, .01)
-    for y in (-.2, .2):
-        p.box("Black", x + .02, x + .14, y - .02, y + .02, 4.36, 4.72, .006)
-    p.lathe("Brass", (x + .08, 0, 4.36), [(.2, .03), (.19, .06), (.13, .16), (.11, .28), (.06, .33), (0, .34)], "z", 24, 60)
-    p.box("Black", x - .05, x + .62, -.24, .24, 2.28, 2.36, .01)
-    p.cyl("LampBody", (x + .42, 0, 2.56), .21, .38, "x", seg=26, bevel=.02)
-    p.lathe("Steel", (x + .6, 0, 2.56), [(.13, 0), (.215, 0), (.215, .05), (.16, .06), (.13, .03)], "x", 28)
-    cab(p, -10.45, -8.45, 1.42, 1.95, 4.15, .5)
-    p.box("Black", -10.6, -8.45, -1.36, 1.36, 1.8, 1.95, .012)
-    plate(p, -9.45, 2.5, 1.43)
+        p.box("White", 9.7, E_, *sorted((s * 1.4, s * 1.425)), D - .03, D + .07, .004)
+        p.box("Black", E_ - .2, E_ - .1, *sorted((s * 1.2, s * 1.32)), 1.75, D, .01)
+        # a pair of compound air pumps: steam cylinders above, air below, rods between
+        y = s * .78
+        for q, h, r in ((4.05, .42, .25), (3.4, .2, .14), (3.05, .5, .27)):
+            p.cyl("Black", (K + .4, y, q), r, h, seg=26, bevel=.03)
+        for q in (3.84, 4.26, 2.82, 3.3):
+            p.cyl("SmokeboxBlack", (K + .4, y, q), .3, .05, seg=26, bevel=.01)
+        for a in span(0, TAU - .1, TAU / 6):
+            p.cyl("Black", (K + .4 + .2 * math.cos(a), y + .2 * math.sin(a), 3.58), .03, .5, seg=8)
+        p.cyl("Black", (K + .45, y - s * .36, 4.0), .1, .5, seg=16, bevel=.02)
+        p.tube("Black", [(K + .4, y, 4.28), (K + .35, y - s * .1, 4.45), (K + .1, y - s * .2, 4.45)], .05, 8)
+        p.tube("Copper", [(K + .62, y, 3.0), (K + .72, y + s * .1, 2.8), (K + .6, y + s * .2, 2.58)], .035, 8)
+        # rails up from the deck, curving over at the front corners
+        p.tube("Steel", [(E_ - .05, s * 1.34, 1.7), (E_ - .05, s * 1.34, 3.25), (E_ - .12, s * 1.32, 3.36), (K + .1, s * 1.3, 3.9), (K - .1, s * 1.24, 4.1)], .026, 8)
+        p.tube("Steel", [(E_ - .05, s * 1.34, 3.05), (E_ - .05, s * .95, 3.05), (E_ - .05, s * .95, D)], .024, 8)
+        p.tube("Steel", [(K + .3, s * 1.34, D), (K + .3, s * 1.34, 3.72)], .022, 6)
+        # marker lamps high on either side of the board
+        p.cyl("LampBody", (K + .2, s * .5, 4.66), .08, .16, seg=14, bevel=.015)
+    for k in range(9):  # the coolers between the pumps
+        p.box("SmokeboxBlack", K + .25, K + .5, -.42, .42, 2.62 + k * .09, 2.655 + k * .09, .004)
+    for y in (-.44, .44):
+        p.box("SmokeboxBlack", K + .22, K + .52, y - .02, y + .02, 2.55, 3.45, .005)
+    p.box("Black", K + .12, K + .2, -.36, .36, 4.5, 4.84, .015)  # the number board, and the bell beside it
+    for y in (-.3, .3):
+        p.box("Black", K - .1, K + .14, y - .02, y + .02, 4.52, 4.58, .004)
+    p.tube("Black", [(K, -.66, 4.5), (K + .42, -.76, 4.84), (K + .5, -.76, 4.84)], .022, 6)
+    p.lathe("Brass", (K + .42, -.76, 4.5), [(.2, .03), (.19, .06), (.13, .16), (.11, .26), (.06, .31), (0, .32)], "z", 26, 60)
+    p.box("Black", E_ - .42, E_ - .02, -.2, .2, D + .05, D + .12, .01)  # the headlight, low down on the deck
+    p.cyl("LampBody", (E_ - .2, 0, D + .36), .24, .38, "x", seg=30, bevel=.02)
+    p.lathe("Steel", (E_ - .02, 0, D + .36), [(.15, 0), (.245, 0), (.245, .05), (.18, .06), (.15, .03)], "x", 30)
+    # the cab, with two windows a side
     for s in (-1, 1):
-        for q in (.7, 1.1, 1.5):
-            p.box("Black", -10.4, -9.95, *sorted((s * 1.1, s * 1.42)), q, q + .04, .008)
-        p.box("Black", -10.42, -10.38, *sorted((s * 1.1, s * 1.42)), .7, 1.9, .008)
+        y = sorted((s * 1.42, s * 1.47))
+        p.box("Paint", -10.45, -8.45, *y, 1.95, 3.15, .008)
+        p.box("Paint", -10.45, -8.45, *y, 4.0, 4.36, .008)
+        for a, b in ((-10.45, -10.2), (-9.4, -9.28), (-8.52, -8.45)):
+            p.box("Paint", a, b, *y, 3.1, 4.05, .006)
+        for a, b in ((-10.22, -9.38), (-9.3, -8.5)):
+            frame(p, "Paint", a, b, 3.13, 4.03, *sorted((s * 1.43, s * 1.485)), .05, .05)
+        p.box("Glass", -9.26, -8.54, *sorted((s * 1.44, s * 1.445)), 3.17, 3.99, 0)
+        p.box("Leather", -10.15, -9.45, *sorted((s * 1.4, s * 1.52)), 3.1, 3.16, .02)  # the driver's elbow rest
+        p.rivets("Paint", [(x, s * 1.47, q) for x in span(-10.38, -8.52, .18) for q in (2.02, 4.28)], (0, s, 0), .013)
+        p.tube("Steel", [(-10.5, s * 1.5, 2.05), (-10.5, s * 1.5, 3.9)], .024, 6)
+        p.box("Brass", -9.9, -9.0, *sorted((s * 1.47, s * 1.495)), 2.36, 2.7, .012)
+        p.box("Black", -9.87, -9.03, *sorted((s * 1.47, s * 1.502)), 2.39, 2.67, .006)
+        p.box("Glass", -8.44, -8.43, *sorted((s * 1.2, s * 1.4)), 3.5, 4.0, 0)
+    p.box("Paint", -8.5, -8.45, -1.45, 1.45, 1.95, 4.36, .008)
+    p.prism("Paint", under_roof(1.45, 1.55, 4.36, .46, 4.3), -8.5, -8.45)
+    p.prism("RoofBlack", arch(1.55, 4.36, .46, .045, 26), -10.75, -8.35, sharp=30)
+    for x in (-10.73, -9.5, -8.37):
+        p.prism("RoofBlack", arch(1.56, 4.375, .46, .045, 26), x - .02, x + .02, sharp=30)
+    p.box("Black", -10.6, -8.45, -1.4, 1.4, 1.8, 1.95, .012)
+    p.box("Black", -8.75, -8.5, -1.0, 1.0, 1.95, 4.1, .06)
+    for y, q in ((-.5, 3.75), (-.1, 3.85), (.35, 3.8), (.7, 3.6)):
+        p.cyl("Brass", (-8.78, y, q), .11, .05, "x", seg=16, bevel=.01)
+        p.cyl("White", (-8.81, y, q), .09, .01, "x", seg=16)
+    for s in (-1, 1):
+        p.box("Leather", -10.0, -9.5, *sorted((s * .75, s * 1.2)), 2.55, 2.68, .03)
+        p.box("Black", -9.95, -9.55, *sorted((s * .85, s * 1.1)), 1.95, 2.55, .02)
     p.done()
     driving_unit(c, "Bogie0", GIANT[0], "", True)
     driving_unit(c, "Bogie1", GIANT[1], "2", False)
@@ -2123,6 +2193,10 @@ def m_long_tender(c):
             p.rivets("Paint", [(x, s * 1.395, q) for q in span(1.75, 3.3, .22)], (0, s, 0), .018)
         for x0, x1, z0, z1 in ((-5.2, 5.1, 1.82, 1.85), (-5.2, 5.1, 3.22, 3.25), (-5.2, -5.17, 1.82, 3.25), (5.07, 5.1, 1.82, 3.25)):
             p.box("Lining", x0, x1, s * 1.4 - .003, s * 1.4 + .016, z0, z1, 0)
+        for m, e, g in (("Black", .018, .02), ("Lining", .022, 0)):
+            p.text(m, "ELDERWICK  &  GULL HAVEN", (-s * g, s * (1.4 + e), 2.52 - g), .27, s)
+        p.box("Paint", .36, L - .1, *sorted((s * 1.37, s * 1.44)), 3.9, 3.97, .012)
+        p.box("Black", -L + .1, .3, *sorted((s * 1.0, s * 1.03)), 3.86, 3.9, .004)
         p.tube("Steel", [(-L + .02, s * 1.2, 1.7), (-L - .06, s * 1.2, 1.8), (-L - .06, s * 1.2, 3.7), (-L + .02, s * 1.2, 3.8)], .022)
         for q in (.5, .85, 1.2):
             for x in (-L + .1, L - .5):

@@ -30,8 +30,8 @@ const KINDS := {
 	# each follow the rails while the boiler rides over them.
 	"allegheny": {"label": "Allegheny", "tank": 2.4, "with": "long_tender", "front": 11.85, "rear": 10.65, "pivots": [6.4, -6.4], "units": [5.3, -2.4, -7.4], "axles": [7.3, 5.3, 3.3, -0.4, -2.4, -4.4], "half": 10.9, "mass": 150.0,
 		"driver": 0.88, "crank": 0.33, "rod": 2.35, "main": 0.0, "slide": 1.2, "pull": 1600.0, "tone": 0.80, "skin": "Paint", "colour": "26272b",
-		"chimney": Vector3(8.35, 5.05, 0), "whistle": Vector3(-3.2, 4.9, -0.62), "lamps": [Vector3(10.66, 2.56, 0), Vector3(-22.1, 4.21, 0)], "plate": Vector3(-9.45, 2.5, 1.466), "eye": Vector3(-8.3, 4.1, 1.95), "cab": Vector3(-9.4, 2.8, 0),
-		"solid": [[-10.5, 11.0, 1.30, 0.45, 2.3], [-3.5, 10.0, 1.15, 2.3, 4.55], [-10.4, -3.5, 1.38, 2.3, 4.6], [-9.0, 10.0, 0.95, 0.02, 0.45]]},
+		"chimney": Vector3(8.35, 5.06, 0), "whistle": Vector3(-3.2, 5.0, -0.62), "valves": Vector3(-2.4, 5.0, 0), "lamps": [Vector3(11.02, 2.86, 0), Vector3(-22.1, 4.21, 0)], "plate": Vector3(-9.45, 2.53, 1.508), "board": Vector3(10.235, 4.67, 0), "eye": Vector3(-8.3, 4.1, 2.0), "cab": Vector3(-9.4, 2.8, 0),
+		"solid": [[-10.5, 11.0, 1.36, 0.45, 2.3], [-3.5, 10.0, 1.34, 2.3, 4.8], [-10.4, -3.5, 1.45, 2.3, 4.8], [-9.0, 10.0, 0.95, 0.02, 0.45]]},
 	"long_tender": {"label": "Long tender", "filler": Vector3(-4.0, 3.95, 0), "front": 5.7, "rear": 5.75, "pivots": [3.0, -3.0], "axles": [4.2, 3.0, 1.8, -1.2, -2.4, -3.6, -4.8], "half": 5.5, "mass": 70.0, "skin": "Paint", "colour": "26272b",
 		"solid": [[-5.5, 5.5, 1.38, 1.2, 3.9], [-4.8, 4.8, 0.95, 0.02, 1.2]]},
 	"coach": {"label": "Coach", "front": 8.90, "rear": 8.90, "pivots": [5.6, -5.6], "axles": [6.95, 4.25, -4.25, -6.95], "half": 8.3, "mass": 31.0, "skin": "Paint", "colour": "3f0d12", "seats": 16,
