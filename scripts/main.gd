@@ -2134,8 +2134,8 @@ func _write_slip(delta: float, at := get_viewport().get_mouse_position()) -> voi
 
 func toggle_jobs() -> void:
 	jobs.shown = not jobs.shown
+	settings._keep()
 	_show_jobs()
-	changed()
 
 
 func _show_jobs() -> void:

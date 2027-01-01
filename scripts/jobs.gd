@@ -19,9 +19,14 @@ var next_person := 2.0
 var working := {}              # vehicle -> seconds into loading or boarding
 var carried := 0
 var delivered := 0
-var shown := true             # is the board of jobs up?
+var shown: bool:             # is the board of jobs up? It is for the player to say once, whatever layout is out
+	get:
+		return game.settings.p.jobs
+	set(v):
+		game.settings.p.jobs = v
 
 var board: PanelContainer
+var shut: Button
 var heading: Label
 var list: VBoxContainer
 var drawn := ""
@@ -33,7 +38,7 @@ func setup(g) -> void:
 
 
 func to_dict() -> Dictionary:
-	return {"calls": calls.duplicate(true), "waiting": waiting.duplicate(true), "next": next_id, "carried": carried, "delivered": delivered, "shown": shown}
+	return {"calls": calls.duplicate(true), "waiting": waiting.duplicate(true), "next": next_id, "carried": carried, "delivered": delivered}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -43,7 +48,8 @@ func from_dict(d: Dictionary) -> void:
 	next_id = d.get("next", 1)
 	carried = d.get("carried", 0)
 	delivered = d.get("delivered", 0)
-	shown = d.get("shown", true)
+	if not d.get("shown", true):  # from when it was kept with the layout
+		shown = false
 	game._show_jobs()
 
 
@@ -441,9 +447,24 @@ func build_ui(ui: Control) -> void:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 6)
 	board.add_child(col)
+	var top := HBoxContainer.new()
+	col.add_child(top)
 	heading = Label.new()
 	heading.add_theme_font_size_override("font_size", 24)
-	col.add_child(heading)
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(heading)
+	shut = Button.new()
+	shut.text = "X"
+	shut.tooltip_text = "Put the jobs board away. Options brings it back."
+	shut.focus_mode = Control.FOCUS_NONE
+	shut.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	shut.custom_minimum_size = Vector2(38, 34)
+	shut.add_theme_font_size_override("font_size", 19)
+	game.paper(shut)
+	shut.pressed.connect(func():
+		game.toggle_jobs()
+		game.say("The jobs board is put away. Options brings it back"))
+	top.add_child(shut)
 	list = VBoxContainer.new()
 	list.add_theme_constant_override("separation", 6)
 	col.add_child(list)

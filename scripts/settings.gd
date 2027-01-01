@@ -17,7 +17,7 @@ const KEYS := [["More steam", KEY_UP], ["Less steam", KEY_DOWN], ["Reverser back
 var game
 # what this computer is set to
 var p := {"detail": 2, "edges": 2, "shadows": 2, "sharp": 100.0, "grass": 2, "clouds": 2, "room": 1, "bright": 100.0, "all": 100.0, "Trains": 100.0, "World": 100.0, "Hands": 100.0,
-	"hush": true, "size": 100.0, "look": 100.0, "zoom": 100.0, "flip": false}
+	"hush": true, "size": 100.0, "look": 100.0, "zoom": 100.0, "flip": false, "jobs": true}
 var keys := {}                # the key as first set -> the one the player has chosen
 var panel: PanelContainer
 var pages := {}
