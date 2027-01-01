@@ -17,6 +17,7 @@ var offset := 0.0            # from the start of segs[0] to the rear of the trai
 var speed := 0.0
 var vacuum := 21.0           # inches of mercury in the train pipe; the brakes are off at 21
 var held := false            # still being lifted into place
+var waited := 0.0            # and for how long
 
 
 func _init(p: TrackPlan, vehicles: Array, edge: int, dir: int, front_at: float, place := true) -> void:

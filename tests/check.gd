@@ -1945,6 +1945,23 @@ func _airfield(m) -> void:
 		if not m.railway.is_wrecked() and not crane.called:
 			break
 	ok(not m.railway.is_wrecked() and not crane.called, "the breakdown train goes out to a crash by itself and clears it up (%d seconds)" % mins)
+	# a train is never left hanging, and the crane is not left lying
+	var victim = m.railway.trains.filter(func(t): return t.engines().all(func(e): return e.duty == ""))[0]
+	victim.held = true
+	victim.cars[0].lift = 0.0
+	victim.cars[0].lift_from = victim.cars[0].body.global_transform
+	victim.cars[0].lift_wait = 1.0e9
+	for i in 60 * 52:
+		m.railway.step(DT)
+	ok(not victim.held and victim.cars[0].lift == 1.0, "no train is held for ever while it is put back")
+	m._pose_all()
+	m.railway._derail(crane.train, true, 60.0)
+	var fallen: bool = crane.wrecked
+	for i in 60 * 50:
+		m.railway.step(DT)
+		if i % 4 == 0:
+			m.upkeep.run(DT * 4)
+	ok(fallen and not crane.wrecked and not crane.train.held and not m.railway.is_wrecked(), "the gang put the breakdown train itself back")
 	ok(not m.crew._road_home(crane).is_empty() and m.crew._goals(crane.train).size() == 1, "and then makes for home")
 	var kept: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
 	m.start_again("bare")

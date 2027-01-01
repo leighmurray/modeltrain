@@ -24,6 +24,7 @@ var texture: ImageTexture
 var map_due := 0.0
 var stale := false
 var dropped := 0.0
+var jacks := 0.0
 var cranes := {}              # crane -> { "top", "jib", "rope", "turn", "rise", "wait", "job" }
 
 
@@ -410,6 +411,13 @@ func lifting(t) -> bool:
 
 
 func _cranes(delta: float) -> void:
+	# with the breakdown train itself off the rails, and no other to come for it, the gang see to it with jacks
+	var all: Array = game.railway.vehicles.filter(func(v): return v.kind == "steam_crane")
+	jacks = jacks + delta if not all.is_empty() and all.all(func(v): return v.wrecked) else 0.0
+	if jacks > 14.0:
+		jacks = 0.0
+		game.railway.rerail(3.4)
+		game.say("The gang are putting the breakdown train back with jacks")
 	for v in cranes.keys():
 		if not v in game.railway.vehicles:
 			cranes.erase(v)
@@ -434,9 +442,9 @@ func _crane(v, c: Dictionary, delta: float) -> void:
 		c.hook.visible = false
 		return
 	c.job = c.job.filter(func(o): return is_instance_valid(o.body) and o.lift < 1.0)
-	c.still = c.get("still", 0.0) + delta if absf(t.speed) < 0.05 else 0.0
+	c.still = clampf(c.get("still", 0.0) + (delta if absf(t.speed) < 1.5 else -3.0 * delta), 0.0, 20.0)
 	# it sets to when it has come to a stand within reach of something on its side
-	if c.job.is_empty() and game.railway.is_wrecked() and absf(t.speed) < 0.05 and not t.held:
+	if c.job.is_empty() and game.railway.is_wrecked() and absf(t.speed) < (0.05 if c.still < 8.0 else 1.5) and not t.held:
 		var here: Vector3 = v.body.global_position
 		var near: Array = _wrecked().filter(func(o): return o.body.global_position.distance_to(here) < maxf(REACH, _off_line(o) + 20.0) + (110.0 if c.still > 8.0 else 0.0))      # held up in a queue, it works over the others
 		c.wait = c.wait + delta if not near.is_empty() else 0.0

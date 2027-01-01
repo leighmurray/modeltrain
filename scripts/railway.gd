@@ -79,6 +79,13 @@ func step(delta: float) -> void:
 			continue
 		if t.held:
 			t.held = t.cars.any(func(c): return c.lift < 1.0)
+			t.waited += delta
+			if t.waited > 50.0:              # nothing takes so long: whatever has gone wrong, it is let go
+				for c in t.cars:
+					c.lift = 1.0
+				t.held = false
+			if not t.held:
+				t.waited = 0.0
 			continue
 		if game.tables.turning(t.segs[0][0]):
 			t.speed = 0.0
@@ -420,42 +427,59 @@ func rerail(pace := 0.0) -> Array:
 	for s in game.works.stops.values():
 		s[0].freeze = true
 		s[0].global_transform = s[1]
+	var done := {}                       # a train can be in two wrecks at once, but is only to be put back for one of them
 	for w in wrecks:
-		var mine: Array = w.map(func(row): return row[0])
+		var rows: Array = w.filter(func(row): return not done.has(row[0]))
+		var mine: Array = rows.map(func(row): return row[0])
 		for t in trains.duplicate():   # pieces of it that stayed on the rails
 			if t.cars.all(func(c): return c in mine):
 				trains.erase(t)
 				for c in t.cars:
 					c.train = null
-		var back: Array = w.filter(func(row): return row[0].wrecked)
+		var back: Array = rows.filter(func(row): return row[0].wrecked)
 		if back.is_empty():
 			continue
-		var centre := Vector3.ZERO
 		for row in back:
-			centre += row[0].body.global_position / back.size()
 			row[0].face = row[1]
-		var cars: Array = back.map(func(row): return row[0])
-		var t = find_room(cars, Vector2(centre.x, centre.z))
-		if t == null:
-			said.emit("There is no room on the track for that train")
-			continue
-		t.held = true
-		t.vacuum = 21.0
-		trains.append(t)
-		for i in cars.size():
-			var c = cars[i]
-			c.lift_from = c.body.global_transform
-			c.body.freeze = true
-			c.lift = 0.0
-			c.lift_time = pace if pace > 0.0 else 1.5
-			c.lift_wait = (pace + 0.8) * moved.size() if pace > 0.0 else 0.14 * i
-			moved.append(c)
-			c.regulator = 0.0
-			c.brake = 0.0
-			c.reverser = 1.0
-			c.pressure = maxf(c.pressure, 175.0)
-	wrecks = wrecks.filter(func(w): return w.any(func(row): return row[0].wrecked))
+		for c in _set_down(back.map(func(row): return row[0]), moved, pace):
+			done[c] = true
+	if pace > 0.0:                       # a big pile goes quicker: one is going up while the last is still coming down
+		for i in moved.size():
+			moved[i].lift_wait = i * minf(pace + 0.8, 24.0 / moved.size())
+	# what is back on the rails is nobody's wreck any more, or it would be picked up again every time the crane looks round
+	wrecks = wrecks.map(func(w): return w.filter(func(row): return row[0].wrecked)).filter(func(w): return not w.is_empty())
 	return moved
+
+
+## Put these back on the track as one train, or in shorter ones if there is no clear length for them all. Gives what there was room for.
+func _set_down(cars: Array, moved: Array, pace: float) -> Array:
+	var centre := Vector3.ZERO
+	for c in cars:
+		centre += c.body.global_position / cars.size()
+	var t = find_room(cars, Vector2(centre.x, centre.z))
+	if t == null:
+		if cars.size() == 1:
+			said.emit("There is no room on the track for that train")
+			return []
+		var half := ceili(cars.size() / 2.0)
+		return _set_down(cars.slice(0, half), moved, pace) + _set_down(cars.slice(half), moved, pace)
+	t.held = true
+	t.vacuum = 21.0
+	trains.append(t)
+	for i in cars.size():
+		var c = cars[i]
+		c.lift_from = c.body.global_transform
+		c.body.freeze = true
+		c.lift = 0.0
+		c.lift_time = pace if pace > 0.0 else 1.5
+		c.lift_wait = 0.14 * i
+		moved.append(c)
+		c.regulator = 0.0
+		c.brake = 0.0
+		c.reverser = 1.0
+		c.pressure = maxf(c.pressure, 175.0)
+	return cars
+
 
 
 ## Somewhere clear for these vehicles to stand, near a place; null if there is none.
