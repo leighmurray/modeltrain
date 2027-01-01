@@ -146,6 +146,7 @@ The rolling stock is modelled from photographs of real engines and wagons:
 - Milk tank: Southern Railway [No. 4409](https://commons.wikimedia.org/wiki/File:SR_4409_6_Wheeled_Milk_Wagon_Didcot_Railway_Centre.jpg) and Great Western No. 3037.
 - Brake van: Great Western Toads [No. 56400](https://commons.wikimedia.org/wiki/File:GWR_wagon_AA3_TOAD_56400.jpg) and No. 68500.
 - Coach: Great Western "Toplights" [No. 2434](https://commons.wikimedia.org/wiki/File:GWR_C30_Third_2434_at_Totnes_(2023).JPG), [No. 3930](https://commons.wikimedia.org/wiki/File:GWR_C32_TK_3930_at_Kidderminster.jpg) and No. 9055, shortened by a sixth for the curves.
+- Express engine: London & South Western T9 [No. 30120](https://commons.wikimedia.org/wiki/File:LSWR_T9_Class_No_30120_and_5164_(8518145783).jpg) of 1899, with its eight-wheeled tender.
 
 Sound sources and licences are in `tools/recordings/CREDITS.md`. The steam in the drain cocks and safety valves is adapted from
 a [Work With Sounds](https://commons.wikimedia.org/wiki/File:WWS_PrussianpassengersteamlocomotiveP-8.ogg) recording, CC BY 4.0, and

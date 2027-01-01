@@ -937,7 +937,7 @@ func make_vehicle(kind: String, number := 0, colour := ""):
 		elif id.begins_with("Pony"):
 			v.wheels.append([m, v.spec.get("pony", 0.5)])
 		elif id.begins_with("Axle"):
-			v.wheels.append([m, 0.53])
+			v.wheels.append([m, v.spec.get("axle", 0.53)])
 		elif id.begins_with("Coupling") or id.begins_with("Connecting") or id.begins_with("Crosshead"):
 			v.rods[id.get_slice("_", 0).get_slice(".", 0)] = [m, m.position]
 	v.bogies.sort_custom(func(a, c): return a.position.x > c.position.x)
@@ -1195,7 +1195,7 @@ func _pose(t, j: int) -> void:
 		return
 	var radius: float = car.spec.driver
 	var crank: float = car.spec.crank
-	var reach: float = car.spec.rod
+	var reach: float = car.spec.get("rod", 0.0)
 	var a: float = car.turned / radius
 	for side in (["L", "R", "L2", "R2"] if car.spec.has("units") else ["L", "R"]):
 		# Pins start at the bottom on the left and a quarter turn round on the right.
@@ -1203,6 +1203,8 @@ func _pose(t, j: int) -> void:
 		var pin := start.rotated(-a)
 		var rod: Array = car.rods["Coupling" + side]
 		rod[0].position = rod[1] + Vector3(pin.x, pin.y, 0)
+		if not car.rods.has("Connecting" + side):     # its cylinders are between the frames
+			continue
 		var big := Vector2(car.spec.main + pin.x, radius + pin.y)
 		var rise: float = car.spec.slide - big.y
 		var cross_x := big.x + sqrt(reach * reach - rise * rise)
