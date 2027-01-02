@@ -753,7 +753,11 @@ def m_van(c):
     L, W, Z, T = 2.80, 1.33, 1.32, 3.57
     p = Part(c, "Body")
     chassis(p, L, (1.55, -1.55))
-    p.box("VanBrown", -L + .05, L - .05, -W + .05, W - .05, Z - .02, T, .01)
+    for d in (-1, 1):                                            # hollow between the doors, where the goods go
+        p.box("VanBrown", *sorted((d * .93, d * (L - .05))), -W + .05, W - .05, Z - .02, T, .01)
+    p.box("WoodGrey", -.93, .93, -W + .02, W - .02, Z - .02, Z + .04, 0)
+    p.box("VanBrown", -.93, .93, -W + .02, W - .02, T - .06, T, 0)
+    leaves = []
     for s in (-1, 1):
         o = s * W
         side = sorted((s * (W - .06), o))
@@ -769,16 +773,21 @@ def m_van(c):
         for d in (-1, 1):
             p.prism("VanBrown", [(d * 2.74, T - .05), (d * 2.64, T - .05), (d * .98, Z + .05), (d * 1.08, Z + .05)][::-d], *sorted((o - s * .004, o + s * .05)), "y")
             # a pair of doors, each in a frame with one brace
-            a, b = sorted((d * .03, d * .88))
-            planks(p, "VanBrown", a, b, *sorted((o - s * .07, o - s * .015)), Z + .06, T - .08, 11, 41 + d)
+            h = d * .9                                                       # its hinge, which is the origin of the door
+            g = Part(c, f"Door{len(leaves)}", (h, o, 0))
+            leaves.append(g)
+            a, b = sorted((d * .012 - h, d * .89 - h))
+            planks(g, "VanBrown", a, b, *sorted((-s * .07, -s * .015)), Z + .05, T - .07, 11, 41 + d)
             for q in ((a, a + .09, Z + .06, T - .08), (b - .09, b, Z + .06, T - .08), (a, b, Z + .06, Z + .19), (a, b, T - .2, T - .08)):
-                p.box("VanBrown", q[0], q[1], *sorted((o - s * .03, o + s * .02)), q[2], q[3], .008)
-            p.prism("VanBrown", [(d * .12, T - .2), (d * .21, T - .2), (d * .79, Z + .19), (d * .70, Z + .19)][::-d], *sorted((o - s * .03, o + s * .015)), "y")
+                g.box("VanBrown", q[0], q[1], *sorted((-s * .08, s * .02)), q[2], q[3], .008)
+            g.prism("VanBrown", [(d * .12 - h, T - .2), (d * .21 - h, T - .2), (d * .79 - h, Z + .19), (d * .70 - h, Z + .19)][::-d], *sorted((-s * .03, s * .015)), "y")
             for z in (Z + .3, 2.45, T - .3):
-                p.box("Iron", *sorted((d * .7, d * .96)), *sorted((o, o + s * .035)), z - .03, z + .03, .006)
-        p.tube("Iron", [(-.14, o + s * .05, 2.32), (.14, o + s * .05, 2.32)], .028)
-        p.cyl("Iron", (0, o + s * .05, 2.32), .06, .05, "y", seg=14, bevel=.01)
-        p.tube("Iron", [(0, o + s * .04, 2.2), (.02, o + s * .05, 1.95), (0, o + s * .05, 1.2)], .014, 6)
+                g.box("Iron", *sorted((d * .7 - h, d * .89 - h)), *sorted((0, s * .035)), z - .03, z + .03, .006)
+                p.box("Iron", *sorted((d * .89, d * .96)), *sorted((o, o + s * .035)), z - .03, z + .03, .006)
+            g.tube("Iron", [(d * .015 - h, s * .05, 2.32), (d * .14 - h, s * .05, 2.32)], .028)
+            if d > 0:                                                        # the catch goes with one of them
+                g.cyl("Iron", (-h, s * .05, 2.32), .06, .05, "y", seg=14, bevel=.01)
+                g.tube("Iron", [(.02 - h, s * .05, 2.2), (.03 - h, s * .05, 1.95), (.02 - h, s * .05, 1.4)], .014, 6)
         # the ends: two posts with a brace either side, and hooded ventilators under the roof
         e = s * L
         for y in (-W + .04, -.45, .45, W - .04):
@@ -796,6 +805,30 @@ def m_van(c):
         p.prism("VanBrown", arch(W + .11, T - .03, .42, .05, 26), x - .025, x + .025, sharp=30)
     lettering(p, [["E", -1.38, 2.93, .46], ["G", 1.38, 2.93, .46], ["VENTILATED", -2.3, 2.28, .1], ["12 Tons", 2.27, 1.52, .13]], W + .008)
     p.done()
+    for g in leaves:
+        g.done()
+    r = random.Random(12)
+    F = Z + .04
+    q = Part(c, "Load0")                                         # what it carries: a case, two sacks, a cask and a hamper
+    q.box("Wood", -.84, -.1, .2, .95, F, F + .78, .02)
+    for z in (.1, .58):
+        q.box("WoodGrey", -.87, -.07, .17, .98, F + z, F + z + .1, .01)
+    q.done()
+    q = Part(c, "Load1")
+    for x, z, t in ((.34, .28, .0), (.56, .72, .2)):
+        q.ball("Sack", (x, .55, F + z), .3, (1.25, 1.15, .95), 2, .05, 3)
+    q.done()
+    q = Part(c, "Load2")
+    q.lathe("Wood", (.45, -.55, F), [(0, 0), (.27, 0), (.33, .2), (.35, .42), (.33, .64), (.27, .84), (.25, .84), (.25, .8), (0, .8)], "z", 22, 40)
+    for z, a in ((.1, .305), (.28, .345), (.56, .345), (.74, .305)):
+        q.lathe("Iron", (.45, -.55, F + z), [(a, -.035), (a + .012, -.035), (a + .012, .035), (a, .035)], "z", 22)
+    q.done()
+    q = Part(c, "Load3")
+    q.box("Wicker", -.86, -.08, -.9, -.3, F, F + .58, .05)
+    q.box("Wicker", -.88, -.06, -.92, -.28, F + .5, F + .62, .03)
+    for x in (-.68, -.26):
+        q.box("Leather", x - .035, x + .035, -.93, -.27, F + .05, F + .635, .005)
+    q.done()
     for i, x in enumerate((1.55, -1.55)):
         wheelset(c, f"Axle{i}", x, .53, 8, "Wheel")
 
@@ -2264,12 +2297,16 @@ def m_tank_wagon(c):
         p.box("Black", *sorted((d * 3.1, d * 3.24)), -1.28, 1.28, 2.5, 2.74, .012)  # the beam that holds the tank endways
         p.box("WoodGrey", *sorted((d * 2.8, d * 3.1)), -.5, .5, 2.52, 2.72, .02)
         p.lathe("Steel", (d * 2.93, 0, 1.75), [(.13, 0), (.13, d * .07), (.05, d * .1), (.05, d * .2), (0, d * .2)], "x", 18)
-    p.lathe("Steel", (0, 0, zc + R), [(.34, -.05), (.34, .07), (.38, .08), (.38, .12), (.2, .17), (0, .18)], "z", 32, 40)
+    p.lathe("Steel", (0, 0, zc + R), [(.34, -.05), (.34, .07), (.28, .07), (.28, -.02)], "z", 32, 40)
+    p.cyl("Interior", (0, 0, zc + R), .28, .03, seg=24)
+    lid = Part(c, "Lid", (-.38, 0, zc + R + .08))                # hinged at one side
+    lid.lathe("Steel", (.38, 0, 0), [(0, 0), (.38, 0), (.38, .04), (.2, .09), (0, .1)], "z", 32, 40)
     for k in range(6):
         t = TAU * (k + .5) / 6
-        p.cyl("Steel", (.34 * math.cos(t), .34 * math.sin(t), zc + R + .14), .035, .08, seg=8)
-    p.tube("Steel", [(-.16, 0, zc + R + .24), (.16, 0, zc + R + .24)], .018, 6)
-    p.cyl("Steel", (0, 0, zc + R + .2), .03, .1, seg=10)
+        lid.cyl("Steel", (.38 + .34 * math.cos(t), .34 * math.sin(t), .06), .035, .08, seg=8)
+    lid.tube("Steel", [(.22, 0, .16), (.54, 0, .16)], .018, 6)
+    lid.cyl("Steel", (.38, 0, .12), .03, .1, seg=10)
+    lid.done()
     # the words follow the curve of the tank
     for s in (-1, 1):
         for words, h, rows in ((["ELDERWICK", "DAIRY"], .5, .42), (["FRESH", "MILK"], .24, -.06)):
@@ -6367,6 +6404,45 @@ def m_shovel(c):  # held at the origin, the blade away down -Z
     p.done()
 
 
+def m_sack_truck(c):
+    """A railway porter's two-wheeled barrow, after the Great Western ones: curved ash shafts, iron crossbars and a toe plate.
+    It stands upright at the origin, between its wheels, with the load in front of it (+X)."""
+    p = Part(c, "Truck")
+    for s in (-1, 1):
+        p.tube("Wood", [(.02, s * .2, .06), (-.02, s * .2, .7), (-.04, s * .21, 1.2), (-.14, s * .22, 1.5), (-.32, s * .22, 1.66)], .035, 8)
+        p.cyl("Iron", (-.06, s * .3, .16), .16, .05, "y", seg=20, bevel=.01)
+        p.cyl("Wood", (-.06, s * .3, .16), .11, .055, "y", seg=14)
+        p.tube("Iron", [(-.05, s * .2, .16), (-.02, s * .2, .5)], .022, 6)
+    p.cyl("Steel", (-.06, 0, .16), .025, .66, "y", seg=8)
+    for z in (.3, .62, .94, 1.24):
+        p.box("Iron", -.04, .0, -.2, .2, z - .035, z + .035, .006)
+    p.box("Iron", .02, .34, -.24, .24, .03, .06, .006)
+    p.done()
+
+
+def m_wheelbarrow(c):
+    """A yard barrow with one iron-tyred wheel at the front. The legs stand at the origin and it is pushed towards +X."""
+    p = Part(c, "Barrow")
+    for s in (-1, 1):
+        p.tube("Wood", [(-.95, s * .3, .78), (-.3, s * .28, .5), (.75, s * .1, .24)], .035, 6)
+        p.tube("Wood", [(-.05, s * .28, .5), (-.08, s * .32, .02)], .035, 6)
+        p.prism("WoodGrey", [(-.42, .52), (.5, .36), (.78, .86), (-.5, .86)], *sorted((s * .36, s * .33)), "y")
+    p.prism("WoodGrey", [(-.42, .5), (.5, .34), (.5, .38), (-.42, .54)], -.34, .34, "y")
+    p.prism("WoodGrey", [(.48, .36), (.52, .36), (.8, .87), (.76, .87)], -.34, .34, "y")
+    p.prism("WoodGrey", [(-.42, .52), (-.38, .52), (-.46, .86), (-.5, .86)], -.34, .34, "y")
+    p.cyl("Iron", (.78, 0, .22), .22, .07, "y", seg=22, bevel=.01)
+    p.cyl("WoodGrey", (.78, 0, .22), .17, .075, "y", seg=16)
+    p.done()
+    for name, mat, seed in (("Coal", "Coal", 3), ("Stone", "QuarryStone", 4)):
+        q = Part(c, name)
+        q.prism(mat, [(-.4, .6), (.5, .48), (.7, .84), (-.44, .84)], -.31, .31, "y")
+        r = random.Random(seed)
+        for i in range(60):
+            x, y = r.uniform(-.4, .66), r.uniform(-.28, .28)
+            q.ball(mat, (x, y, .84 + .2 * (1 - (y / .3) ** 2) * (1 - ((x - .12) / .62) ** 2)), r.uniform(.05, .1), (1, .8, .7), 1, .3, i)
+        q.done()
+
+
 def m_hand_trolley(c):  # pumped along by two men, and lifted off the line to let trains by
     p = Part(c, "Trolley")
     p.box("Wood", -1.5, 1.5, -.95, .95, .62, .74, .02)
@@ -7897,9 +7973,12 @@ def m_timber_wagon(c):
             p.tube("Iron", [(x - .07, s * (W + .02), Z - .1), (x, s * (W + .06), Z - .19), (x + .07, s * (W + .02), Z - .1)], .018, 4)
     lettering(p, [["PINEHOLT", 0, Z - .1, .2], ["10 Tons", 1.62, Z - .1, .12]], W + .005)
     p.done()
-    q = Part(c, "Load")
-    boards_(q, -2.85, 2.85, -1.02, -.04, Z + .28, 6, 50)
-    boards_(q, -2.75, 2.9, .04, 1.02, Z + .28, 6, 51)
+    for k in range(6):                                           # put on a bundle at a time
+        q = Part(c, f"Load{k}")
+        y = (-1.02, .04)[k % 2]
+        boards_(q, (-2.85, -2.75)[k % 2], (2.85, 2.9)[k % 2], y, y + .98, Z + .28 + (k // 2) * .38, 2, 50 + k)
+        q.done()
+    q = Part(c, "LoadChains")
     for x in (-.95, .95):
         q.tube("Iron", [(x, -W, Z), (x, -1.05, Z + 1.0), (x, -.95, Z + 1.47), (x, .95, Z + 1.47), (x, 1.05, Z + 1.0), (x, W, Z)], .028, 4)
     q.done()

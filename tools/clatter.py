@@ -92,7 +92,47 @@ def blown(name, secs, f0, parts, breath, rms, rng, attack=.09, shake=.004, scoop
     save(name, out * np.clip((secs - t) / .28, 0, 1) ** 1.5, rms)
 
 
+def barrow(rng):
+    """An iron-tyred wheel over boards and grit: a rumble with a knock at every joint, and a dry axle."""
+    secs = 2.4
+    n = int(secs * SR)
+    t = np.arange(n) / SR
+    low, grit = noise(n, 70, 420, rng), noise(n, 900, 3600, rng)
+    out = low / low.std() * .5 + grit / grit.std() * .13
+    at = .05
+    while at < secs - .2:
+        put(out, ring(int(.12 * SR), [(rng.uniform(120, 170), .03, 1.6), (rng.uniform(420, 560), .012, .8)], [(700, 3000, .006, .5)], rng), at)
+        at += rng.uniform(.13, .2)
+    for k in range(4):
+        i = int((.25 + .55 * k) * SR)
+        m = int(.13 * SR)
+        u = np.arange(m) / SR
+        out[i:i + m] += .22 * np.sin(2 * np.pi * (1480 * u + 900 * u * u)) * np.sin(np.pi * u / .13) ** 2
+    save("barrow", out * np.clip(t / .25, 0, 1) * np.clip((secs - t) / .6, 0, 1), -25)
+
+
+def milk_pump(rng):
+    """A small piston pump, and the milk going round inside a big empty tank."""
+    secs = 5.4
+    n = int(secs * SR)
+    t = np.arange(n) / SR
+    fall, hum = noise(n, 250, 1500, rng), noise(n, 60, 190, rng)
+    beat = .55 + .45 * np.sin(2 * np.pi * 1.43 * t)
+    out = fall / fall.std() * .34 * (.5 + .5 * beat) + hum / hum.std() * .25
+    for k in range(150):                                       # bubbles and gulps: each one rises a little as it closes
+        i = int(rng.uniform(.3, secs - .4) * SR)
+        f = rng.uniform(190, 620)
+        m = int(rng.uniform(.03, .09) * SR)
+        u = np.arange(m) / SR
+        out[i:i + m] += rng.uniform(.3, 1.0) * np.sin(2 * np.pi * (f * u + f * 2.2 * u * u)) * np.sin(np.pi * np.arange(m) / m) ** 1.5
+    for k in range(int(secs * 1.43)):
+        put(out, ring(int(.2 * SR), [(88, .05, 1.1), (236, .02, .5)], [(500, 1800, .01, .4)], rng), .1 + k / 1.43)
+    save("milk_pump", out * np.clip(t / .4, 0, 1) * np.clip((secs - t) / .7, 0, 1), -22)
+
+
 if __name__ == "__main__":
+    barrow(np.random.default_rng(31))
+    milk_pump(np.random.default_rng(32))
     crusher(np.random.default_rng(21))
     stone_pour(np.random.default_rng(22))
     for k in range(2):

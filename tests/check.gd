@@ -1272,6 +1272,7 @@ func _initialize() -> void:
 		m.start_again("port")
 		_busy(m)
 		_by_hand(m)
+		_handling(m)
 	print("%d failed" % fails)
 	quit(1 if fails else 0)
 
@@ -1799,6 +1800,42 @@ func _busy(m) -> void:
 			low = minf(low, e.body.global_position.y)
 	ok(not m.railway.is_wrecked() and m.railway.trains.size() == 4 and gone.values().min() > 150.0 and worst < 120.0, "four crews keep out of each other's way (%s cm, longest wait %d s)" % [gone.values().map(func(x): return int(x)), worst])
 	ok(high - low > 5.0, "and go up and down the line (%.1f cm between them)" % (high - low))
+
+
+## Every sort of wagon is seen being filled and emptied, and nobody is left behind afterwards.
+func _handling(m) -> void:
+	m.start_again("harbour")
+	var h = m.loading
+	var lost := []
+	for row in [["colliery", "open_wagon", 0.2, false, "spout"], ["colliery", "open_wagon", -9.0, false, "barrow"], ["merchant", "open_wagon", 0.0, true, "barrow"], ["crusher", "stone_wagon", 0.0, false, "spout"],
+			["creamery", "tank_wagon", 0.0, false, "hose"], ["goods_shed", "van", 1.0, false, "truck"], ["goods_shed", "van", 12.0, true, "truck"], ["sawmill", "timber_wagon", 9.0, false, "pair"], ["merchant", "timber_wagon", 2.0, true, "pair"]]:
+		var i: Dictionary = m.scenery.of(row[0])[0]
+		var v = m.make_vehicle(row[1], 900)
+		m.railway.vehicles.append(v)
+		v.body.global_transform = Transform3D(Basis(Vector3.UP, i.turn), Vector3(i.x, i.y, i.z)) * Transform3D(Basis(), Vector3(row[2], 0.8, m.scenery.KINDS[row[0]].snap))
+		v.train = m.railway.trains[0]
+		v.load = {"cargo": v.spec.carries, "job": -1} if row[3] else {}
+		m.cam.global_position = Vector3(i.x, 40.0, i.z + 30.0)
+		var secs: float = h.begin(v, i, row[3])
+		var a: Dictionary = h.acts[v]
+		var some := false
+		var most := 0
+		var t := 0.0
+		while t < secs:
+			h.keep(v)
+			h.run(1.0 / 15.0)
+			t += 1.0 / 15.0
+			var k: float = h._full(a)
+			some = some or k > 0.2 and k < 0.8
+			most = maxi(most, a.men.filter(func(p): return p.node.visible).size())
+		a.done = true
+		var full: float = h._full(a)
+		for q in 60 * 15:
+			h.run(1.0 / 15.0)
+		if a.how != row[4] or not some or most < (0 if a.how == "spout" else 1) or secs > 22.0 or absf(full - (0.0 if row[3] else 1.0)) > 0.01 or h.acts.has(v):
+			lost.append([row, a.how, some, most, secs, full, h.acts.has(v)])
+		m.discard(v)
+	ok(lost.is_empty() and h.get_child_count() <= 9, "every wagon is filled and emptied by hand, hose, chute or barrow %s" % [lost])
 
 
 ## Elderwick is kept just as it was when all this began. If this fails, the change has reached
@@ -2998,6 +3035,9 @@ func _callout(m) -> void:
 	ok(on_call.all(func(e): return absf(e.speed) < 0.1 and m.crew.orders(e.train) == "Standing by at the depot" and e.stoked < 0.05), "with nothing wrong they stand by, and make no smoke")
 	var crane = on_call.filter(func(e): return e.duty == "breakdown")[0]
 	m._pose_all()
+	var hurt: Array = m.railway.trains[0].engines()
+	for e in hurt:
+		e.crew = false
 	m.railway._derail(m.railway.trains[0], true, 60.0)
 	for i in 300:
 		await physics_frame
@@ -3012,6 +3052,7 @@ func _callout(m) -> void:
 			mins = i / 60
 		if not m.railway.is_wrecked() and not crane.called:
 			break
+	ok(hurt.all(func(e): return e.crew), "and a crew takes over what it has put back")
 	ok(not m.railway.is_wrecked() and not crane.called, "the breakdown train goes out to a crash by itself and clears it up (%d seconds)" % mins)
 	# a train is never left hanging, and the crane is not left lying
 	var victim = m.railway.trains.filter(func(t): return t.engines().all(func(e): return e.duty == ""))[0]

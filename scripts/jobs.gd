@@ -17,6 +17,7 @@ var next_id := 1
 var next_call := 1.0
 var next_person := 2.0
 var working := {}              # vehicle -> seconds into loading or boarding
+var takes := {}                # and how long the loading will take
 var carried := 0
 var delivered := 0
 var shown: bool:             # is the board of jobs up? It is for the player to say once, whatever layout is out
@@ -57,6 +58,7 @@ func reset() -> void:
 	calls = []
 	waiting = {}
 	working = {}
+	game.loading.reset()
 	next_call = 0.5
 	next_person = 0.5
 	carried = 0
@@ -153,6 +155,7 @@ func run(delta: float) -> void:
 				_board(v, delta)
 			elif v.spec.has("carries"):
 				_load(v, delta)
+	game.loading.run(delta)
 	if look < 0.0:
 		look = 0.2
 		_show_crowds()
@@ -294,13 +297,15 @@ func _load(v, delta: float) -> void:
 				continue
 		if job.is_empty() and not unloading:
 			continue
-		working[v] = working.get(v, 0.0) + delta
-		if working[v] < 1.8:
-			return
-		working[v] = 0.0
+		if not game.loading.acts.has(v) or game.loading.acts[v].get("done", false):
+			working[v] = 0.0
+			takes[v] = game.loading.begin(v, i, unloading)
+		game.loading.keep(v)
+		working[v] += delta
 		working_at[i.id] = 1.6
-		var at_place: Vector3 = v.body.global_position
-		game.sounds.handle(v.spec.carries, at_place, game.near(at_place))
+		if working[v] < takes[v]:
+			return
+		game.loading.acts[v].done = true
 		if unloading:
 			v.load = {}
 			delivered += 1

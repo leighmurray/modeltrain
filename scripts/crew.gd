@@ -390,9 +390,9 @@ func _work(e, t, s: Dictionary, front: bool, delta: float) -> bool:
 	if not s.task.is_empty():               # alongside the dock
 		s.task.time += delta
 		var v = s.task.wagon
-		if absf(t.speed) < 0.05 and v in t.cars and v.load.is_empty() == s.task.empty and s.task.time < 9.0:
+		if absf(t.speed) < 0.05 and v in t.cars and v.load.is_empty() == s.task.empty and s.task.time < 26.0:
 			return true
-		s.rest = 0.0 if s.task.time < 9.0 else 12.0
+		s.rest = 0.0 if s.task.time < 26.0 else 12.0
 		# everything delivered: somebody else's turn
 		if v in t.cars and v.load.is_empty() and t.cars.all(func(c): return c.load.is_empty()) and not _errands(t).any(func(a): return game.jobs.dock(a[0], a[1])):
 			_done(e, s)

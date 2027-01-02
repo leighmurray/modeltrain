@@ -67,6 +67,8 @@ before opening a game window on the player's own computer.
 - Signals: `signals.gd` works out the blocks and junctions from the plan, and gives trains the road; `crew.gd` asks it. Posts only show
   what it has decided.
 - Water, filling up and rescues: `water.gd` (`supply` in `main.gd`); `filler` in `vehicle.gd` is where each tank has its lid.
+- Filling and emptying wagons: `loading.gd` (chutes, barrows and shovels, sack trucks, planks on shoulders, the milk hose); `jobs.gd` says when. What is
+  seen in a wagon is its parts called `Load*`: one heap, or `Load0`, `Load1`... which go in one at a time (`show_load` in `main.gd`).
 - Diesels: `diesel`, `gears`, `horn` and `voice` in `vehicle.gd` (`_turn_over` is the engine and gearbox), `Motor` in `sounds.gd`, `_motor` in
   `plume.gd`; `tools/diesel.py` makes the sounds; the railcar's two-tone horn is a recording (`horn_two`, held from `HOLD`, then `horn_tail`). Anything about fires, boilers or water must leave them out (`is_diesel`).
 - The ready-made railway has two passenger trains at work and two goods: the player found more passenger trains than that too many.

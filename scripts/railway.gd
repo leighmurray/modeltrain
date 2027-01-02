@@ -456,6 +456,10 @@ func rerail(pace := 0.0) -> Array:
 	if pace > 0.0:                       # a big pile goes quicker: one is going up while the last is still coming down
 		for i in moved.size():
 			moved[i].lift_wait = i * minf(pace + 0.8, 24.0 / moved.size())
+			if moved[i].is_engine:           # a crew sees it home, whoever had been driving
+				moved[i].crew = true
+		if game.crew_button:
+			game._name_plates()
 	# what is back on the rails is nobody's wreck any more, or it would be picked up again every time the crane looks round
 	wrecks = wrecks.map(func(w): return w.filter(func(row): return row[0].wrecked)).filter(func(w): return not w.is_empty())
 	return moved

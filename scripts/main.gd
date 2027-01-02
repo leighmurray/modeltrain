@@ -31,6 +31,7 @@ const Coast = preload("res://scripts/coast.gd")
 const Tide = preload("res://scripts/tide.gd")
 const Forest = preload("res://scripts/forest.gd")
 const Loggers = preload("res://scripts/loggers.gd")
+const Loading = preload("res://scripts/loading.gd")
 const Quarry = preload("res://scripts/quarry.gd")
 const Quarrymen = preload("res://scripts/quarrymen.gd")
 const Airfield = preload("res://scripts/airfield.gd")
@@ -91,6 +92,7 @@ var alpine: Alpine
 var flying: Flying
 var quarrymen: Quarrymen
 var loggers: Loggers
+var loading: Loading
 var tide: Tide
 var help_button: Button
 var tunnels: Tunnels
@@ -231,6 +233,9 @@ func _ready() -> void:
 	quarrymen = Quarrymen.new()
 	add_child(quarrymen)
 	quarrymen.setup(self)
+	loading = Loading.new()
+	add_child(loading)
+	loading.setup(self)
 	loggers = Loggers.new()
 	add_child(loggers)
 	loggers.setup(self)
@@ -1196,10 +1201,22 @@ func renumber(v) -> void:
 		l.text = str(v.number)
 
 
-## Coal shows in an open wagon only when there is some.
-func show_load(v) -> void:
-	for m in v.body.find_children("Load*", "MeshInstance3D", true, false):
-		m.visible = not v.load.is_empty()
+## Coal shows in an open wagon only when there is some. While it is being filled or emptied, `k` says how full it is.
+func show_load(v, k := -1.0) -> void:
+	if k < 0.0:
+		k = 0.0 if v.load.is_empty() else 1.0
+	var all: Array = v.body.find_children("Load*", "MeshInstance3D", true, false)
+	for m in all:
+		var n := String(m.name).trim_prefix("Load")
+		if n.is_empty():                     # a heap: it spreads out first and then rises
+			m.visible = k > 0.02
+			var floor_at := 1.42
+			m.scale = Vector3(lerpf(0.35, 1.0, minf(k * 2.2, 1.0)), maxf(k, 0.02), 1.0)
+			m.position.y = floor_at * (1.0 - m.scale.y)
+		elif n.is_valid_int():               # so many cases, or bundles of planks
+			m.visible = int(n) < roundi(k * all.filter(func(o): return String(o.name).trim_prefix("Load").is_valid_int()).size())
+		else:                                # chained down when it is all aboard
+			m.visible = k >= 1.0
 
 
 func _fit_headlamps(v, n: Node3D) -> void:
