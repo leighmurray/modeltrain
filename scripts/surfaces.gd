@@ -88,6 +88,11 @@ const TABLE := {
 	"CastSilver": ["7d8085", 0.34, 0.0, {"clearcoat": 0.55, "grime": 0.0}],
 	"Skin": ["b98463", 0.7, 0.0, {}], "CoatNavy": ["1b2438", 0.9, 0.0, {}], "CoatTan": ["8a6d47", 0.9, 0.0, {}],
 	"CoatGrey": ["3f4044", 0.9, 0.0, {}], "CoatRed": ["7e2326", 0.9, 0.0, {}], "FlagGreen": ["2f9a58", 0.85, 0.0, {}],
+	# the dock, which is of today: boxes, cranes, ships and concrete
+	"BoxBlue": ["1c4f86", 0.5, 0.0, {"grime": 0.35, "rust": 0.10}], "BoxRust": ["8a3b26", 0.55, 0.0, {"grime": 0.4, "rust": 0.14}], "BoxWhite": ["cdd0cc", 0.5, 0.0, {"grime": 0.42, "rust": 0.08}],
+	"BoxOrange": ["d4651c", 0.5, 0.0, {"grime": 0.3, "rust": 0.08}], "BoxTeal": ["1d6a70", 0.5, 0.0, {"grime": 0.35, "rust": 0.10}], "BoxGrey": ["5f676e", 0.55, 0.0, {"grime": 0.35, "rust": 0.10}],
+	"CraneBlue": ["1e5a9c", 0.42, 0.0, {"grime": 0.25, "clearcoat": 0.2}], "SafetyYellow": ["e0a912", 0.45, 0.0, {"grime": 0.28}], "HullBlue": ["15335c", 0.4, 0.0, {"grime": 0.3, "rust": 0.06, "clearcoat": 0.2}], "HullRed": ["7c2319", 0.55, 0.0, {"grime": 0.4}],
+	"ShipWhite": ["e2e3df", 0.42, 0.0, {"grime": 0.22, "clearcoat": 0.2}], "DeckGreen": ["355a4b", 0.75, 0.0, {"grime": 0.4, "rust": 0.06}], "HatchGrey": ["7d858a", 0.6, 0.0, {"grime": 0.35}], "Concrete": ["86857f", 0.9, 0.0, {"grime": 0.5}],
 	"CabBlack": ["2b2d2f", 0.42, 0.0, {"grime": 0.2, "scratches": 0.35, "clearcoat": 0.2}],
 	"CabSteel": ["b9bbbd", 0.2, 1.0, {"grime": 0.05, "scratches": 0.35}],
 	"CabBrass": ["d3a04c", 0.22, 1.0, {"grime": 0.07, "scratches": 0.25}],

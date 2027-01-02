@@ -46,6 +46,9 @@ before opening a game window on the player's own computer.
   (`duty`, `home` and `called` in `vehicle.gd`; `_standing_by` in `crew.gd`).
 - The quarry: `quarry.gd` (land, line, buildings; `near_rails` keeps things off its rails), `quarrymen.gd` (shovel, tipping, ramp, masons, blasting),
   `narrow.gd` (any little railway that runs by itself: a loop, stops, and what is done at each). "quarry" in `land.deep` gives the blue-grey granite.
+- The container dock, which is of today (the player said it need not be of the 1960s): `docks.gd` (land, loop of line, `APRON`, the depot in the city), `dockers.gd`
+  (the cranes, tractors and reach stacker; every box is in a stack, on a trailer, on a crane or in `v.load.look`). Models in `tools/docks.py`. `jobs.gd` asks
+  `serve` instead of `loading.gd` when the cargo is "boxes". Its train has the duty "boxes": it lives under the yard crane and goes out when there are boxes to take.
 - The forest: `forest.gd` (land, line, mill, camp, the trees; "forest" in `land.deep` gives the dark mossy banks), `loggers.gd` (the geared engine, the
   spar and its cables, the pond, the slide, the saw). Its railway is `narrow.gd` too, which can climb, swing its trucks and stand on trestles.
 - The pleasure gardens: `fair.gd` (land, lake, line, `paths`, what stands where), `fairground.gd` (the rides, theatre, boats and stalls: it extends `stories.gd`, and is what
@@ -83,7 +86,7 @@ before opening a game window on the player's own computer.
   seen in a wagon is its parts called `Load*`: one heap, or `Load0`, `Load1`... which go in one at a time (`show_load` in `main.gd`).
 - Diesels: `diesel`, `gears`, `horn` and `voice` in `vehicle.gd` (`_turn_over` is the engine and gearbox), `Motor` in `sounds.gd`, `_motor` in
   `plume.gd`; `tools/diesel.py` makes the sounds; the railcar's two-tone horn is a recording (`horn_two`, held from `HOLD`, then `horn_tail`). Anything about fires, boilers or water must leave them out (`is_diesel`).
-- The ready-made railway has two passenger trains at work and two goods: the player found more passenger trains than that too many.
+- The ready-made railway has two passenger trains at work and two goods, and the part-time box train at the dock: the player found more passenger trains than that too many.
 - Rough rails and the grinding train (duty "grind", its stones, sparks, water and night shift): `grinding.gd`; its siding is in `airfield.gd`.
 - Wear, the gang, the plough and the crane: `upkeep.gd`. Trains that come made up: `SETS` in `vehicle.gd`.
 - What a train is doing, in words: `orders` in `crew.gd`, shown beside the pointer when it is on a train, and on the right-click card.
@@ -106,11 +109,11 @@ before opening a game window on the player's own computer.
 
 # Checks
 
-GitHub runs all but three of the twenty parts on every push, and only publishes if they pass. The player asked that traffic and waiting (crews, traffic,
+GitHub runs all but three of the twenty-one parts on every push, and only publishes if they pass. The player asked that traffic and waiting (crews, traffic,
 junctions) should not hold up publishing: run those here when the crews or signals are changed. So before pushing, run once just the parts that cover what was
 changed, side by side, then push, see how GitHub gets on, and mend at once anything it finds.
 
-    MODELTRAIN_TEST=1 godot --headless --path . --fixed-fps 60 -s tests/check.gd -- first    (then second, third, crews, harbour, tools, city, mountain, airfield, coast, works, water, signals, traffic, junctions, callout, busy, quarry, forest, fair)
+    MODELTRAIN_TEST=1 godot --headless --path . --fixed-fps 60 -s tests/check.gd -- first    (then second, third, crews, harbour, tools, city, mountain, airfield, coast, works, water, signals, traffic, junctions, callout, busy, quarry, forest, fair, dock)
 
 Look at pictures of anything visual before calling it done, in the browser renderer (`--rendering-method gl_compatibility`).
 

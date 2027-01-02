@@ -20,6 +20,7 @@ const CAST := {
 	"dodgems": [Vector3(0, 2.0, 0), 8.0], "coconut_shy": [Vector3(0, 1.6, 0.6), 3.2], "hoopla": [Vector3(0, 2.0, 0), 2.9], "shooting_gallery": [Vector3(0, 1.7, 0), 3.2], "striker": [Vector3(0, 4.0, 0), 3.6], "punch_and_judy": [Vector3(0, 2.0, 0.8), 2.6],
 	"fair_organ": [Vector3(0, 3.0, 0), 4.0], "showmans_engine": [Vector3(0, 2.6, 0), 3.4],
 	"caban": [Vector3(0, 2.2, 0), 3.6], "crusher": [Vector3(-2, 8.0, -5.0), 9.0],
+	"container_ship": [Vector3(-53, 12.0, 0), 12.0], "tug": [Vector3(0, 3.6, 0), 8.0], "customs": [Vector3(0, 3.0, 0), 8.0], "reach_stacker": [Vector3(0, 3.0, 0), 5.0],
 	"terminus": [Vector3(0, 14.0, 4.5), 9.0], "bandstand": [Vector3(0, 2.2, 0), 3.4], "phone_box": [Vector3(0, 1.3, 0), 1.3], "scarecrow": [Vector3(0, 1.3, 0), 1.5],
 }
 const QUIET := ["rowing_boat", "lighthouse", "mill"]      # these only move
@@ -1651,3 +1652,156 @@ func _click_coal_stage(a: Dictionary) -> void:
 func _run_coal_stage(a: Dictionary, _delta: float) -> void:
 	a.jib.rotation.y = lerpf(-1.9, 0.25, _there(a.t, 2.8, 2.4, 2.8))
 	_over(a, 8.4)
+
+
+# --- at the container dock -------------------------------------------------------
+
+func _set_container_ship(a: Dictionary) -> void:
+	a.radar = _part(a, "Radar")
+	a.lights = []
+	for k in 7:
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.9, 0.7)
+		l.omni_range = 13.0
+		l.visible = false
+		l.position = Vector3(-45.6 + 15.3 * k, 12.5, 0)
+		a.node.add_child(l)
+		a.lights.append(l)
+
+
+func _click_container_ship(a: Dictionary) -> void:
+	_sound(a, "ship_horn", 9.0, 0.72, Vector3(-52, 20, 0))
+	for k in 3:
+		_after(a, 4.6 + k * 2.4, func(): _sound(a, "splash", -3.0, 0.5 + 0.05 * k, Vector3(52, 0, 9)))
+
+
+## The radar goes round all day. Click, and she sounds her horn, lights her decks one after another, and tries the thruster in her bow.
+func _run_container_ship(a: Dictionary, delta: float) -> void:
+	a.radar.rotation.y = a.time * 2.4
+	for k in 7:
+		var e: float = smoothstep(0.5 + 0.45 * k, 0.9 + 0.45 * k, a.t) * (1.0 - smoothstep(13.0 + 0.3 * k, 13.5 + 0.3 * k, a.t)) if a.t >= 0.0 else 0.0
+		a.lights[k].visible = e > 0.01
+		a.lights[k].light_energy = 5.0 * e
+	var push: float = smoothstep(4.0, 5.2, a.t) * (1.0 - smoothstep(10.5, 12.5, a.t)) if a.t >= 0.0 else 0.0
+	if push > 0.1 and randf() < delta * 60.0:
+		var p: Vector3 = a.node.to_global(Vector3(51.0 + randf_range(-1.5, 1.5), 0, 7.5 + 4.0 * randf()))
+		game.plume.puff(Vector3(p.x, _water(a) + 0.12, p.z), a.node.global_basis * Vector3(randf_range(-0.8, 0.8), 0.6, randf_range(1.0, 3.4)), 1.3, 0.3, 1.0, 0.0, 0.75, 0.05)
+	a.next = a.get("next", 0.0) - delta
+	if a.next < 0.0 and game.cam.position.distance_to(a.node.global_position) < 300.0:
+		a.next = 0.4
+		game.plume.puff(a.node.to_global(Vector3(-61.5, 21.8, 0)), Vector3(0.3, 1.7, 0.1), 3.0, 0.5, 0.9, 0.5, 0.22, 0.6)
+	_over(a, 16.0)
+
+
+const DROPS := 260
+
+func _set_tug(a: Dictionary) -> void:
+	a.guns = [_part(a, "Cannon0"), _part(a, "Cannon1")]
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = SphereMesh.new()
+	mm.mesh.radius = 0.5
+	mm.mesh.height = 1.0
+	mm.mesh.radial_segments = 8
+	mm.mesh.rings = 4
+	mm.instance_count = DROPS * 2
+	mm.visible_instance_count = 0
+	mm.custom_aabb = AABB(Vector3(-45, -5, -45), Vector3(90, 45, 90))
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.93, 0.97, 1.0, 0.34)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.roughness = 0.25
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	a.water = MultiMeshInstance3D.new()
+	a.water.multimesh = mm
+	a.water.material_override = m
+	a.water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	a.node.add_child(a.water)
+
+
+func _click_tug(a: Dictionary) -> void:
+	_sound(a, "ship_horn", 3.0, 1.35, Vector3(0, 6, 0))
+	for k in 2:
+		_after(a, 1.4 + k * 5.2, func(): _sound(a, "fountain", 4.0, 0.8, Vector3(3, 4, 0)))
+
+
+## She rides at her berth, and shows what her two water cannon can do: up, out and over in an arc that swings from side to side.
+func _run_tug(a: Dictionary, delta: float) -> void:
+	_bob(a, 0.5)
+	var on: float = smoothstep(1.2, 2.8, a.t) * (1.0 - smoothstep(9.5, 10.6, a.t)) if a.t >= 0.0 else 0.0
+	var gone: float = clampf((a.t - 9.5) / 2.4, 0.0, 1.0) if a.t >= 0.0 else 0.0           # the last of it is still in the air
+	a.water.multimesh.visible_instance_count = DROPS * 2 if on > 0.0 or gone > 0.0 and gone < 1.0 else 0
+	for g in 2:
+		var side := -1.0 if g == 0 else 1.0
+		var yaw: float = (-0.75 - side * 0.20 + 0.25 * sin(a.t * 0.9 + g)) * minf(on * 3.0, 1.0)       # out over the water, away from the quay
+		var up := 0.15 + 0.72 * smoothstep(0.3, 1.4, a.t) * (1.0 - smoothstep(10.8, 12.0, a.t)) if a.t >= 0.0 else 0.15
+		a.guns[g].rotation = Vector3(0, yaw, up)
+		if a.water.multimesh.visible_instance_count == 0:
+			continue
+		var out := Vector3(cos(up) * cos(yaw), sin(up), -cos(up) * sin(yaw))
+		var from: Vector3 = a.guns[g].position + out * 1.5
+		var fast := 15.5 * maxf(sqrt(on), 0.5)
+		for k in DROPS:
+			var t: float = fposmod(fposmod(k * 0.618034, 1.0) + a.time * 0.47, 1.0) * 2.15
+			var p := from + out * fast * t + Vector3.DOWN * 5.0 * t * t
+			var v := out * fast + Vector3.DOWN * 10.0 * t
+			var loose := 0.05 + 1.1 * t * t / 4.6
+			p += Vector3(sin(k * 12.9), sin(k * 78.2), sin(k * 37.7)) * loose
+			var seen := t > gone * 2.3 and p.y > -0.1 and (on > 0.02 or gone > 0.0)
+			var x := v.normalized()
+			var z := x.cross(Vector3.UP).normalized()
+			var wide := (0.13 + 0.10 * t + 0.07 * sin(k * 5.3)) if seen else 0.0001
+			a.water.multimesh.set_instance_transform(g * DROPS + k, Transform3D(Basis(x * (wide * 2.0 + 1.3), z.cross(x) * wide, z * wide), p))
+		if on > 0.5 and randf() < delta * 22.0:
+			var fall := (fast * out.y + sqrt(fast * fast * out.y * out.y + 20.0 * from.y)) / 10.0
+			var hit: Vector3 = a.node.to_global(from + Vector3(out.x, 0, out.z) * fast * fall)
+			game.plume.puff(Vector3(hit.x, _water(a) + 0.2, hit.z), Vector3(randf_range(-1, 1), 1.6, randf_range(-1, 1)), 1.0, 0.5, 1.5, 0.0, 0.6, 0.0)
+	_over(a, 12.5)
+
+
+## The customs open one up. Something is in it that was not on the list.
+func _set_customs(a: Dictionary) -> void:
+	a.doors = [_part(a, "Door0"), _part(a, "Door1")]
+	a.car = game._put("car", Vector3(-4.0, 0.62, 0), 0.0, a.node, {"Paint": "5c1f1c"})
+	a.men = [game._put("railwayman", Vector3(6.4, 0.06, 2.9), PI, a.node), game._put("railwayman", Vector3(7.6, 0.06, -2.9), PI, a.node)]
+	a.dog = game._put("dog", Vector3(8.2, 0.06, -2.1), PI, a.node)
+
+
+func _click_customs(a: Dictionary) -> void:
+	_sound(a, "box_lock", 2.0, 1.0, Vector3(5, 2, 0))
+	_after(a, 0.9, func(): _sound(a, "creak", 0.0, 0.8, Vector3(5, 2, 0)))
+	_after(a, 4.2, func(): _sound(a, "old_engine", -6.0, 1.5, Vector3(4, 1, 0)))
+	_after(a, 21.4, func(): _sound(a, "creak", 0.0, 0.7, Vector3(5, 2, 0)))
+	_after(a, 23.0, func(): _sound(a, "box_land", -8.0, 1.5, Vector3(5, 2, 0)))
+
+
+func _run_customs(a: Dictionary, _delta: float) -> void:
+	var t: float = a.t
+	var wide: float = smoothstep(0.7, 2.6, t) * (1.0 - smoothstep(21.0, 23.0, t)) if t >= 0.0 else 0.0
+	a.doors[0].rotation.y = -2.5 * wide
+	a.doors[1].rotation.y = 2.5 * wide
+	var out: float = smoothstep(5.0, 9.0, t) * (1.0 - smoothstep(16.0, 20.0, t)) if t >= 0.0 else 0.0
+	var x: float = lerpf(-4.0, 10.2, out)
+	var level := func(q: float) -> float: return lerpf(0.62, 0.06, clampf((q - 4.8) / 2.9, 0.0, 1.0))
+	var nose: float = level.call(x + 1.3)
+	var tail: float = level.call(x - 1.3)
+	a.car.position = Vector3(x, (nose + tail) / 2.0, 0)
+	a.car.rotation.z = atan2(nose - tail, 2.6)
+	# they look in, stand clear of it, and go round it with the dog
+	var seen: float = smoothstep(2.6, 4.0, t) * (1.0 - smoothstep(4.2, 5.2, t)) if t >= 0.0 else 0.0
+	var round: float = smoothstep(9.4, 12.5, t) * (1.0 - smoothstep(13.0, 15.6, t)) if t >= 0.0 else 0.0
+	a.men[0].position = Vector3(6.4 - 1.2 * seen + 5.0 * round, 0.06, 2.9 - 1.3 * seen - 0.7 * round)
+	a.men[1].position = Vector3(7.6 + 4.6 * round, 0.06, -2.9 + 0.8 * round)
+	a.dog.position = Vector3(8.2 - 2.6 * seen + 4.4 * round, 0.06, -2.1 + 0.8 * seen + 0.3 * round)
+	for k in 2:
+		a.men[k].rotation.y = PI / 2.0 * (1.0 if k == 0 else -1.0) + (0.5 if k == 0 else -0.5) * sin(a.time * 0.3 + k)
+	a.dog.rotation.y = PI + 0.5 * sin(a.time * 0.7) - 1.1 * round
+	_over(a, 24.5)
+
+
+func _click_reach_stacker(a: Dictionary) -> void:
+	game.dockers.show_off(a.item.id)
+
+
+func _run_reach_stacker(a: Dictionary, _delta: float) -> void:
+	_over(a, 3.0)

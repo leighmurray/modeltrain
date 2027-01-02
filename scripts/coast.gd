@@ -35,7 +35,9 @@ static func why_not(game) -> String:
 
 
 static func _start(game) -> Dictionary:
-	var hit: Array = game.plan.nearest(Vector2(201.5, 172), 1.0, 1 << 30, -1, Harbour.QUAY)
+	var hit: Array = game.plan.nearest(Vector2(194, 172), 1.0, 1 << 30, -1, Harbour.QUAY)       # off the line to the container dock, if that is there
+	if hit.is_empty() or absf(game.plan.heading(hit[1], hit[2]).x) < 0.99:
+		hit = game.plan.nearest(Vector2(201.5, 172), 1.0, 1 << 30, -1, Harbour.QUAY)
 	if hit.is_empty() or hit[2] < 1.0 or hit[2] > game.plan.edges[hit[1]].len - 1.0:
 		return {}
 	return {"at": hit[3], "edge": hit[1], "along": hit[2], "up": Harbour.QUAY}

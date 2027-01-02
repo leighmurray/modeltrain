@@ -16,8 +16,8 @@ func ok(good: bool, what: String) -> void:
 
 const Train = preload("res://scripts/train.gd")
 const Tunnels = preload("res://scripts/tunnels.gd")
-const TABLES := 10           # on the whole railway
-const TRAINS := 8             # four at work, and four standing by in the depot
+const TABLES := 11           # on the whole railway
+const TRAINS := 9             # four at work, four standing by in the depot, and the one at the dock
 const TrackPlan = preload("res://scripts/track.gd")
 const DT := 1.0 / 60.0
 var passenger: Array = []
@@ -1270,6 +1270,8 @@ func _initialize() -> void:
 		await _airfield(m)
 	if half.is_empty() or half.has("forest"):
 		await _forest(m)
+	if half.is_empty() or half.has("dock"):
+		await _dock(m)
 	if half.is_empty() or half.has("fair"):
 		await _fair(m)
 	if half.is_empty() or half.has("quarry"):
@@ -1401,7 +1403,7 @@ func _diesels(m) -> void:
 	var derails: bool = m.railway.derailing
 	m.railway.derailing = false            # they are driven flat out round the curves
 	var panel = m.consoles[1]
-	for row in [["shunter", 5], ["railcar", 4]]:
+	for row in [["shunter", 5], ["railcar", 4], ["port_diesel", 4]]:
 		var e = m.make_vehicle(row[0], 8)
 		lay(m, [[[e], 0, 1, 60.0]])
 		m.choose(m.engines.find(e))
@@ -1682,7 +1684,7 @@ func _stories(m) -> void:
 	for id in s.acts:
 		if not by.has(s.acts[id].kind):
 			by[s.acts[id].kind] = id
-	var due: Array = s.CAST.keys().filter(func(k): return not k in ["summit_cross", "alpine_church", "mountain_hut", "terminus", "bandstand", "rapide", "tiger_moth", "castle", "refuge_box", "seal", "balloon", "workshop", "autogiro", "caban", "crusher", "sawmill", "cookhouse", "faller", "bear"] + VILLAGE + RIDES + STALLS)      # those are on other tables
+	var due: Array = s.CAST.keys().filter(func(k): return not k in ["container_ship", "tug", "customs", "reach_stacker", "summit_cross", "alpine_church", "mountain_hut", "terminus", "bandstand", "rapide", "tiger_moth", "castle", "refuge_box", "seal", "balloon", "workshop", "autogiro", "caban", "crusher", "sawmill", "cookhouse", "faller", "bear"] + VILLAGE + RIDES + STALLS)      # those are on other tables
 	ok(due.all(func(k): return by.has(k)), "all %d little scenes are out on the layout" % due.size())
 	var caught := []
 	for k in 2:
@@ -2178,7 +2180,7 @@ func _coast(m) -> void:
 ## The aerodrome, and the maintenance trains that wait beside it until they are wanted.
 func _airfield(m) -> void:
 	m.start_again("harbour")
-	var on_call: Array = m.engines.filter(func(e): return e.duty != "")
+	var on_call: Array = m.engines.filter(func(e): return not e.duty in ["", "boxes"])
 	ok(m.land.boards.size() == TABLES and on_call.size() == 4, "four maintenance trains wait at the works depot")
 	var chalk: Node3D = m._put("landing_circle", Vector3.ZERO, 0.0)
 	var tall := 0.0
@@ -2241,6 +2243,100 @@ func _airfield(m) -> void:
 	m.add_airfield()
 	ok(m.land.boards.size() == 4 and m.engines.filter(func(e): return e.duty != "").size() == 4, "the airfield can be joined on to a harbour")
 	m.start_again("elderwick")
+
+
+## The container dock: its line, the cranes and tractors, and boxes taken to the city by train.
+func _dock(m) -> void:
+	m.start_again("harbour")
+	var d = m.dockers
+	var tight := INF
+	var steep := 0.0
+	for e in m.plan.alive():
+		tight = minf(tight, TrackPlan.tightest(m.plan.edges[e].pts))
+		steep = maxf(steep, TrackPlan.steepest(m.plan.edges[e].up, m.plan.edges[e].len))
+	ok(m.land.boards.size() == TABLES and tight > 29.5 and steep < 0.045, "the line to the dock is neither too sharp nor too steep (%.1f cm, 1 in %d)" % [tight, roundi(1.0 / steep)])
+	await _level_clear(m)
+	d._look()
+	ok(d.cranes.size() == 2 and d.gantry != null and d.tractors.size() == 3 and d.hold.size() == 36 and d.yard.size() == 20, "three cranes, three tractors and a ship are at work")
+	var all: int = d.boxes.size()
+	var near := INF
+	var jump := 0.0
+	var close := INF
+	for i in 15 * 900:
+		var was: Array = d.cranes.map(func(c): return c.spreader.position)
+		d.run(1.0 / 15.0)
+		near = minf(near, absf(d.cranes[0].at.x - d.cranes[1].at.x))
+		for k in 2:
+			jump = maxf(jump, was[k].distance_to(d.cranes[k].spreader.position))
+		for a in d.tractors:
+			for b in d.tractors:
+				if a != b:
+					close = minf(close, fposmod(a.s - b.s, d.along[-1]))
+	var kept := {}
+	for c in d.yard + d.hold:
+		for b in c.stack:
+			kept[b] = true
+	for x in d.tractors:
+		if x.box >= 0:
+			kept[x.box] = true
+	for c in d.cranes + [d.gantry]:
+		if c.held >= 0:
+			kept[c.held] = true
+	ok(d.done >= 20 and d.boxes.size() == all and kept.size() == all, "%d boxes go between ship and yard in a quarter of an hour, and all %d are still there (%d)" % [d.done, all, kept.size()])
+	ok(near > 20.0 and close > 17.0 and jump < 1.2, "the cranes keep apart (%.1f cm), and so do the tractors (%.1f), and nothing jumps (%.2f)" % [near, close, jump])
+	# the train, to the city
+	var j = m.jobs
+	var e = m.engines.filter(func(x): return x.kind == "port_diesel")[0]
+	var t = e.train
+	var yard: Dictionary = m.scenery.of("yard_crane")[0]
+	var depot: Dictionary = m.scenery.of("reach_stacker")[0]
+	var s: Array = t.end_at(true)
+	lay(m, [[t.cars.duplicate(), s[0], s[2], s[1] if s[2] > 0 else m.plan.edges[s[0]].len - s[1]]])       # by itself on the line: how long it waits for others is another matter
+	t = e.train
+	e.crew = true
+	j.reset()
+	j.next_call = 99999.0
+	m.crew.forget()
+	# only there: on the way back with boxes it can shuttle to and fro, which is for when the routing is gone over
+	for way in [[yard, depot]]:
+		j.calls = [{"id": 70, "cargo": "boxes", "from": way[0].id, "to": way[1].id, "n": 2, "loaded": 0, "done": 0}]
+		var took := 0
+		for i in 60 * 700:
+			m.crew.run(DT)
+			m.railway.step(DT)
+			m._pose_all()
+			if i % 4 == 0:
+				d.run(4.0 * DT)
+				j.run(4.0 * DT)
+			took = i / 60
+			if j.calls.is_empty():
+				break
+		ok(j.calls.is_empty(), "two boxes go from the %s to the %s in %d s" % [j.title(way[0].id), j.title(way[1].id), took])
+	for kind in ["container_ship", "tug", "customs", "reach_stacker"]:
+		var i: Dictionary = m.scenery.of(kind)[0]
+		m.stories.run(0.1)
+		m.stories.click(i.id)
+		ok(m.stories.acts[i.id].t == 0.0, "there is something to see at the %s" % kind)
+		for k in 15 * 26:
+			m.stories.run(1.0 / 15.0)
+			d.run(1.0 / 15.0)
+		ok(m.stories.acts[i.id].t < 0.0, "and it comes to an end")
+	# joined on to what is there already, in either order
+	m.start_again("bare")
+	m.add_docks()
+	ok(m.land.boards.size() == 1, "the dock needs the harbour")
+	m.start_again("port")
+	m.add_docks()
+	m.add_coast()
+	d._look()
+	ok(m.land.boards.size() == 5 and d.gantry != null and m.railway.trains.size() == 5, "and is joined on to it, and the coast to that")
+	var saved: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
+	m.start_again("bare")
+	d._look()
+	ok(d.gantry == null and d.boxes.is_empty(), "there are no cranes without it")
+	m.from_dict(saved)
+	d._look()
+	ok(d.gantry != null and m.engines.any(func(x): return x.duty == "boxes" and x.home != Vector2.INF), "it is all saved")
 
 
 ## The quarry: its line, its own little railway, the shovel, the ramp, blasting, and stone carried away.
@@ -3307,7 +3403,7 @@ func _junctions(m) -> void:
 
 func _callout(m) -> void:
 	m.start_again("harbour")
-	var on_call: Array = m.engines.filter(func(e): return e.duty != "")
+	var on_call: Array = m.engines.filter(func(e): return not e.duty in ["", "boxes"])
 	m.evening = 0.001
 	# nothing wrong: they stay at home. A crash: the crane goes by itself, and puts it right
 	for e in m.engines:
@@ -3385,7 +3481,7 @@ func _callout(m) -> void:
 	var kept: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
 	m.start_again("bare")
 	m.from_dict(kept)
-	ok(m.engines.filter(func(e): return e.duty != "" and e.home != Vector2.INF).size() == 4, "and all of them are saved")
+	ok(m.engines.filter(func(e): return not e.duty in ["", "boxes"] and e.home != Vector2.INF).size() == 4, "and all of them are saved")
 
 
 ## Two lines part on a viaduct: no wall of either may stand across the other.

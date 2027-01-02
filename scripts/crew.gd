@@ -108,6 +108,8 @@ func orders(t) -> String:
 		return ("Starting the engine" if e.is_diesel else "Raising steam") if not e.boiler_ready() else "Getting ready"
 	var still: bool = absf(t.speed) < 0.05
 	if e.duty != "" and not e.called:
+		if e.duty == "boxes":
+			return "Standing by under the crane" if e.reverser == 0.0 else "Going back to the dock"
 		return "Standing by at the depot" if e.reverser == 0.0 else "Going back to the depot"
 	if e.duty != "" and e.stoked < 0.95:
 		return "Starting the engine" if e.is_diesel else "Building up the fire"
@@ -237,7 +239,7 @@ func _to(edge: int, x: float, out: int, goal: int, goal_x: float) -> float:
 ## What there is for these wagons to do: [wagon, place].
 func _errands(t) -> Array:
 	var out := []
-	if t.engines().any(func(e): return e.duty != ""):       # maintenance trains have work of their own
+	if t.engines().any(func(e): return not e.duty in ["", "boxes"]):       # maintenance trains have work of their own
 		return out
 	var items: Dictionary = game.scenery.items
 	for v in t.cars:
@@ -392,7 +394,7 @@ func _work(e, t, s: Dictionary, front: bool, delta: float) -> bool:
 	if not s.task.is_empty():               # alongside the dock
 		s.task.time += delta
 		var v = s.task.wagon
-		if absf(t.speed) < 0.05 and v in t.cars and v.load.is_empty() == s.task.empty and s.task.time < 26.0:
+		if absf(t.speed) < 0.05 and v in t.cars and v.load.is_empty() == s.task.empty and s.task.time < (200.0 if v.spec.get("carries", "") == "boxes" else 26.0):
 			return true
 		s.rest = 0.0 if s.task.time < 26.0 else 12.0
 		# everything delivered: somebody else's turn
@@ -1150,6 +1152,8 @@ func _road_home(e) -> Array:
 ## Is there something for it to do out on the line?
 func _wanted(e) -> bool:
 	match e.duty:
+		"boxes":                                  # the box train, which lives under the crane at the dock
+			return e.train != null and not _errands(e.train).is_empty()
 		"plough":
 			return not game.alpine.heap.is_empty() or game.weather.snow > 0.3 and game.upkeep.unswept() > (0.25 if e.called else 0.6)
 		"breakdown":
@@ -1175,7 +1179,7 @@ func _standing_by(e, t, s: Dictionary, delta: float) -> bool:
 			s.turn_out = 0.0
 			e.called = due
 			s.may = []
-			if due:
+			if due and CALLS.has(e.duty):
 				game.say(CALLS[e.duty])
 				game.sounds.toot(e)
 	else:

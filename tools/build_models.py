@@ -144,7 +144,7 @@ class Part:
         bend = (height of its middle, radius), and at's height is measured up the curve from there."""
         curve = bpy.data.curves.new("words", "FONT")
         curve.body, curve.size, curve.align_x, curve.align_y = words, cap / .7, "CENTER", "CENTER"
-        curve.resolution_u = 3
+        curve.resolution_u = getattr(self, "curves", 3)  # fewer where there are to be hundreds
         curve.offset = cap * .035  # signwriters' letters are stout
         curve.font = bpy.data.fonts.load(os.path.join(HERE, "..", "assets", "fonts", "Cabin.ttf"), check_existing=True)
         obj = bpy.data.objects.new("words", curve)
@@ -8181,10 +8181,11 @@ def m_timber_wagon(c):
 def build():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sys.path.insert(0, HERE)
+    import docks  # the container dock
     import fair
     import places  # what is in the catalogue besides; they use what is above
     import things
-    for name, fn in list(globals().items()) + list(vars(things).items()) + list(vars(places).items()) + list(vars(fair).items()):
+    for name, fn in list(globals().items()) + list(vars(things).items()) + list(vars(places).items()) + list(vars(fair).items()) + list(vars(docks).items()):
         if name.startswith("m_") and re.fullmatch(os.environ.get("ONLY", ".*"), name[2:]):  # ONLY: just these models, to look at
             col = bpy.data.collections.new(name[2:])
             bpy.context.scene.collection.children.link(col)

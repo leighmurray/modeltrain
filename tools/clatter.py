@@ -1,6 +1,6 @@
 """Sounds for the little scenes that are clicked on, made from nothing, so that none of them has to borrow a train's whistle: a stone
 crusher, stone running down a heap, a plank put down on others, a hand-cranked siren, a long wooden horn, a ship's deep steam whistle
-and a fisherman's reed horn. Needs only numpy.
+and a fisherman's reed horn; and for the dock, containers, the crane that lifts them and a beeper. Needs only numpy.
 
     python tools/clatter.py        writes them in assets/audio
 """
@@ -426,7 +426,38 @@ def gardens(rng):
     save("theatre", out[:int((at + .8) * SR)], -22)
 
 
+def dock(rng):
+    """The container dock: a box set down, the pins turning in its corners, a crane's motors, and something big going backwards."""
+    n = int(1.9 * SR)
+    boom = ring(n, [(58, .30, 1.5), (91, .24, 1.1), (147, .17, .8), (233, .12, .5), (391, .08, .35), (742, .05, .2), (1310, .03, .12)], [(60, 500, .11, .8), (900, 5200, .018, .5)], rng)
+    out = boom.copy() * .8
+    put(out, boom * .55, .085)                     # the other end of it, a moment after
+    put(out, ring(int(.5 * SR), [(1710, .05, .2), (2630, .03, .12), (480, .06, .3)], [(1200, 6000, .02, .25)], rng), .16)
+    save("box_land", out * np.clip((1.9 - np.arange(n) / SR) / .5, 0, 1), -20)
+    n = int(.7 * SR)
+    out = np.zeros(n)
+    for at, loud in ((.02, .7), (.05, 1), (.16, .55), (.19, .8)):
+        put(out, ring(int(.4 * SR), [(310, .04, .9), (870, .03, .8), (1630, .022, .6), (2890, .015, .35)], [(700, 6000, .012, .6)], rng) * loud, at)
+    save("box_lock", out, -23)
+    n = int(3.0 * SR)
+    t = np.arange(n) / SR
+    up = np.clip(t / .8, 0, 1) * np.clip((3.0 - t) / .9, 0, 1)
+    ph = 2 * np.pi * np.cumsum(62 + 190 * up ** .8) / SR
+    out = sum(a * np.sin(h * ph + h) for h, a in ((1, .5), (2, .9), (3, .35), (5.02, .3), (7.97, .16)))
+    wheels = noise(n, 90, 900, rng)
+    out = (out * (1 + .12 * np.sin(2 * np.pi * 11 * t)) + 1.1 * wheels / wheels.std()) * up
+    save("crane_motor", out, -24)
+    n = int(2.6 * SR)
+    t = np.arange(n) / SR
+    on = np.clip(((t % .86) < .42) * 1.0, 0, 1)
+    on = np.convolve(on, np.ones(300) / 300, "same") * (t < 2.5)
+    diesel = noise(n, 50, 420, rng)
+    beep = np.sin(2 * np.pi * 1245 * t) + .22 * np.sin(2 * np.pi * 2490 * t)
+    save("reverse_beep", beep * on * .7 + diesel / diesel.std() * .5 * (1 + .5 * np.sin(2 * np.pi * 27 * t)) * np.clip(t / .3, 0, 1) * np.clip((2.6 - t) / .5, 0, 1), -25)
+
+
 if __name__ == "__main__":
+    dock(np.random.default_rng(71))
     gardens(np.random.default_rng(62))
     fair_organ(np.random.default_rng(60))
     fairground(np.random.default_rng(61))

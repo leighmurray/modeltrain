@@ -35,6 +35,8 @@ const Gait = preload("res://scripts/gait.gd")
 const Forest = preload("res://scripts/forest.gd")
 const Loggers = preload("res://scripts/loggers.gd")
 const Loading = preload("res://scripts/loading.gd")
+const Docks = preload("res://scripts/docks.gd")
+const Dockers = preload("res://scripts/dockers.gd")
 const Quarry = preload("res://scripts/quarry.gd")
 const Quarrymen = preload("res://scripts/quarrymen.gd")
 const Airfield = preload("res://scripts/airfield.gd")
@@ -94,6 +96,7 @@ var room: Room
 var alpine: Alpine
 var flying: Flying
 var quarrymen: Quarrymen
+var dockers: Dockers
 var loggers: Loggers
 var fairfolk: Fairfolk
 var gait: Gait
@@ -238,6 +241,9 @@ func _ready() -> void:
 	quarrymen = Quarrymen.new()
 	add_child(quarrymen)
 	quarrymen.setup(self)
+	dockers = Dockers.new()
+	add_child(dockers)
+	dockers.setup(self)
 	loading = Loading.new()
 	add_child(loading)
 	loading.setup(self)
@@ -525,6 +531,25 @@ func add_forest() -> void:
 	changed()
 
 
+## The container dock, south of the harbour.
+func add_docks() -> void:
+	var why := Docks.why_not(self)
+	if why != "":
+		say(why)
+		sounds.touch("refuse")
+		return
+	land.hush = true
+	Docks.build(self)
+	Water.bring_cranes(self)
+	scenery.clear_trees()
+	crew.signals.plant([Docks.PLACE])
+	_show_all()
+	Docks.trains(self)
+	say("The container dock has been joined on")
+	sounds.touch("hammer")
+	changed()
+
+
 ## The quarry, north of the airfield.
 func add_quarry() -> void:
 	var why := Quarry.why_not(self)
@@ -615,6 +640,7 @@ func _lay_out(which: String) -> void:
 	alpine.reset()
 	flying.reset()
 	quarrymen.reset()
+	dockers.reset()
 	loggers.reset()
 	fairfolk.reset()
 	tide.reset()
@@ -682,6 +708,7 @@ func _lay_out(which: String) -> void:
 			Forest.build(self)
 			Coast.build(self)
 			Fair.build(self)
+			Docks.build(self)
 		Water.bring_cranes(self)
 		scenery.clear_trees()
 		crew.signals.plant(land.boards.filter(func(b): return b != Vector2i.ZERO))
@@ -689,6 +716,7 @@ func _lay_out(which: String) -> void:
 		if which == "harbour":
 			City.trains(self)
 			Airfield.trains(self)
+			Docks.trains(self)
 		guards.reset()
 		people.reset()
 	_show_all()
@@ -816,6 +844,7 @@ func from_dict(d: Dictionary) -> void:
 	alpine.reset()
 	flying.reset()
 	quarrymen.reset()
+	dockers.reset()
 	loggers.reset()
 	fairfolk.reset()
 	life.hour = d.get("hour", 9.0)
@@ -1239,6 +1268,9 @@ func renumber(v) -> void:
 func show_load(v, k := -1.0) -> void:
 	if k < 0.0:
 		k = 0.0 if v.load.is_empty() else 1.0
+	if v.kind == "box_wagon":
+		dockers.dress(v, v.load.get("look", 0), k > 0.0 and not v.load.get("gone", false))
+		return
 	var all: Array = v.body.find_children("Load*", "MeshInstance3D", true, false)
 	for m in all:
 		var n := String(m.name).trim_prefix("Load")
@@ -1525,6 +1557,7 @@ func _props(delta: float) -> void:
 	flying.run(delta)
 	tide.run(delta)
 	quarrymen.run(delta)
+	dockers.run(delta)
 	loggers.run(delta)
 	fairfolk.run(delta)
 	people.run(delta)

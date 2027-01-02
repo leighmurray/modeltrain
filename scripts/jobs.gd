@@ -4,7 +4,7 @@ extends Node3D
 const Scenery = preload("res://scripts/scenery.gd")
 const Vehicle = preload("res://scripts/vehicle.gd")
 const ALONG := 27.0           # how far past the dock a wagon of a standing train may be
-const CARGO := {"coal": "coal", "milk": "milk", "parcels": "parcels", "stone": "stone", "timber": "timber"}
+const CARGO := {"coal": "coal", "boxes": "containers", "milk": "milk", "parcels": "parcels", "stone": "stone", "timber": "timber"}
 const CROWD := 10
 
 var game
@@ -183,7 +183,7 @@ func _new_call() -> void:
 	var options := []
 	for a in goods:
 		for cargo in Scenery.KINDS[a.kind].makes:
-			var own: int = game.railway.vehicles.filter(func(v): return v.spec.get("carries", "") == cargo and not (v.train != null and v.train.engines().any(func(e): return e.duty != ""))).size()
+			var own: int = game.railway.vehicles.filter(func(v): return v.spec.get("carries", "") == cargo and not (v.train != null and v.train.engines().any(func(e): return not e.duty in ["", "boxes"]))).size()
 			if own == 0:
 				continue
 			for b in goods:
@@ -297,15 +297,21 @@ func _load(v, delta: float) -> void:
 				continue
 		if job.is_empty() and not unloading:
 			continue
-		if not game.loading.acts.has(v) or game.loading.acts[v].get("done", false):
-			working[v] = 0.0
-			takes[v] = game.loading.begin(v, i, unloading)
-		game.loading.keep(v)
-		working[v] += delta
 		working_at[i.id] = 1.6
-		if working[v] < takes[v]:
-			return
-		game.loading.acts[v].done = true
+		var box := {}
+		if v.spec.carries == "boxes":              # it takes as long as the crane does
+			if not game.dockers.serve(v, i, unloading):
+				return
+			box = v.load
+		else:
+			if not game.loading.acts.has(v) or game.loading.acts[v].get("done", false):
+				working[v] = 0.0
+				takes[v] = game.loading.begin(v, i, unloading)
+			game.loading.keep(v)
+			working[v] += delta
+			if working[v] < takes[v]:
+				return
+			game.loading.acts[v].done = true
 		if unloading:
 			v.load = {}
 			delivered += 1
@@ -317,6 +323,8 @@ func _load(v, delta: float) -> void:
 					game.sounds.chime()
 		else:
 			v.load = {"cargo": job.cargo, "job": job.id}
+			if box.has("look"):
+				v.load.look = box.look
 			job.loaded += 1
 		game.show_load(v)
 		game.changed()

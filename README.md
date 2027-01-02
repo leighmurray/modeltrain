@@ -68,6 +68,12 @@ Under **Options > Picture**, **Lens** softens the picture above and below like a
 people, animals, road traffic, boats and the little scenes fifteen pictures a second, like stop-motion, or the
 wheels, rods and steam of the trains as well, or nothing. The trains themselves always glide, and light, water and weather run smoothly. **Frame rate** shows how many pictures a second the game is managing.
 
+## The container dock
+
+South of the harbour is Salterns, a container port of today. Two blue cranes empty a ship and fill it again, tractors carry the boxes round to the yard, and a yellow
+crane stacks them there or puts them on a train, which a diesel takes to the depot in the city, where a reach stacker lifts them off. Click the ship for her horn and bow
+thruster, the tug to see her water cannon, the customs bay to have a container opened, and the reach stacker to have it move a box. **Tables > Dock** joins it on to a layout that has the harbour.
+
 ## The quarry
 
 North of the airfield is Cragwell, a granite quarry cut in galleries, with a flooded pit. A steam shovel fills the skips of a little railway that

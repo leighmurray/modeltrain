@@ -19,7 +19,7 @@ const DRAWERS := {
 	"Trees": ["tree0", "tree1", "tree2", "tree3", "tree4", "tree5", "tree6", "bush", "weeds", "stump", "apple_tree", "hedge", "reeds", "flower_bed"],
 	"Walls": ["fence", "quay_wall", "hedge", "drystone_wall", "brick_wall", "picket_fence", "iron_railings", "field_gate"],
 	"Works": ["colliery", "merchant", "creamery", "goods_shed", "mill", "sawmill", "crusher", "fish_market", "stone_shed", "stone_stack", "rocks", "caban", "drum_house", "crates", "barrels"],
-	"Harbour": ["quay_wall", "pier", "lighthouse", "harbour_crane", "net_loft", "fish_market", "puffer", "fishing_boat", "rowing_boat", "buoy", "angler", "crates", "barrels", "lobster_pots", "castle", "refuge_box", "withy", "seal"],
+	"Harbour": ["quay_wall", "pier", "lighthouse", "harbour_crane", "net_loft", "fish_market", "puffer", "fishing_boat", "rowing_boat", "buoy", "angler", "crates", "barrels", "lobster_pots", "container_ship", "tug", "quay_crane", "yard_crane", "reach_stacker", "box_stack", "box_lorry", "dock_office", "customs", "light_mast", "castle", "refuge_box", "withy", "seal"],
 	"Mountain": ["chalet", "alpine_church", "mountain_hut", "hay_barn", "cable_station", "summit_cross", "rocks"],
 	"Forest": ["sawmill", "burner", "bunkhouse", "cookhouse", "faller", "bear", "log_pile", "plank_stack", "stump", "tree6", "tree2", "deer", "fox"],
 	"Fair": ["garden_gate", "garden_palace", "garden_fountain", "pagoda", "peacock_theatre", "coaster", "dragon_boat", "parterre", "garden_lamp", "lantern_string", "gallopers", "helter_skelter", "big_wheel", "chair_o_planes", "swing_boats", "dodgems", "fair_organ", "coconut_shy", "hoopla", "shooting_gallery", "striker", "punch_and_judy", "toffee_stall", "showmans_engine", "living_wagon", "fair_arch", "fairy_lights", "marquee", "bunting", "tea_table", "balloon"],
@@ -28,6 +28,7 @@ const DRAWERS := {
 # other words that somebody might look for a thing by
 const WORDS := {
 	"tree0": "tree", "tree1": "tree", "tree2": "tree pine christmas", "tree3": "tree", "tree4": "tree", "tree5": "tree", "tree6": "tree pine christmas", "bush": "hedge shrub", "weeds": "grass plants flowers",
+	"container_ship": "boat cargo dock", "tug": "tugboat boat dock", "quay_crane": "ship to shore gantry dock", "yard_crane": "gantry boxes goods dock", "reach_stacker": "boxes goods forklift dock", "box_stack": "shipping boxes", "box_lorry": "truck shipping boxes", "dock_office": "building", "customs": "inspection border building", "light_mast": "floodlight lamp", 
 	"inn": "pub hotel", "church": "chapel", "phone_box": "kiosk red", "post_box": "letter mail", "platform_lamp": "light", "puffer": "ship boat", "hangar": "aeroplane shed", "rapide": "aeroplane plane", "tiger_moth": "aeroplane plane",
 	"autogiro": "helicopter", "broken_lorry": "truck", "lorry": "truck", "car": "automobile", "bicycle": "bike", "figure0": "man person worker", "figure1": "man person passenger", "figure2": "woman person", "telegraph": "wire post",
 	"colliery": "mine pit coal", "mill": "water wheel", "hoarding": "poster advert sign", "bench": "seat", "burner": "chimney", "angler": "fisherman fishing", "wedding": "bride church", "marquee": "fair show", "rocks": "stones boulders",

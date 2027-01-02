@@ -36,6 +36,7 @@ const CABS := {
 		"steam": [1.3, 350.0], "speed": [0.6214, 80.0], "brake": [90.0 / 21.0, 120.0],
 		"words": {"REGULATOR": "THROTTLE", "REVERSER": "REVERSE"}, "help": {"Regulator": "Throttle   Up / Down", "Reverser": "Reverse   Left / Right", "Brake": "Air brake   Space"}},
 	"shunter": {"wear": {"CabBlack": ["CabBlack", "6d746c"], "CabBrass": ["CabSteel", "a4a7a8"], "CabCopper": ["CabSteel", "77736d"], "CabWood": ["CabBlack", "1b1c1d"]}, "dials": "diesel", "help": DESK_HELP},
+	"port_diesel": {"wear": {"CabBlack": ["CabBlack", "5b6268"], "CabBrass": ["CabSteel", "a4a7a8"], "CabCopper": ["CabSteel", "77736d"], "CabWood": ["CabBlack", "1b1c1d"]}, "dials": "diesel", "help": DESK_HELP},
 	"railcar": {"wear": {"CabBlack": ["CabWood", "8a5a34"], "CabBrass": ["CabSteel", "c3c6c8"], "CabCopper": ["CabSteel", "a4a7a8"], "CabWood": ["CabBlack", "1d1e20"]}, "dials": "diesel", "help": DESK_HELP},
 }
 
