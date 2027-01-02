@@ -17,11 +17,20 @@ const KINDS := {
 	"platform_lamp": {"label": "Lamp", "group": "Railway", "box": [0.3, -0.3, 0.3], "lamps": [[0, 3.4, 0, 13.0, 7.0]]},
 	"water_tower": {"label": "Water tower", "group": "Railway", "box": [1.7, -1.7, 1.7], "flat": true},
 	"water_crane": {"label": "Water crane", "group": "Railway", "box": [0.8, -0.8, 0.0], "snap": 3.3, "reach": 2.0},
-	"colliery": {"label": "Colliery", "group": "Industry", "box": [9.0, -7.0, 0.0], "snap": 2.2, "role": "goods", "reach": 9.0, "makes": ["coal"], "wants": ["parcels"], "lamps": [[2, 3.4, 1.0, 10.0, 5.0]]},
-	"merchant": {"label": "Coal merchant", "group": "Industry", "box": [6.9, -5.0, 0.0], "snap": 2.2, "role": "goods", "reach": 7.0, "makes": [], "wants": ["coal", "stone"], "lamps": [[4, 2.6, 0.6, 8.0, 3.0]]},
+	"colliery": {"label": "Colliery", "group": "Industry", "box": [9.0, -7.0, 0.0], "snap": 2.2, "role": "goods", "reach": 9.0, "makes": ["coal"], "wants": ["parcels", "timber"], "lamps": [[2, 3.4, 1.0, 10.0, 5.0]]},
+	"merchant": {"label": "Coal merchant", "group": "Industry", "box": [6.9, -5.0, 0.0], "snap": 2.2, "role": "goods", "reach": 7.0, "makes": [], "wants": ["coal", "stone", "timber"], "lamps": [[4, 2.6, 0.6, 8.0, 3.0]]},
 	"creamery": {"label": "Creamery", "group": "Industry", "box": [7.2, -6.8, 0.0], "snap": 2.2, "role": "goods", "reach": 7.2, "makes": ["milk"], "wants": ["coal"], "lamps": [[0, 3.6, 0.8, 9.0, 4.0]]},
-	"goods_shed": {"label": "Goods shed", "group": "Industry", "box": [6.7, -6.8, 0.0], "snap": 2.2, "role": "goods", "reach": 6.7, "makes": ["parcels"], "wants": ["milk", "parcels"], "lamps": [[0, 3.8, 0.8, 9.0, 4.0]]},
+	"goods_shed": {"label": "Goods shed", "group": "Industry", "box": [6.7, -6.8, 0.0], "snap": 2.2, "role": "goods", "reach": 6.7, "makes": ["parcels"], "wants": ["milk", "parcels", "timber"], "lamps": [[0, 3.8, 0.8, 9.0, 4.0]]},
 	"mill": {"label": "Watermill", "group": "Industry", "box": [5.3, -6.3, 0.0], "snap": 2.2, "role": "goods", "reach": 6.0, "makes": ["parcels"], "wants": ["parcels"], "lamps": [[0, 4.2, 0.8, 9.0, 4.0]]},
+	"sawmill": {"label": "Sawmill", "group": "Forest", "box": [16.9, -4.8, 6.6], "snap": 8.1, "role": "goods", "reach": 14.0, "makes": ["timber"], "wants": [], "lamps": [[-7, 5.2, 1.0, 11.0, 5.0], [-2, 5.2, 1.0, 11.0, 5.0], [8, 4.0, 6.0, 10.0, 3.0]]},
+	"burner": {"label": "Sawdust burner", "group": "Forest", "box": [4.0, -4.0, 4.0], "flat": true, "lamps": [[0, 10.6, 0, 12.0, 5.0], [0, 1.2, 4.6, 6.0, 3.0]]},
+	"bunkhouse": {"label": "Bunkhouse", "group": "Forest", "box": [5.0, -2.1, 3.3], "flat": true, "lamps": [[-1.1, 1.8, 2.6, 7.0, 1.8]]},
+	"cookhouse": {"label": "Cookhouse", "group": "Forest", "box": [5.2, -2.4, 5.8], "flat": true, "lamps": [[-0.2, 1.8, 2.9, 8.0, 2.2]]},
+	"faller": {"label": "Loggers at work", "group": "Forest", "model": "stump", "box": [1.9, -1.9, 1.9]},
+	"bear": {"label": "Bear", "group": "Forest", "box": [1.4, -0.6, 0.6]},
+	"log_pile": {"label": "Pile of logs", "group": "Forest", "box": [4.0, -2.7, 2.7]},
+	"plank_stack": {"label": "Stack of planks", "group": "Forest", "box": [2.5, -1.1, 1.1]},
+	"stump": {"label": "Stump", "group": "Forest", "box": [0.8, -0.8, 0.8]},
 	"crusher": {"label": "Stone mill", "group": "Industry", "box": [10.6, -12.6, 0.0], "snap": 2.2, "role": "goods", "reach": 7.0, "makes": ["stone"], "wants": ["coal"], "lamps": [[-4, 3.4, 1.0, 10.0, 5.0], [2, 3.4, 1.0, 10.0, 5.0]]},
 	"stone_shed": {"label": "Masons' shed", "group": "Industry", "box": [8.7, -3.0, 3.8], "flat": true, "lamps": [[0, 2.4, 2.0, 10.0, 3.0]]},
 	"stone_stack": {"label": "Granite blocks", "group": "Industry", "box": [2.0, -0.7, 1.4]},
@@ -95,6 +104,7 @@ const KINDS := {
 	"tree3": {"label": "Birch", "group": "Country", "box": [0.9, -0.9, 0.9], "many": true},
 	"tree4": {"label": "Poplar", "group": "Country", "box": [1.0, -1.0, 1.0], "many": true},
 	"tree5": {"label": "Willow", "group": "Country", "box": [1.3, -1.3, 1.3], "many": true},
+	"tree6": {"label": "Spruce", "group": "Country", "box": [1.0, -1.0, 1.0], "many": true},
 	"weeds": {"label": "Weeds", "group": "Country", "box": [0.9, -0.5, 0.5], "many": true},
 	"bush": {"label": "Bush", "group": "Country", "box": [1.0, -0.8, 0.8], "many": true},
 	"cow": {"label": "Cow", "group": "Country", "box": [0.7, -0.4, 0.4]},
@@ -134,7 +144,7 @@ var loading := false
 
 func setup(g) -> void:
 	game = g
-	for k in ["tree0", "tree1", "tree2", "tree3", "tree4", "tree5", "bush", "weeds"]:
+	for k in ["tree0", "tree1", "tree2", "tree3", "tree4", "tree5", "tree6", "bush", "weeds"]:
 		var n := Node3D.new()
 		add_child(n)
 		groves[k] = n
@@ -217,7 +227,7 @@ func refresh() -> void:
 # --- trees and buildings ------------------------------------------------------
 
 ## How far the branches reach, and how high.
-const SPREAD := {"tree0": [4.6, 11.7], "tree1": [4.8, 7.8], "tree2": [3.0, 13.5], "tree3": [3.4, 10.0], "tree4": [3.3, 20.5], "tree5": [3.7, 7.3]}
+const SPREAD := {"tree0": [4.6, 11.7], "tree1": [4.8, 7.8], "tree2": [3.0, 13.5], "tree3": [3.4, 10.0], "tree4": [3.3, 20.5], "tree5": [3.7, 7.3], "tree6": [2.9, 16.5]}
 var heights := {}             # kind -> how tall it stands
 
 
@@ -668,6 +678,8 @@ func fits(kind: String, at: Vector2, turn: float) -> String:
 		return "It needs deeper water"
 	if KINDS[kind].has("over"):
 		return ""
+	if game.loggers.near_rails(at, minf(maxf(b[0], b[2]), 4.0) + 1.0):
+		return "The loggers' railway is in the way"
 	if game.quarrymen.near_rails(at, minf(maxf(b[0], b[2]), 4.0) + 0.8):
 		return "The quarry's own railway is in the way"
 	if SPREAD.has(kind):

@@ -74,6 +74,13 @@ North of the airfield is Cragwell, a granite quarry cut in galleries, with a flo
 goes round by itself and tips them into the crushing mill, and two wagons balance each other on a rope up the ramp. Crews carry the stone from
 under the mill to the city. Click the quarrymen's hut for the hooter, and stand back. **Tables > Quarry** joins it on to a layout that has the airfield.
 
+## The forest
+
+North of Elderwick is Pineholt, where the line goes off through the spruces, past a loggers' camp and a sawmill, and comes back to where it left.
+The loggers have a railway of their own: a geared engine brings the logs down from the hills over timber trestles and rolls them into the mill
+pond, and a man with a pole sends them up to the saw. Crews carry the sawn timber to the colliery, the merchant and the goods shed. Click the men
+with the long saw, and stand back; try the mill, the cookhouse and whoever is in the bushes as well. **Tables > Forest** joins it on to Elderwick.
+
 ## Looking after the line
 
 Trains wear the track, some places sooner than others, and worn track rocks what goes over it. In time a gang turns out with a hand
@@ -143,6 +150,7 @@ hard into the buffer stops. The limits are the constants at the top of `scripts/
     python tools/build_models.py    # vehicles, buildings, trees; also writes tools/models.blend
     python tools/instruments.py     # gauge faces and brass plate
     python tools/water.py           # the splash
+    python tools/timber.py          # the saw and the falling tree, made from nothing
     python tools/diesel.py          # the diesels, made from nothing, and the railcar's recorded horn (needs ffmpeg)
     python tools/audio.py           # sounds, from the recordings in tools/recordings (needs ffmpeg)
     python tools/build_layout.py    # track, terrain, ballast, grass

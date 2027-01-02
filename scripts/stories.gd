@@ -8,6 +8,7 @@ const CAST := {
 	"angler": [Vector3(0, 1.0, 0.3), 1.6], "wedding": [Vector3(0, 1.4, 0.4), 3.0], "broken_lorry": [Vector3(0.6, 1.2, 0), 2.6],
 	"harbour_crane": [Vector3(0, 4.2, 0), 3.4], "fishing_boat": [Vector3(0, 1.8, 0), 3.4], "puffer": [Vector3(0, 2.2, 0), 5.5],
 	"summit_cross": [Vector3(0, 1.6, 0), 3.2], "castle": [Vector3(0, 5.0, 0), 7.5], "refuge_box": [Vector3(0, 4.6, 0), 2.6], "seal": [Vector3(0, 0.4, 0), 1.5], "balloon": [Vector3(0, 9.0, 0), 6.0], "workshop": [Vector3(0, 1.4, 0), 4.5], "autogiro": [Vector3(0, 2.2, 0), 4.0], "rapide": [Vector3(0, 2.0, 0), 5.5], "tiger_moth": [Vector3(0, 1.8, 0), 4.0], "alpine_church": [Vector3(-1.5, 5.5, 0), 5.0], "mountain_hut": [Vector3(0, 2.4, 0), 3.6], "buoy": [Vector3(0, 0.8, 0), 1.5],
+	"faller": [Vector3(0, 2.0, 0), 3.4], "cookhouse": [Vector3(0, 2.2, 1.0), 4.0], "sawmill": [Vector3(-1, 5.0, 1.0), 9.0], "bear": [Vector3(0, 1.1, 0), 1.9],
 	"caban": [Vector3(0, 2.2, 0), 3.6], "crusher": [Vector3(-2, 8.0, -5.0), 9.0],
 	"terminus": [Vector3(0, 14.0, 4.5), 9.0], "bandstand": [Vector3(0, 2.2, 0), 3.4], "phone_box": [Vector3(0, 1.3, 0), 1.3], "scarecrow": [Vector3(0, 1.3, 0), 1.5],
 }
@@ -184,6 +185,112 @@ func _click_mountain_hut(a: Dictionary) -> void:
 		for n in call:
 			_after(a, 0.1 + n[0] + echo * 1.7, func(): _blast(a, n[2], n[1] * 0.62, -3.0 - echo * 10.0))
 	_after(a, 9.0, func(): a.t = -1.0)
+
+
+## Two men with a long saw at the foot of a tall fir. Down it comes, and by and by another has grown there.
+const DOWN := 5.0                         # when it starts to go, and when it is cleared away
+const GONE := 22.0
+
+func _set_faller(a: Dictionary) -> void:
+	a.hinge = Node3D.new()
+	a.node.add_child(a.hinge)
+	a.hinge.position = Vector3(0.35, 0.76, 0)
+	a.tree = game._put("tree6", Vector3(-0.35, 0.0, 0), 0.0, a.hinge)
+	a.men = []
+	for s in [-1.0, 1.0]:
+		a.men.append(game._put("railwayman", Vector3(-0.5, 0, 1.75 * s), PI / 2.0 * s, a.node))
+	a.saw = Node3D.new()
+	a.node.add_child(a.saw)
+	game._box(a.saw, Vector3(-0.5, 1.0, 0), Vector3(0.16, 0.03, 2.9), "Steel")
+	a.due = 200.0
+
+
+func _click_faller(a: Dictionary) -> void:
+	_after(a, DOWN - 0.9, func(): _sound(a, "tree_fall", 6.0, 1.0, Vector3(3, 3, 0)))
+	_after(a, DOWN + 3.1, func():
+		_sound(a, "crash", -2.0, 0.55, Vector3(8, 1, 0))
+		for k in 26:
+			var x := randf_range(2, 17)
+			game.plume.puff(a.node.to_global(Vector3(x, 0.6, randf_range(-1.5, 1.5))), Vector3(randf_range(-1, 1), randf_range(0.8, 3.0), randf_range(-3, 3)), 2.2, 0.5, 1.4, 0.0, 0.4, 0.0))
+
+
+func _run_faller(a: Dictionary, delta: float) -> void:
+	a.due -= delta
+	if a.due < 0.0 and a.t < 0.0:
+		a.due = randf_range(180.0, 340.0)
+		a.t = 0.0
+		_click_faller(a)
+	var t: float = a.t
+	var fall: float = clampf((t - DOWN) / 3.1, 0.0, 1.0)
+	fall = pow(fall, 2.6)
+	var bounce := 0.05 * sin(clampf((t - DOWN - 3.1) / 0.5, 0.0, 1.0) * PI)
+	a.hinge.rotation.z = -(PI / 2.0 - 0.05) * fall + bounce
+	var size := 1.15
+	if t > GONE:
+		size *= lerpf(0.05, 1.0, smoothstep(GONE + 1.0, GONE + 26.0, t))
+		a.hinge.rotation.z = 0.0
+	elif t > GONE - 2.0:
+		size *= maxf(0.02, (GONE - t) / 2.0)
+	a.tree.scale = Vector3.ONE * size
+	var back: float = smoothstep(DOWN - 1.4, DOWN, t) * (1.0 - smoothstep(GONE + 20.0, GONE + 26.0, t))      # they stand well clear
+	var busy: bool = back < 0.01
+	var pull: float = 0.28 * sin(a.time * (4.4 if t >= 0.0 else 2.6)) if busy and (t >= 0.0 or sin(a.time * 0.21) > -0.3) else 0.0
+	a.saw.position.z = pull
+	a.saw.visible = back < 0.5
+	for k in 2:
+		var s := -1.0 if k == 0 else 1.0
+		a.men[k].position = Vector3(-0.5 - 3.0 * back, 0, s * (1.75 + 1.5 * back))
+		a.men[k].position.y = game.land.at(a.men[k].global_position.x, a.men[k].global_position.z) - a.node.global_position.y
+		a.men[k].rotation.x = 0.0 if not busy else 0.16 + pull * s * 0.4
+	if t > GONE + 27.0:
+		a.t = -1.0
+
+
+## Dinner: the cook swings on the triangle.
+func _click_cookhouse(a: Dictionary) -> void:
+	for k in 14:
+		_after(a, 0.15 * k, func(): _sound(a, "hammer_%d" % (k % 3), -4.0, 2.3 + 0.15 * (k % 2), Vector3(1.8, 1.6, 3.5)))
+	_after(a, 4.0, func(): a.t = -1.0)
+
+
+func _set_cookhouse(a: Dictionary) -> void:
+	a.iron = a.node.find_child("Triangle*", true, false)
+	game._put("figure0", Vector3(1.0, 0, 4.3), 0.6, a.node)
+
+
+func _run_cookhouse(a: Dictionary, delta: float) -> void:
+	if a.iron:
+		a.iron.rotation.z = 0.3 * sin(a.time * 9.0) * exp(-maxf(0.0, a.t - 2.1) * 1.6) if a.t >= 0.0 else 0.02 * sin(a.time)
+	if randf() < delta * 1.6:
+		game.plume.puff(a.node.to_global(Vector3(3.95, 5.1, 0)), Vector3(0.2, 1.9, 0.1), 3.6, 0.3, 0.9, 0.1, 0.4, 0.6)
+
+
+func _click_sawmill(a: Dictionary) -> void:
+	game.loggers.whistle()
+	_after(a, 5.0, func(): a.t = -1.0)
+
+
+## He noses about in the bushes, and if he hears anybody he stands up to see who it is.
+func _set_bear(a: Dictionary) -> void:
+	a.body = a.node.find_child("Body*", true, false)
+	a.head = a.node.find_child("Head*", true, false)
+	a.arms = a.node.find_children("Arm*", "MeshInstance3D", true, false)
+	a.was = a.body.position
+
+
+func _click_bear(a: Dictionary) -> void:
+	_sound(a, "spade_1", -6.0, 0.6)
+	_after(a, 7.0, func(): a.t = -1.0)
+
+
+func _run_bear(a: Dictionary, _delta: float) -> void:
+	var up: float = smoothstep(0.0, 1.1, a.t) * (1.0 - smoothstep(5.2, 6.4, a.t)) if a.t >= 0.0 else 0.0
+	a.body.rotation.z = 1.3 * up
+	a.body.position = a.was + Vector3(0.0, 0.1, 0) * up
+	for i in 2:
+		a.arms[i].rotation.z = (-0.75 + 0.06 * sin(a.time * 1.7 + i * 2.0)) * up
+	a.head.rotation.z = lerpf(-0.55 - 0.18 * sin(a.time * 2.3) * (1.0 if sin(a.time * 0.37) > 0.0 else 0.0), -1.0 + 0.1 * sin(a.time * 5.0), up)
+	a.head.rotation.y = lerpf(0.3 * sin(a.time * 0.5), 0.7 * sin(a.time * 1.6), up)
 
 
 ## The hooter on the quarrymen's hut, and then a blast.

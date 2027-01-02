@@ -107,12 +107,19 @@ func build_ui(ui: Control) -> void:
 	col.add_child(shelf)
 	tabs = HBoxContainer.new()
 	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
-	tabs.add_theme_constant_override("separation", 8)
+	tabs.add_theme_constant_override("separation", 5)
 	col.add_child(tabs)
-	for row in [["Track", "track", ""], ["Railway", "place", "Railway"], ["Industry", "place", "Industry"], ["Village", "place", "Village"], ["Harbour", "place", "Harbour"], ["Mountain", "place", "Mountain"], ["Airfield", "place", "Airfield"], ["Country", "place", "Country"], ["Roads", "road", ""], ["Land", "land", ""], ["Tables", "table", ""], ["Remove", "remove", ""]]:
-		game._plate(tabs, row[0], func(): pick(row[1], row[2]), 114)
-	game._plate(tabs, "Undo", undo, 104)
-	game._plate(tabs, "New", _ask_new, 104)
+	for row in [["Track", "track", ""], ["Railway", "place", "Railway"], ["Industry", "place", "Industry"], ["Village", "place", "Village"], ["Harbour", "place", "Harbour"], ["Mountain", "place", "Mountain"], ["Airfield", "place", "Airfield"], ["Forest", "place", "Forest"], ["Country", "place", "Country"], ["Roads", "road", ""], ["Land", "land", ""], ["Tables", "table", ""], ["Remove", "remove", ""]]:
+		game._plate(tabs, row[0], func(): pick(row[1], row[2]), 70)
+	game._plate(tabs, "Undo", undo, 60)
+	game._plate(tabs, "New", _ask_new, 60)
+	for plate in tabs.get_children():        # there are a good many of them: closer set, to go on a narrow screen
+		plate.add_theme_font_size_override("font_size", 17)
+		for look in ["normal", "hover", "pressed", "focus"]:
+			var box: StyleBox = plate.get_theme_stylebox(look).duplicate()
+			box.content_margin_left = 11.0
+			box.content_margin_right = 11.0
+			plate.add_theme_stylebox_override(look, box)
 
 
 func pick(what: String, group := "") -> void:
@@ -155,7 +162,7 @@ func pick(what: String, group := "") -> void:
 		s.value_changed.connect(func(v): brush_size = v)
 		shelf.add_child(s)
 	elif what == "table":
-		for row in [["fields", "Fields"], ["hills", "Hills"], ["lake", "Lake"], ["valley", "Valley"], ["harbour", "Harbour"], ["city", "City"], ["mountain", "Mountain"], ["airfield", "Airfield"], ["quarry", "Quarry"], ["coast", "Coast"], ["deep", "Cut one deeper"], ["away", "Take one away"]]:
+		for row in [["fields", "Fields"], ["hills", "Hills"], ["lake", "Lake"], ["valley", "Valley"], ["harbour", "Harbour"], ["city", "City"], ["mountain", "Mountain"], ["airfield", "Airfield"], ["quarry", "Quarry"], ["forest", "Forest"], ["coast", "Coast"], ["deep", "Cut one deeper"], ["away", "Take one away"]]:
 			game._plate(shelf, row[1], func(): _choose_land(row[0]), 190 if row[0] in ["away", "deep"] else 120)
 		style = "fields"
 		game.set_view(0)
@@ -177,6 +184,10 @@ func _choose_land(what: String) -> void:
 		return
 	if what == "airfield":
 		game.add_airfield()
+		_show_places()
+		return
+	if what == "forest":
+		game.add_forest()
 		_show_places()
 		return
 	if what == "quarry":

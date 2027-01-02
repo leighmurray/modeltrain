@@ -194,7 +194,7 @@ var echoed := false                      # the recorded echo has been set going
 
 
 func _ready() -> void:
-	for id in ["simmer", "jet", "roar", "run_5", "run_10", "rolling", "brakes", "scrape", "whistle_hold", "horn_low", "horn_two", "horn_tail", "gardner_idle", "gardner_run", "gardner_pull", "aec_idle", "aec_run", "aec_pull", "clunk", "notch", "chime", "aero", "grind", "band", "telephone", "grip", "drawer_open", "drawer_shut", "digging", "turntable", "rain", "wind", "thunder", "guard_whistle", "door", "pry", "coal", "crate", "splash", "offer", "refuse", "crash", "buffers_0", "buffers_1", "impact_0", "impact_1", "impact_2"]:
+	for id in ["simmer", "jet", "roar", "run_5", "run_10", "rolling", "brakes", "scrape", "whistle_hold", "horn_low", "horn_two", "horn_tail", "saw_cut", "tree_fall", "gardner_idle", "gardner_run", "gardner_pull", "aec_idle", "aec_run", "aec_pull", "clunk", "notch", "chime", "aero", "grind", "band", "telephone", "grip", "drawer_open", "drawer_shut", "digging", "turntable", "rain", "wind", "thunder", "guard_whistle", "door", "pry", "coal", "crate", "splash", "offer", "refuse", "crash", "buffers_0", "buffers_1", "impact_0", "impact_1", "impact_2"]:
 		bank[id] = load(AUDIO + id + ".wav")
 	for i in 4:
 		for l in ["slow", "mid"]:

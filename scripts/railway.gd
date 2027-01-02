@@ -446,7 +446,7 @@ func rerail(pace := 0.0) -> Array:
 				trains.erase(t)
 				for c in t.cars:
 					c.train = null
-		var back: Array = rows.filter(func(row): return row[0].wrecked)
+		var back: Array = rows.filter(func(row): return row[0].wrecked or row[0].train == null)
 		if back.is_empty():
 			continue
 		for row in back:

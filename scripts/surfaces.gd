@@ -57,6 +57,8 @@ const TABLE := {
 	"SealPale": ["5d5447", 0.35, 0.0, {}], "SealDark": ["2b2824", 0.35, 0.0, {}], "Granite": ["7d7466", 0.92, 0.0, {"grime": 0.5}],
 	"QuarryStone": ["565c62", 0.92, 0.0, {"grime": 0.45}], "DryStone": ["8d9195", 0.92, 0.0, {"map": "stone", "tile": 4.0, "grime": 0.5, "normal_depth": 1.5}],
 	"Corrugated": ["8d9698", 0.62, 0.15, {"grime": 0.6, "rust": 0.34}], "RoofIron": ["6f6a66", 0.7, 0.1, {"grime": 0.6, "rust": 0.5}], "RustPaint": ["5d4a3e", 0.7, 0.1, {"grime": 0.5, "rust": 0.45}],
+	"Scorched": ["2a211c", 0.75, 0.1, {"grime": 0.5, "rust": 0.36}],
+	"BearFur": ["3a2415", 1.0, 0.0, {"grime": 0.45, "specular": 0.05}], "BearDark": ["1d120b", 1.0, 0.0, {"grime": 0.3, "specular": 0.05}], "BearSnout": ["4a3322", 0.95, 0.0, {}],
 	"Ash": ["2b2a29", 0.95, 0.0, {"grime": 0.4}],
 	"AwningBlue": ["2f4a74", 0.85, 0.0, {}],
 	"Fleece": ["a99d84", 1.0, 0.0, {}],

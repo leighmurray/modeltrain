@@ -5,6 +5,7 @@ extends Node3D
 
 const Harbour = preload("res://scripts/harbour.gd")
 const Mountain = preload("res://scripts/mountain.gd")
+const Forest = preload("res://scripts/forest.gd")
 const Quarry = preload("res://scripts/quarry.gd")
 const Coast = preload("res://scripts/coast.gd")
 const Tunnels = preload("res://scripts/tunnels.gd")
@@ -90,6 +91,15 @@ func fit(m: ShaderMaterial) -> void:
 		if b in boards and deep[b].size() > 2 and deep[b][2] == "quarry":
 			pit = Vector4(rect(b).position.x, rect(b).position.y, rect(b).end.x, rect(b).end.y)
 	m.set_shader_parameter("pit", pit)
+	var wood := Vector4.ZERO
+	for b in deep:
+		if b in boards and deep[b].size() > 2 and deep[b][2] == "forest":
+			wood = Vector4(rect(b).position.x, rect(b).position.y, rect(b).end.x, rect(b).end.y)
+			if not b + Vector2i.LEFT in boards:
+				wood.x -= 20.0             # it only fades where another table begins
+			if not b + Vector2i.UP in boards:
+				wood.y -= 20.0
+	m.set_shader_parameter("wood", wood)
 	m.set_shader_parameter("pools", where.size())
 	where.resize(9)
 	level.resize(9)
@@ -257,6 +267,9 @@ func change(all: Array, fresh := Vector2i(99, 99), style := "") -> void:
 func _shape_table(b: Vector2i, style: String) -> void:
 	if style == "coast":
 		Coast.shape(self, b)
+		return
+	if style == "forest":
+		Forest.shape(self, b)
 		return
 	if style == "quarry":
 		Quarry.shape(self, b)

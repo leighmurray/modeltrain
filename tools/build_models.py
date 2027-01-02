@@ -1134,7 +1134,20 @@ def tree(c, seed, height, spread, trunk, kind, far=1):
                 side = Vector((r.gauss(0, 1), r.gauss(0, 1), r.uniform(-.1, .5))).normalized()
                 limb(base, dd * rise + side * spread, length * r.uniform(.52, .74), rad * .55, depth + 1)
 
-    if kind == "conifer":
+    if kind == "spruce":  # whorls of boughs that droop and lift again at their ends, close together at a pointed top
+        for k in range(6):
+            p.tube("Bark", [(0, 0, -.4 + k * height / 6), (0, 0, -.35 + (k + 1) * height / 6)], .02 + .24 * (1 - k / 6) ** 1.1, 7)
+        rows = 30
+        for k in range(rows):
+            f = (k + r.uniform(-.2, .2)) / rows
+            z = height * (.10 + .895 * f)
+            reach = spread * (1 - f) ** .8 * r.uniform(.8, 1.12) + .1
+            for j in range(9 if f < .8 else 5):
+                a = r.uniform(0, TAU)
+                for m in range(1, 6):
+                    q = reach * m / 5
+                    tips.append((Vector((q * math.cos(a), q * math.sin(a), z - q * .42 + .07 * q * q + r.gauss(0, .04))), 4))
+    elif kind == "conifer":
         p.tube("Bark", [(0, 0, -.3), (.05, 0, height * .5), (0, .05, height)], .19, 8)
         for k in range(46):
             f = k / 46
@@ -1156,21 +1169,27 @@ def tree(c, seed, height, spread, trunk, kind, far=1):
                     z = q.z - m * max(q.z - .9, .3) / 7 * r.uniform(.7, 1.0)
                     tips.append((Vector((q.x, q.y, z)) + out * m + Vector((r.gauss(0, .05), r.gauss(0, .05), 0)), 4))
     t = bmesh.new()
-    n = {"conifer": 5600, "willow": 5200, "birch": 2300}.get(kind, 3800)
-    sz = {"conifer": .15, "willow": .15, "birch": .17, "poplar": .19}.get(kind, .225)
+    n = {"conifer": 5600, "spruce": 5600, "willow": 5200, "birch": 2300}.get(kind, 3800)
+    sz = {"conifer": .15, "spruce": .16, "willow": .15, "birch": .17, "poplar": .19}.get(kind, .225)
     top = max(q.z for q, _ in tips)
     sz *= far ** .5 * (1.08 if far > 1 else 1)
     for _ in range(n // far):
         q, _d = r.choice(tips)
-        j = {"conifer": .15, "willow": .12, "birch": .3, "poplar": .26}.get(kind, .42)
+        j = {"conifer": .15, "spruce": .12, "willow": .12, "birch": .3, "poplar": .26}.get(kind, .42)
         o = q + Vector((r.gauss(0, j), r.gauss(0, j), r.gauss(0, j * .7)))
         u = Vector((r.gauss(0, 1), r.gauss(0, 1), r.gauss(0, .6))).normalized()
         w = u.cross(Vector((r.gauss(0, 1), r.gauss(0, 1), r.gauss(0, 1)))).normalized()
         a, b = sz * r.uniform(.6, 1.3), sz * r.uniform(.5, 1)
         nn = u.cross(w) * a * .3
+        if kind == "spruce":  # a spray of needles, long and narrow, lying out along its bough and hanging a little
+            out = math.atan2(q.y, q.x) + r.gauss(0, .55)
+            u = Vector((math.cos(out), math.sin(out), r.gauss(-.28, .22))).normalized()
+            w = u.cross(Vector((r.gauss(0, .5), r.gauss(0, .5), 1))).normalized()
+            a, b = a * 1.9, b * .55
+            nn = Vector((0, 0, -b * .5))
         v = [t.verts.new(o + e) for e in (u * -a, w * -b + nn, u * a, w * b + nn)]
         t.faces.new(v)
-    p.take(t, "Conifer" if kind == "conifer" else "Leaves", True, False, 180)
+    p.take(t, "Conifer" if kind in ("conifer", "spruce") else "Leaves", True, False, 180)
     p.done()
 
 
@@ -6417,6 +6436,14 @@ def m_tree4_far(c):
     tree(c, 15, 17.0, .2, .26, "poplar", 6)
 
 
+def m_tree6(c):  # spruce, as it grows in a forest
+    tree(c, 33, 16.5, 2.7, .2, "spruce")
+
+
+def m_tree6_far(c):
+    tree(c, 33, 16.5, 2.7, .2, "spruce", 6)
+
+
 def m_tree5_far(c):
     tree(c, 21, 8.5, 1.25, .36, "willow", 6)
 
@@ -7291,6 +7318,561 @@ def m_stone_wagon(c):
     rubble(p, random.Random(17), -L + .17, L - .17, -W + .17, W - .17, 2.1, .42, 330, .08, .18)
     p.done()
     for i, x in enumerate((1.43, -1.43)):
+        wheelset(c, f"Axle{i}", x, .53, 8, "Wheel")
+
+
+# --- the forest --------------------------------------------------------------
+# The loggers' railway is three feet between the rails, 1.05 cm here, so its rails are .525 either side.
+
+def log_(p, a, b, r, seed=0, bark="Bark"):
+    """A felled trunk from a to b, a little crooked, its sawn ends pale."""
+    k = random.Random(seed)
+    a, b = Vector(a), Vector(b)
+    d = (b - a).normalized()
+    side = d.cross(Vector((0, 0, 1)) if abs(d.z) < .9 else Vector((1, 0, 0))).normalized()
+    up = side.cross(d)
+    n = 5
+    pts = [a + (b - a) * i / n + side * k.uniform(-.05, .05) * r * 2 + up * k.uniform(-.05, .05) * r * 2 for i in range(n + 1)]
+    p.tube(bark, [q.to_tuple() for q in pts], r, 11)
+    for q, s in ((pts[0], -1), (pts[-1], 1)):
+        t = bmesh.new()
+        ring = [t.verts.new(q + d * s * .012 + (side * math.cos(TAU * i / 11) + up * math.sin(TAU * i / 11)) * r * .9) for i in range(11)]
+        t.faces.new(ring if s > 0 else ring[::-1])
+        p.take(t, "Wood", False, True)
+
+
+def truck(c, name, x, parent=None, r=.38, half=.525, gears=False):
+    """Two axles in a frame that turns under what it carries."""
+    o = Part(c, name, (x, 0, r), parent)
+    for s in (-1, 1):
+        y = s * .74
+        o.box("Iron", -.98, .98, *sorted((y - .05, y + .05)), .10, .2, .01)
+        o.box("Iron", -.85, .85, *sorted((y - .04, y + .04)), -.18, -.1, .01)
+        for d in (-.55, .55):
+            o.box("Iron", d - .13, d + .13, *sorted((y - .07, y + .09)), -.15, .16, .02)
+        for d in (-.14, 0, .14):
+            o.cyl("Iron", (d, y, 0), .055, .22, seg=8)
+    o.box("Iron", -.2, .2, -.78, .78, .12, .26, .02)
+    if gears:                                       # the bevel gears are on the outside, on the shaft's side
+        for d in (-.55, .55):
+            o.lathe("Steel", (d, -.86, 0), [(0, -.05), (.33, -.05), (.3, .03), (.1, .06), (0, .06)], "y", 26, 30)
+    b = o.done()
+    for i, d in enumerate((.55, -.55)):
+        small_wheels(c, f"{name}Axle{i}", d, r, b, half)
+        bpy.data.objects[f"{name}Axle{i}"].location.z = 0
+    return b
+
+
+def m_log_engine(c):
+    """A two-truck Shay, after Cass and the West Side Lumber Company's: the boiler set over to the left to make room for three upright
+    cylinders on the right, which turn a shaft along the outside of all the wheels."""
+    p = Part(c, "Body")
+    B, Z, L = .2, 2.0, .58                                    # boiler: how far over, how high, how thick
+    for s in (-1, 1):
+        p.box("Black", -4.0, 3.9, *sorted((s * .42, s * .56)), .82, 1.12, .015)
+        p.box("Wood", *sorted((s * 4.0 - .05, s * 4.15 - .05)), -1.25, 1.25, .62, 1.0, .03)
+        p.box("Iron", *sorted((s * 4.1, s * 4.4)), -.12, .12, .66, .86, .03)
+        p.tube("Steel", [(s * 4.12, .8, .95), (s * 4.25, .8, 1.3), (s * 4.25, 1.15, 1.3)], .025, 5)
+    p.box("Black", -4.0, 3.95, -1.18, 1.18, 1.1, 1.17, .01)
+    # boiler, smokebox, and a wide spark-arresting chimney
+    p.cyl("Black", (1.25, B, Z), L, 3.5, "x", seg=36, bevel=.015)
+    for x in (.2, 1.1, 2.0):
+        p.cyl("Steel", (x, B, Z), L + .012, .05, "x", seg=36)
+    p.cyl("SmokeboxBlack", (3.25, B, Z), L + .02, .75, "x", seg=36, bevel=.015)
+    p.lathe("SmokeboxBlack", (3.62, B, Z), [(.57, 0), (.5, .05), (.35, .09), (0, .11)], "x", 32)
+    for a in span(0, TAU, TAU / 14)[:-1]:
+        p.ball("SmokeboxBlack", (3.66, B + .5 * math.cos(a), Z + .5 * math.sin(a)), .024, sub=1)
+    p.box("SmokeboxBlack", 2.95, 3.55, B - .4, B + .4, 1.15, 1.6, .04)
+    p.lathe("SmokeboxBlack", (3.25, B, Z + L - .05), [(.3, 0), (.22, .08), (.19, .2), (.19, .5), (.46, .95), (.5, 1.05), (.5, 1.15), (.34, 1.38), (.27, 1.4), (.25, 1.3), (0, 1.3)], "z", 30, 35)
+    for x, r, h in ((2.25, .27, .5), (1.05, .3, .62)):         # sand, and steam
+        p.lathe("Black", (x, B, Z + L - .06), [(r + .1, 0), (r, .1), (r, h * .7), (r * .75, h * .92), (0, h)], "z", 28, 55)
+    p.lathe("Brass", (.35, B, Z + L - .03), [(.07, 0), (.07, .2), (.13, .25), (.2, .5), (.22, .52), (0, .6)], "z", 20)          # bell
+    p.tube("Steel", [(.35, B - .24, Z + L), (.35, B - .24, 3.06), (.35, B + .24, 3.06), (.35, B + .24, Z + L)], .03, 6)
+    p.cyl("Brass", (.72, B, 2.85), .05, .42, seg=10)
+    p.box("SmokeboxBlack", 3.5, 3.82, B - .17, B + .17, Z + .62, Z + .66, .01)
+    p.cyl("SmokeboxBlack", (3.68, B, Z + .85), .2, .3, "x", seg=20, bevel=.02)
+    p.cyl("Lamp", (3.835, B, Z + .85), .15, .02, "x", seg=20)
+    p.tube("Steel", [(-.1, B + .7, Z + .25), (3.3, B + .7, Z + .25)], .025, 6)
+    # the three cylinders, standing up against the side of the boiler
+    for i, x in enumerate((.95, .42, -.11)):
+        p.cyl("Black", (x, -.86, 2.12), .21, .62, seg=20, bevel=.02)
+        for z in (1.79, 2.45):
+            p.cyl("Steel", (x, -.86, z), .235, .05, seg=20)
+        p.cyl("Black", (x + .02, -.62, 2.2), .12, .5, seg=12)
+        for s in (-1, 1):
+            p.box("Steel", x + s * .16 - .03, x + s * .16 + .03, -.92, -.8, .8, 1.8, .005)
+        p.tube("Copper", [(x, -.72, 2.42), (x, -.5, 2.66), (x, B - .3, 2.58)], .035, 6)
+    p.box("Black", -.42, 1.26, -1.1, -.62, .46, .58, .01)
+    p.box("Black", -.42, 1.26, -.72, -.58, .5, 2.2, .01)
+    # cab and bunker
+    C0, C1 = -2.3, -.5
+    for s in (-1, 1):
+        y = s * 1.18
+        p.box("Paint", C0, C1, *sorted((y, y - s * .05)), 1.15, 2.1, .008)
+        for x in (C0 + .05, -1.4, C1 - .05):
+            p.box("Paint", x - .05, x + .05, *sorted((y, y - s * .05)), 2.05, 3.05, .005)
+        p.box("Paint", C0, C1, *sorted((y, y - s * .05)), 2.95, 3.12, .005)
+        p.box("Cream", C0 + .55, C1 - .5, *sorted((y, y + s * .008)), 1.45, 1.8, .003)
+        p.text("Black", "3", ((C0 + C1) / 2, y + s * .012, 1.62), .24, s)
+        p.tube("Brass", [(C0 - .06, y, 1.25), (C0 - .06, y, 2.5)], .02, 5)
+    p.box("Paint", C1 - .05, C1, -1.18, 1.18, 1.15, 1.6, .008)
+    p.box("Paint", C1 - .05, C1, -1.18, 1.18, 2.75, 3.12, .008)
+    roof = [(1.34 * math.sin(a), 3.0 + .3 * math.cos(a * 1.15)) for a in span(-1.35, 1.35, .15)]
+    p.prism("Black", roof + [(y, z - .06) for y, z in reversed(roof)], C0 - .28, C1 + .25, "x", 0, 60)
+    p.cyl("Black", (-.75, B, 1.95), .5, .55, "x", seg=24)
+    p.box("Paint", -3.95, -2.42, -1.15, 1.15, 1.17, 2.15, .03)
+    for s in (-1, 1):
+        p.text("Lining", "PINEHOLT", (-3.18, s * 1.158, 1.68), .2, s)
+        p.tube("Brass", [(-3.95, s * 1.15, 2.18), (-2.42, s * 1.15, 2.18)], .022, 5)
+    k = random.Random(5)
+    for i in range(46):                                       # it burns what the mill cannot use
+        a = (k.uniform(-3.75, -3.0), k.uniform(-.95, .95), k.uniform(2.0, 2.55))
+        p.box("Wood", a[0], a[0] + .62, a[1], a[1] + .13, a[2], a[2] + .12, .01)
+    o = p.done()
+    for i, x in enumerate((2.75, -2.75)):
+        truck(c, f"Truck{i}", x, None, .38, .525, True)
+    q = Part(c, "Shaft", (0, -.93, .38))                      # cranks in the middle, and a shaft to either end
+    q.cyl("Steel", (0, 0, 0), .045, 7.0, "x", seg=10)
+    for x in (-3.2, -2.1, 2.1, 3.2):
+        q.lathe("Steel", (x, 0, 0), [(0, -.06), (.07, -.06), (.17, .05), (0, .05)], "x", 16, 30)
+    for x in (-1.3, 1.9):
+        q.box("Steel", x - .14, x + .14, -.09, .09, -.05, .05, .01)
+        q.box("Steel", x - .14, x + .14, -.05, .05, -.09, .09, .01)
+    for i, x in enumerate((.95, .42, -.11)):
+        a = TAU * i / 3
+        for s in (-1, 1):
+            w = [(-.14 * math.sin(a) * g + .07 * h * math.cos(a), .14 * math.cos(a) * g + .07 * h * math.sin(a)) for g, h in ((-.5, -1), (-.5, 1), (1.5, 1), (1.5, -1))]
+            q.prism("Steel", w, x + s * .09 - .025, x + s * .09 + .025)
+        q.cyl("Steel", (x, -.14 * math.sin(a), .14 * math.cos(a)), .06, .2, "x", seg=10)
+        q.cyl("Steel", (x, 0, 0), .2, .05, "x", seg=18)
+    q.done()
+    for i, x in enumerate((.95, .42, -.11)):
+        q = Part(c, f"Piston{i}", (x, -.93, .38))
+        q.box("Steel", -.035, .035, -.045, .045, 0, 1.0, .01)
+        q.cyl("Steel", (0, 0, 1.25), .035, .55, seg=8)
+        q.done()
+
+
+def m_log_car(c):
+    """A skeleton log car: one stout beam, a bunk over each truck, and the load held on by chains."""
+    p = Part(c, "Body")
+    p.box("Sleeper", -3.1, 3.1, -.17, .17, .74, 1.02, .02)
+    for s in (-1, 1):
+        p.box("Sleeper", *sorted((s * 2.2 - .16, s * 2.2 + .16)), -1.2, 1.2, 1.0, 1.24, .02)
+        p.box("Iron", *sorted((s * 2.2 - .17, s * 2.2 + .17)), -1.2, 1.2, 1.24, 1.27, .003)
+        for y in (-1.1, 1.1):
+            p.prism("Iron", [(y - .1, 1.26), (y + .1, 1.26), (y + (.1 if y > 0 else -.1), 1.55)], s * 2.2 - .08, s * 2.2 + .08)
+        p.box("Iron", *sorted((s * 3.1, s * 3.5)), -.09, .09, .78, .94, .03)
+        p.cyl("Iron", (s * 2.2 + .35, .3, 1.15), .025, .7, seg=6)
+        p.lathe("Iron", (s * 2.2 + .35, .3, 1.5), [(.15, -.02), (.18, 0), (.15, .02), (.13, 0), (.15, -.02)], "z", 14)
+    p.done()
+    for i, x in enumerate((2.2, -2.2)):
+        truck(c, f"Truck{i}", x)
+    q = Part(c, "Load")
+    for i, (y, z, r) in enumerate(((-.68, 1.68, .41), (.1, 1.66, .39), (.82, 1.62, .34), (-.3, 2.3, .36), (.44, 2.26, .35))):
+        log_(q, (-3.55 + .12 * i, y, z), (3.6 - .1 * ((i * 3) % 5), y, z), r, i)
+    for s in (-1, 1):
+        q.tube("Iron", [(s * 1.6, -1.15, 1.3), (s * 1.6, -1.12, 1.8), (s * 1.6, -.7, 2.52), (s * 1.6, -.1, 2.68), (s * 1.6, .55, 2.62), (s * 1.6, 1.1, 2.0), (s * 1.6, 1.15, 1.3)], .03, 5)
+    q.done()
+
+
+def m_log(c):
+    p = Part(c, "Log")
+    log_(p, (-3.55, 0, 0), (3.55, 0, 0), .4, 3)
+    p.done()
+
+
+def m_log_pile(c):
+    p = Part(c, "Pile")
+    k = 0
+    for row, n in enumerate((6, 5, 4, 2)):
+        for i in range(n):
+            k += 1
+            y = (i - (n - 1) / 2) * .84 + .1 * math.sin(k * 3)
+            log_(p, (-3.5 + .35 * math.sin(k * 7), y, .4 + row * .72), (3.5 + .35 * math.cos(k * 5), y, .4 + row * .72), .33 + .07 * math.sin(k * 2.3), k)
+    p.done()
+
+
+def boards_(p, x0, x1, y0, y1, z0, rows, seed):
+    """Sawn planks stacked to dry, with laths between."""
+    k = random.Random(seed)
+    for r in range(rows):
+        z = z0 + r * .19
+        for x in (x0 + .3, (x0 + x1) / 2, x1 - .3):
+            p.box("WoodGrey", x - .05, x + .05, y0, y1, z, z + .05, 0)
+        n = max(2, int((y1 - y0) / .3))
+        for i in range(n):
+            a = y0 + (y1 - y0) * i / n
+            p.box("Wood", x0 + k.uniform(-.08, .08), x1 + k.uniform(-.08, .08), a + .012, a + (y1 - y0) / n - .012, z + .05, z + .19, .005)
+
+
+def m_plank_stack(c):
+    p = Part(c, "Stack")
+    for x in (-1.7, 0, 1.7):
+        p.box("Sleeper", x - .12, x + .12, -1.0, 1.0, -.1, .22, .01)
+    boards_(p, -2.3, 2.3, -.95, .95, .22, 10, 3)
+    p.done()
+
+
+def m_stump(c):
+    p = Part(c, "Stump")
+    k = random.Random(8)
+    prof = [(.95, -.3), (.72, .05), (.56, .3), (.5, .75)]
+    p.lathe("Bark", (0, 0, 0), prof + [(0, .76)], "z", 15, 40)
+    p.cyl("Wood", (0, 0, .765), .47, .02, seg=15)
+    for i in range(5):
+        a = TAU * i / 5 + k.uniform(-.3, .3)
+        p.tube("Bark", [(.45 * math.cos(a), .45 * math.sin(a), .35), (.95 * math.cos(a), .95 * math.sin(a), .0), (1.3 * math.cos(a), 1.3 * math.sin(a), -.2)], .16, 6)
+    for i in range(14):                                       # chips
+        a, d = k.uniform(0, TAU), k.uniform(.8, 1.7)
+        p.box("Wood", d * math.cos(a), d * math.cos(a) + .16, d * math.sin(a), d * math.sin(a) + .08, .0, .05, 0)
+    p.done()
+
+
+def board_wall(p, mat, x0, x1, y, z0, z1, axis="y", seed=0, out=-1):
+    """Upright boards with a batten over every joint. `out` is the way it faces."""
+    k = random.Random(seed)
+    n = max(3, int((x1 - x0) / .42))
+    w = (x1 - x0) / n
+    for i in range(n):
+        a = x0 + i * w
+        d = k.uniform(0, .025)
+        u, v = sorted((y - out * .06, y + out * d))
+        e, f = sorted((y, y + out * .05))
+        if axis == "y":
+            p.box(mat, a + .006, a + w - .006, u, v, z0, z1 + k.uniform(-.03, .03), 0)
+            p.box(mat, a - .035, a + .035, e, f, z0, z1, 0)
+        else:
+            p.box(mat, u, v, a + .006, a + w - .006, z0, z1 + k.uniform(-.03, .03), 0)
+            p.box(mat, e, f, a - .035, a + .035, z0, z1, 0)
+
+
+def m_sawmill(c):
+    """After the mills at Tigerton, Clearwater and on countless log ponds: logs ride up a wet slide out of the water into the end of an
+    upper floor, go to and fro past the saw, and come out as planks on the dock in front."""
+    p = Part(c, "Mill")
+    X, D, F, E, R = 11.0, 4.2, 2.3, 6.4, 2.6                 # half length, half depth, floor, eaves, rise of the roof
+    M = "BarnRed"
+    for x in span(-X + .2, X - .2, (2 * X - .4) / 8):          # it stands on posts, on a bank of stones
+        for y in (-D + .15, 0, D - .15):
+            p.box("Sleeper", x - .16, x + .16, y - .16, y + .16, -1.6, F, .02)
+        p.tube("Sleeper", [(x, -D + .15, .2), (x, 0, F - .2)], .07, 5)
+    p.box("WoodGrey", -X - .1, X + .1, -D - .1, D + .1, F - .22, F, .01)
+    board_wall(p, M, -X, X, D, F, E, "y", 2, 1)
+    board_wall(p, M, 1.5, X, -D, F, E, "y", 3, -1)             # the front is open where the saw is
+    board_wall(p, M, -X, 1.5, -D, E - .9, E, "y", 4, -1)
+    for x in (-X + .15, -6.9, -2.7, 1.4):
+        p.box("Wood", x - .14, x + .14, -D - .02, -D + .26, F, E, .01)
+    board_wall(p, M, -D, D, X, F, E, "x", 5, 1)
+    board_wall(p, M, -D, -1.1, -X, F, E, "x", 6, -1)           # and there is a hole in the end for the logs
+    board_wall(p, M, 1.1, D, -X, F, E, "x", 7, -1)
+    board_wall(p, M, -1.1, 1.1, -X, F + 2.5, E, "x", 8, -1)
+    for s in (-1, 1):
+        gable(p, M, s * (X - .05), 0, D, E, R * .98)
+    sheet_roof(p, "RoofIron", -X, X, 0, D, E, R, .5)
+    board_wall(p, M, -4.5, 4.5, -1.25, E + 1.7, E + 3.1, "y", 9, -1)       # a lantern along the ridge, to let out dust and steam
+    board_wall(p, M, -4.5, 4.5, 1.25, E + 1.7, E + 3.1, "y", 10, 1)
+    for s in (-1, 1):
+        gable(p, M, s * 4.45, 0, 1.25, E + 1.7, 2.1)
+        for x in span(-3.6, 3.6, 1.8):
+            sash(p, x, E + 2.55, s * 1.3, .7, .55, s)
+    sheet_roof(p, "RoofIron", -4.5, 4.5, 0, 1.25, E + 3.1, .8, .3)
+    for x in (3.0, 5.4, 7.8, 10.0):
+        sash(p, x, 4.9, -D - .06, .8, 1.1)
+    for x in span(-9, 9, 3):
+        sash(p, x, 4.9, D + .06, .8, 1.1, 1)
+    for y in (-2.4, 2.4):
+        p.box("Interior", X + .04, X + .06, y - .5, y + .5, 4.2, 5.4, 0)
+    p.box("White", 2.2, 10.4, -D - .15, -D - .08, 5.62, 6.3, .01)
+    p.text("Black", "PINEHOLT SAWMILL", (6.3, -D - .16, 5.96), .42, -1)
+    # inside, where it can be seen: rails for the carriage, the saw bench and its belt
+    p.box("WoodGrey", -X + .2, 1.2, .4, .46, F, E, 0)
+    for y in (-2.9, -2.1):
+        p.box("Steel", -10.5, 1.0, y - .04, y + .04, F, F + .1, 0)
+    p.box("Sleeper", -5.4, -3.6, -1.75, -.5, F, F + .75, .02)
+    p.tube("Leather", [(-4.5, -.9, F + .9), (-3.2, .2, E - .4)], .09, 4)
+    p.cyl("Iron", (-4.5, -1.0, F + .9), .3, .22, "y", seg=18)
+    # the dock, at the height of a wagon's floor, and planks on it
+    p.box("WoodGrey", 1.8, X + 5.6, -D - 2.3, -D - .05, 1.12, 1.3, .01)
+    for x in span(2.1, X + 5.3, 2.2):
+        for y in (-D - 2.1, -D - .3):
+            p.box("Sleeper", x - .12, x + .12, y - .12, y + .12, -.6, 1.12, .01)
+    for i, x in enumerate((3.0, 7.0, 12.0)):
+        boards_(p, x, x + 3.2, -D - 2.0, -D - .9, 1.3, (5, 8, 6)[i], 20 + i)
+    p.prism("WoodGrey", [(1.8, 1.25), (1.8, 1.1), (.0, -.2), (-.2, -.1)], -D - 1.6, -D - .6, "y")
+    door(p, 4.2, -D - .06, 2.3, .5, 2.0)
+    # boiler house at the far end, with two iron chimneys held by wires
+    p.box("Brick", X + .1, X + 5.1, -2.2, 3.4, -.8, 3.6, .03)
+    sheet_roof(p, "RoofIron", X + .1, X + 5.1, .6, 2.8, 3.6, 1.3, .25)
+    for x in (X + .2, X + 5.0):
+        gable(p, "Brick", x, .6, 2.8, 3.6, 1.25, .08)
+    p.box("Interior", X + 2.0, X + 3.6, -2.24, -2.18, 0, 2.3, 0)
+    sash(p, X + 4.35, 2.2, -2.24, .5, .9)
+    for x in (X + 1.6, X + 3.4):
+        p.lathe("Scorched", (x, 1.4, 3.6), [(.42, 0), (.42, 9.2), (.5, 9.25), (.5, 9.5), (.36, 9.5), (.34, 8.0), (0, 8.0)], "z", 20, 40)
+        for z in (6.4, 9.2, 11.8):
+            p.cyl("Iron", (x, 1.4, z), .46, .08, seg=20)
+        for a in (.4, 2.6, 4.5):
+            p.tube("Steel", [(x, 1.4, 11.8), (x + 2.2 * math.cos(a), 1.4 + 1.9 * math.sin(a), 4.1)], .012, 3)
+    # the slide, out of the pond and in at the end
+    a, b = (-X - 10.2, -1.9), (-X + .6, F + .3)
+    k = (b[1] - a[1]) / (b[0] - a[0])
+    for y0, y1, h in ((-.95, .95, 0), (-1.05, -.8, .55), (.8, 1.05, .55)):
+        p.prism("WoodGrey", [(a[0], a[1] - .15), (b[0], b[1] - .15), (b[0], b[1] + h), (a[0], a[1] + h)], y0, y1, "y")
+    for y in (-.06, .06):
+        p.tube("Iron", [(a[0], y, a[1] + .04), (b[0], y, b[1] + .04)], .035, 4)
+    for x in span(a[0] + 2.4, -X - .8, 2.3):
+        z = a[1] + k * (x - a[0])
+        for s in (-1, 1):
+            p.tube("Sleeper", [(x, s * .9, z - .1), (x, s * 1.35, -2.6)], .13, 6)
+        p.box("Sleeper", x - .1, x + .1, -1.2, 1.2, z - .32, z - .12, .01)
+    p.box("WoodGrey", a[0] + 2.5, -X - .1, -1.95, -1.1, 1.0, 1.1, .005)                    # a plank for the man with the pole
+    for x in span(a[0] + 2.8, -X - .4, 2.6):
+        p.box("Sleeper", x - .09, x + .09, -1.9, -1.72, -2.6, 1.0, .01)
+    p.done()
+    q = Part(c, "Saw", (-4.5, -1.95, F + .95))
+    q.cyl("Steel", (0, 0, 0), 1.0, .035, "y", seg=48)
+    for i in range(36):
+        a = TAU * i / 36
+        q.box("Steel", 1.0 * math.cos(a) - .05, 1.0 * math.cos(a) + .05, -.02, .02, 1.0 * math.sin(a) - .05, 1.0 * math.sin(a) + .05, 0)
+    q.cyl("Iron", (0, 0, 0), .2, .09, "y", seg=14)
+    q.done()
+    q = Part(c, "Carriage", (-4.5, -2.5, F + .1))
+    q.box("WoodGrey", -2.6, 2.6, -.5, .45, .12, .3, .01)
+    for x in (-2.1, 2.1):
+        q.cyl("Iron", (x, -.4, .1), .12, .06, "y", seg=12)
+        q.cyl("Iron", (x, .4, .1), .12, .06, "y", seg=12)
+        q.box("Iron", x - .08, x + .08, -.5, -.38, .3, 1.15, .01)
+    log_(q, (-3.1, .05, .7), (3.1, .05, .7), .38, 31)
+    q.done()
+
+
+def m_burner(c):
+    """A wigwam burner, for the sawdust and slabs: riveted plates in a tall cone, rusty, with a dome of wire netting."""
+    p = Part(c, "Burner")
+    H, a, b = 9.5, 3.7, 1.55
+    p.lathe("Scorched", (0, 0, 0), [(a, -.6), (a, 0), (b, H), (b - .08, H), (a - .1, 0), (0, .02)], "z", 32, 20)
+    for z in (1.9, 3.8, 5.7, 7.6):
+        r = a + (b - a) * z / H
+        p.lathe("Scorched", (0, 0, z), [(r, -.06), (r + .05, -.05), (r + .04, .05), (r - .02, .06)], "z", 32)
+    for i in range(16):
+        e = TAU * i / 16
+        p.tube("Scorched", [(a * 1.005 * math.cos(e), a * 1.005 * math.sin(e), 0), (b * 1.01 * math.cos(e), b * 1.01 * math.sin(e), H)], .045, 4)
+    p.ball("Interior", (0, 0, H - .75), b * .9, (1, 1, .4), 2)                                # the glow of it, through the netting
+    for i in range(12):
+        e = TAU * i / 12
+        p.tube("Iron", [(b * math.cos(t) * math.cos(e), b * math.cos(t) * math.sin(e), H + 1.25 * math.sin(t)) for t in span(0, PI / 2, PI / 12)], .03, 4)
+    for t in (.3, .6, .9, 1.2):
+        r = b * math.cos(t)
+        p.tube("Iron", [(r * math.cos(e), r * math.sin(e), H + 1.25 * math.sin(t)) for e in span(0, TAU, TAU / 24)], .022, 4)
+    p.box("Interior", -.7, .7, -a - .02, -a + .5, 0, 1.5, 0)
+    p.box("Iron", -.95, -.7, -a - .14, -a + .4, 0, 1.7, .02)
+    p.box("Iron", .7, .95, -a - .14, -a + .4, 0, 1.7, .02)
+    # the trough that brings the waste over from the mill
+    p.prism("WoodGrey", [(-9.0, 4.6), (-2.0, 6.0), (-2.0, 6.25), (-9.0, 4.85)], -.4, .4, "y")
+    for x, z in ((-8.5, 4.6), (-5.2, 5.3)):
+        for s in (-1, 1):
+            p.tube("Sleeper", [(x, s * .35, z), (x, s * .8, -.4)], .09, 5)
+        p.tube("Sleeper", [(x, -.7, .6), (x, .45, z - .5)], .05, 4)
+    p.done()
+
+
+def m_donkey(c):
+    """A steam donkey, after the Willamette and Empire engines: an upright boiler and a pair of winding drums on a sled of two great logs,
+    so that it could drag itself through the woods."""
+    p = Part(c, "Sled")
+    for y in (-1.15, 1.15):
+        log_(p, (-4.4, y, .3), (4.4, y, .3), .42, 4 if y > 0 else 9)
+    for x in (-3.9, -1.0, 1.3, 3.9):
+        p.box("Sleeper", x - .2, x + .2, -1.5, 1.5, .55, .85, .02)
+    p.box("WoodGrey", -4.0, -.2, -1.4, 1.4, .85, .93, .01)
+    p.lathe("Scorched", (-2.3, 0, .9), [(.98, 0), (.98, 3.1), (.9, 3.2), (.42, 4.0), (.42, 5.3), (.5, 5.35), (.5, 5.5), (.36, 5.5), (.34, 4.6), (0, 4.6)], "z", 30, 35)
+    for z in (1.1, 2.4, 3.85):
+        p.cyl("Iron", (-2.3, 0, z), 1.01, .09, seg=30)
+        p.rivets("Iron", [(-2.3 + 1.01 * math.cos(e), 1.01 * math.sin(e), z + .12) for e in span(0, TAU, TAU / 20)[:-1]], (0, 0, 1), .025)
+    p.box("Interior", -3.34, -3.2, -.35, .35, 1.2, 1.8, 0)
+    p.cyl("Brass", (-2.3, -1.0, 3.2), .15, .06, "y", seg=16)
+    p.tube("Steel", [(-1.75, -.7, 4.2), (-1.3, -1.15, 3.9), (-.6, -1.25, 1.6)], .06, 7)
+    p.cyl("Brass", (-2.0, .6, 4.45), .05, .5, seg=8)
+    for s in (-1, 1):
+        y = s * 1.25
+        p.box("Iron", -.6, 3.7, *sorted((y - .1, y + .1)), .85, 1.15, .02)
+        p.cyl("Black", (-.1, y, 1.45), .26, .9, "x", seg=18, bevel=.02)
+        for x in (1.3, 2.9):
+            p.box("Iron", x - .2, x + .2, *sorted((y - .11, y + .11)), 1.1, 1.75, .03)
+    p.tube("Iron", [(-1.5, 1.0, 3.3), (1.0, 1.25, 1.1)], .05, 6)
+    p.tube("Steel", [(2.1, -.7, .9), (2.0, -.72, 2.6)], .035, 5)
+    p.tube("Steel", [(2.1, -.35, .9), (2.15, -.35, 2.5)], .035, 5)
+    k = random.Random(4)
+    for i in range(30):
+        x, y = k.uniform(-4.0, -3.5), k.uniform(-1.2, .9)
+        p.box("Wood", x, x + .5, y, y + .14, .93 + .13 * (i % 5), 1.05 + .13 * (i % 5), .01)
+    p.done()
+    for i, (x, r) in enumerate(((1.3, .62), (2.9, .5))):
+        q = Part(c, f"Drum{i}", (x, 0, 1.55))
+        q.cyl("Rope", (0, 0, 0), r * .72, 1.7, "y", seg=20)
+        for s in (-1, 1):
+            q.lathe("Iron", (0, s * .92, 0), [(0, -.06), (r, -.06), (r, .06), (0, .06)], "y", 28, 30)
+            for a in span(0, TAU, TAU / 6)[:-1]:
+                q.tube("Steel", [(0, s * 1.0, 0), (r * .9 * math.cos(a), s * 1.0, r * .9 * math.sin(a))], .035, 4)
+        q.done()
+
+
+SPAR = 25.0
+
+
+def m_spar(c):
+    """A spar tree: the tallest fir on the hill, its top and branches cut off by a climber, held upright by wires, with the blocks the
+    hauling ropes run through."""
+    p = Part(c, "Spar")
+    n = 9
+    pts = [(.12 * math.sin(i * 1.3), .1 * math.cos(i * 1.9), -.4 + (SPAR + .4) * i / n) for i in range(n + 1)]
+    for i in range(n):
+        p.tube("Bark", [pts[i], pts[i + 1]], .62 - .3 * i / n, 12)
+    p.cyl("Wood", (pts[-1][0], pts[-1][1], SPAR + .02), .3, .06, seg=12)
+    k = random.Random(11)
+    for i in range(26):                                       # stubs, where the branches were
+        z, a = k.uniform(6, SPAR - 1), k.uniform(0, TAU)
+        r = .6 - .3 * z / SPAR
+        p.tube("Bark", [(r * math.cos(a) * .8, r * math.sin(a) * .8, z), ((r + .16) * math.cos(a), (r + .16) * math.sin(a), z + .05)], .06, 5)
+    for z, w in ((SPAR - 1.0, .42), (SPAR - 2.6, .44), (SPAR - 8.0, .5)):
+        p.cyl("Iron", (0, 0, z), w, .3, seg=14)
+    for i in range(6):                                        # down to stumps all round
+        a = TAU * (i + .5) / 6
+        f = (17 * math.cos(a), 17 * math.sin(a), -.5)
+        p.tube("Steel", [(.3 * math.cos(a), .3 * math.sin(a), SPAR - 1.0), (8.5 * math.cos(a), 8.5 * math.sin(a), SPAR * .47), f], .028, 4)
+    for x, z in ((.75, SPAR - 2.9), (-.75, SPAR - 8.3)):
+        p.cyl("Iron", (x, 0, z), .42, .2, "y", seg=20, bevel=.03)
+        p.cyl("Steel", (x, 0, z), .14, .28, "y", seg=10)
+        p.box("Iron", x - .08, x + .08, -.14, .14, z, z + .55, .02)
+    p.done()
+
+
+def m_bunkhouse(c):
+    """Where the loggers sleep: a long hut of boards on skids, tarred roof, a stovepipe and washing on the porch."""
+    p = Part(c, "Hut")
+    W, D, H = 4.6, 1.9, 2.5
+    for y in (-1.3, 1.3):
+        log_(p, (-W - .3, y, .05), (W + .3, y, .05), .25, 3)
+    p.box("WoodGrey", -W, W, -D - 1.1, D, .28, .42, .01)
+    M = "WoodGrey"
+    board_wall(p, M, -W, W, -D, .4, H, "y", 1, -1)
+    board_wall(p, M, -W, W, D, .4, H, "y", 2, 1)
+    for s in (-1, 1):
+        board_wall(p, M, -D, D, s * W, .4, H, "x", 3 + s, s)
+        gable(p, M, s * (W - .05), 0, D, H, 1.3)
+    slates(p, -W, W, 0, D, H, 1.35, .35, "TarBoard")
+    for x in (-3.3, -1.1, 3.3):
+        sash(p, x, 1.65, -D - .06, .6, .75)
+    for x in (-3, 0, 3):
+        sash(p, x, 1.65, D + .06, .6, .75, 1)
+    door(p, 1.1, -D - .06, .42, .5, 1.8)
+    p.prism("TarBoard", [(-D - .1, 2.5), (-D - 1.35, 2.15), (-D - 1.35, 2.08), (-D - .1, 2.42)], -W - .1, W + .1)
+    for x in span(-W + .1, W - .1, (2 * W - .2) / 4):
+        p.box("Wood", x - .07, x + .07, -D - 1.1, -D - .96, .4, 2.15, .01)
+    p.tube("Rope", [(-W + .1, -D - 1.02, 1.9), (-3.4, -D - 1.02, 1.78), (-W + 2.3, -D - 1.02, 1.9)], .012, 3)
+    for i, x in enumerate((-4.1, -3.55, -3.0)):
+        p.box(("CoatRed", "Cream", "SlateBlue")[i], x - .2, x + .2, -D - 1.035, -D - 1.0, 1.15, 1.8, .01)
+    p.cyl("Iron", (2.4, .7, 3.9), .15, 1.9, seg=12)
+    p.lathe("Iron", (2.4, .7, 4.85), [(.26, 0), (.05, .2), (0, .2)], "z", 12)
+    p.box("Sleeper", -.5, .6, -D - .5, -D - .15, .42, .72, .02)
+    p.done()
+
+
+def m_cookhouse(c):
+    """The cookhouse, with its iron triangle to ring for dinner, and a long table outside."""
+    p = Part(c, "Hut")
+    W, D, H = 3.4, 2.1, 2.7
+    for k in range(9):                                        # built of logs, notched at the corners
+        z = .2 + k * .29
+        for y in (-D, D):
+            log_(p, (-W - .35, y, z), (W + .35, y, z), .16, k, "Log")
+        for x in (-W, W):
+            log_(p, (x, -D - .35, z + .14), (x, D + .35, z + .14), .16, k + 20, "Log")
+    for s in (-1, 1):
+        gable(p, "WoodGrey", s * W, 0, D + .1, H, 1.55, .08)
+    slates(p, -W, W, 0, D + .1, H, 1.6, .5, "WoodGrey")
+    p.box("Interior", -.6, .2, -D - .2, -D - .12, .2, 2.2, 0)
+    door(p, -.2, -D - .17, .2, .5, 1.95)
+    for x in (-2.1, 1.7):
+        sash(p, x, 1.6, -D - .18, .8, .8)
+        p.box("BoatBlue", x - .62, x - .42, -D - .22, -D - .16, 1.15, 2.05, .01)
+        p.box("BoatBlue", x + .42, x + .62, -D - .22, -D - .16, 1.15, 2.05, .01)
+    p.box("StoneWall", W + .1, W + 1.0, -.7, .7, -.5, 4.9, .05)
+    p.box("StoneWall", W + .02, W + 1.08, -.78, .78, 4.7, 4.95, .03)
+    for x in (-4.4, -2.6):                                    # table and benches
+        p.box("Wood", x - .07, x + .07, -D - 2.9, -D - 2.2, 0, .82, .01)
+    p.box("Wood", -5.0, -2.0, -D - 2.95, -D - 2.15, .8, .9, .01)
+    for y in (-D - 3.5, -D - 1.65):
+        p.box("Wood", -4.9, -2.1, y - .17, y + .17, .42, .5, .01)
+        for x in (-4.4, -2.6):
+            p.box("Wood", x - .05, x + .05, y - .14, y + .14, 0, .42, .01)
+    for i in range(6):
+        p.lathe("Porcelain", (-4.6 + i * .45, -D - 2.55 + .18 * (-1) ** i, .9), [(.06, 0), (.13, .03), (0, .012)], "z", 12)
+    p.box("Wood", 1.0, 1.14, -D - 1.5, -D - 1.36, 0, 2.5, .01)
+    p.box("Wood", 1.0, 2.1, -D - 1.5, -D - 1.36, 2.4, 2.54, .01)
+    p.done()
+    q = Part(c, "Triangle", (1.8, -D - 1.43, 2.4))
+    q.tube("Rope", [(0, 0, 0), (0, 0, -.35)], .015, 4)
+    q.tube("Steel", [(.0, 0, -.35), (-.42, 0, -1.08), (.42, 0, -1.08), (.06, 0, -.42)], .035, 6)
+    q.done()
+
+
+def m_bear(c):
+    """A brown bear on all fours: a hump over the shoulders, a low broad head with a dished face, darker legs and a shaggy coat.
+    The body turns at the hips and the arms at the shoulders, so that it can stand up."""
+    fur = lambda q: "BearDark" if q.z < -.42 else "BearFur"
+    h = Part(c, "Hind")
+    flesh(h, both((-.62, .26, .86, .31, .21, .36), (-.58, .29, .55, .2, .16, .24), (-.66, .3, .3, .14, .13, .2), (-.62, .3, .1, .19, .14, .1), (-.5, .3, .07, .16, .13, .07)),
+          lambda q: "BearDark" if q.z < .5 else "BearFur", .032, 1800, .03, 1)
+    for s in (-1, 1):
+        for j in (-1, 0, 1):
+            h.tube("Black", [(-.37, s * .3 + j * .07, .08), (-.29, s * .3 + j * .07, .03)], .018, 4)
+    h.done()
+    p = Part(c, "Body", (-.6, 0, .95))
+    flesh(p, [[(-.1, 0, 0, .36, .38, .4), (.35, 0, -.02, .42, .43, .45), (.85, 0, .05, .42, .42, .48), (1.12, 0, .1, .3, .36, .42)],
+              [(.85, 0, .4, .3, .24, .22), (1.3, 0, .26, .28, .28, .3)], [(-.45, 0, .1, .1, .08, .1)]], lambda q: "BearFur", .04, 3200, .05, 1)
+    b = p.done()
+    for s in (-1, 1):
+        a = Part(c, f"Arm{0 if s < 0 else 1}", (.95, s * .27, .1), b)
+        flesh(a, [[(0, 0, 0, .25, .17, .32), (.03, s * .04, -.35, .17, .14, .22), (.03, s * .05, -.68, .13, .12, .18), (.08, s * .05, -.95, .18, .14, .09)]], fur, .032, 1000, .03, 1)
+        for j in (-1, 0, 1):
+            a.tube("Black", [(.22, s * .05 + j * .07, -.96), (.32, s * .05 + j * .07, -1.02)], .018, 4)
+        a.done()
+    q = Part(c, "Head", (1.5, 0, .3), b)
+    flesh(q, [[(-.1, 0, -.02, .3, .29, .31), (.2, 0, .02, .27, .28, .26), (.34, 0, -.02, .2, .2, .19)], *both((.1, .22, .25, .05, .09, .1))], lambda q: "BearFur", .026, 2000, .025, 1)
+    flesh(q, [[(.42, 0, -.07, .16, .15, .14), (.66, 0, -.1, .12, .105, .1)]], lambda q: "BearSnout", .022, 500)
+    q.ball("Black", (.77, 0, -.05), .06, (.8, 1.1, .8), 2)
+    for s in (-1, 1):
+        q.ball("Black", (.43, s * .125, .09), .03, sub=2)
+    q.done()
+
+
+def m_timber_wagon(c):
+    """A bolster wagon, for long timber: no sides at all, a bolster near either end with iron stanchions, and the load chained down."""
+    L, W, Z = 3.05, 1.24, 1.36
+    p = Part(c, "Body")
+    chassis(p, L, (1.72, -1.72), "WagonGrey", False, False)
+    for i in range(20):
+        x = -L + .02 + i * (2 * L - .04) / 20
+        p.box("WoodGrey", x + .005, x + (2 * L - .04) / 20 - .005, -W + .03, W - .03, Z - .05, Z + .05, .004)
+    for s in (-1, 1):
+        p.box("WagonGrey", -L, L, *sorted((s * (W - .08), s * W)), Z - .28, Z + .07, .01)
+        p.box("Wood", *sorted((s * 1.95 - .13, s * 1.95 + .13)), -W + .02, W - .02, Z + .05, Z + .28, .015)
+        for y in (-1.12, 1.12):
+            p.box("Iron", s * 1.95 - .045, s * 1.95 + .045, y - .045, y + .045, Z, Z + 1.45, .01)
+            p.cyl("Iron", (s * 1.95, y, Z + 1.47), .07, .06, seg=10)
+        for x in (-2.6, -.9, .9, 2.6):
+            p.tube("Iron", [(x - .07, s * (W + .02), Z - .1), (x, s * (W + .06), Z - .19), (x + .07, s * (W + .02), Z - .1)], .018, 4)
+    lettering(p, [["PINEHOLT", 0, Z - .1, .2], ["10 Tons", 1.62, Z - .1, .12]], W + .005)
+    p.done()
+    q = Part(c, "Load")
+    boards_(q, -2.85, 2.85, -1.02, -.04, Z + .28, 6, 50)
+    boards_(q, -2.75, 2.9, .04, 1.02, Z + .28, 6, 51)
+    for x in (-.95, .95):
+        q.tube("Iron", [(x, -W, Z), (x, -1.05, Z + 1.0), (x, -.95, Z + 1.47), (x, .95, Z + 1.47), (x, 1.05, Z + 1.0), (x, W, Z)], .028, 4)
+    q.done()
+    for i, x in enumerate((1.72, -1.72)):
         wheelset(c, f"Axle{i}", x, .53, 8, "Wheel")
 
 

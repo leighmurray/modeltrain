@@ -47,6 +47,8 @@ const KINDS := {
 		"number": [-6.5, 2.435, 1.557, 0.0034], "solid": [[-8.3, 8.3, 1.55, 1.0, 3.95], [-8.2, 8.2, 1.10, 3.95, 4.5], [4.0, 7.2, 1.1, 0.02, 1.0], [-7.2, -4.0, 1.1, 0.02, 1.0]]},
 	"open_wagon": {"label": "Coal wagon", "front": 3.40, "rear": 3.40, "pivots": [1.576, -1.576], "axles": [1.576, -1.576], "half": 2.83, "mass": 9.0, "skin": "WagonGrey", "colour": "434f5a", "carries": "coal",
 		"number": [-1.62, 1.62, 1.325, 0.0075], "solid": [[-2.9, 2.9, 1.32, 1.0, 2.8], [-2.1, 2.1, 1.0, 0.02, 1.0]]},
+	"timber_wagon": {"label": "Timber wagon", "front": 3.62, "rear": 3.62, "pivots": [1.72, -1.72], "axles": [1.72, -1.72], "half": 3.05, "mass": 10.0, "skin": "WagonGrey", "colour": "3f4a44", "carries": "timber",
+		"number": [-1.75, 1.26, 1.25, 0.005], "solid": [[-3.1, 3.1, 1.27, 1.05, 1.5], [-2.9, 2.9, 1.1, 1.5, 2.8], [-2.2, 2.2, 1.0, 0.02, 1.05]]},
 	"stone_wagon": {"label": "Stone wagon", "front": 3.17, "rear": 3.17, "pivots": [1.43, -1.43], "axles": [1.43, -1.43], "half": 2.6, "mass": 12.0, "skin": "WagonGrey", "colour": "6a3f2a", "carries": "stone",
 		"number": [-1.6, 1.98, 1.325, 0.0055], "solid": [[-2.65, 2.65, 1.30, 1.0, 2.3], [-2.0, 2.0, 1.0, 0.02, 1.0]]},
 	"van": {"label": "Goods van", "front": 3.37, "rear": 3.37, "pivots": [1.55, -1.55], "axles": [1.55, -1.55], "half": 2.80, "mass": 12.0, "skin": "VanBrown", "colour": "8a4a36", "carries": "parcels",

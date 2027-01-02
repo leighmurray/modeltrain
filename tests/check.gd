@@ -16,7 +16,7 @@ func ok(good: bool, what: String) -> void:
 
 const Train = preload("res://scripts/train.gd")
 const Tunnels = preload("res://scripts/tunnels.gd")
-const TABLES := 8            # on the whole railway
+const TABLES := 9            # on the whole railway
 const TRAINS := 8             # four at work, and four standing by in the depot
 const TrackPlan = preload("res://scripts/track.gd")
 const DT := 1.0 / 60.0
@@ -1248,6 +1248,8 @@ func _initialize() -> void:
 		await _coast(m)
 	if half.is_empty() or half.has("airfield"):
 		await _airfield(m)
+	if half.is_empty() or half.has("forest"):
+		await _forest(m)
 	if half.is_empty() or half.has("quarry"):
 		await _quarry(m)
 	if half.is_empty() or half.has("mountain"):
@@ -1640,7 +1642,7 @@ func _stories(m) -> void:
 	for id in s.acts:
 		if not by.has(s.acts[id].kind):
 			by[s.acts[id].kind] = id
-	var due: Array = s.CAST.keys().filter(func(k): return not k in ["summit_cross", "alpine_church", "mountain_hut", "terminus", "bandstand", "rapide", "tiger_moth", "castle", "refuge_box", "seal", "balloon", "workshop", "autogiro", "caban", "crusher"])      # those are on other tables
+	var due: Array = s.CAST.keys().filter(func(k): return not k in ["summit_cross", "alpine_church", "mountain_hut", "terminus", "bandstand", "rapide", "tiger_moth", "castle", "refuge_box", "seal", "balloon", "workshop", "autogiro", "caban", "crusher", "sawmill", "cookhouse", "faller", "bear"])      # those are on other tables
 	ok(due.all(func(k): return by.has(k)), "all %d little scenes are out on the layout" % due.size())
 	var caught := []
 	for k in 2:
@@ -2114,6 +2116,104 @@ func _quarry(m) -> void:
 	m.start_again("elderwick")
 	q._look()
 	ok(q.train == null and not q.near_rails(Vector2(500, -93.8), 2.0), "nor anywhere else")
+
+
+## The forest: its line, the loggers' railway and all they do, and timber for the goods trains.
+func _forest(m) -> void:
+	m.start_again("harbour")
+	var l = m.loggers
+	var F = l.Forest
+	await _level_clear(m)
+	l._look()
+	ok(F.PLACE in m.land.boards and l.train != null and l.train.wagons.size() == 4 and l.train.trucks.size() == 10, "the loggers' train is at work, each car on two trucks")
+	# two ways round between the same two places, so that one train can go by the other
+	var a: Array = m.plan.nearest(Vector2(-30, F.LINE), 0.5)
+	var b: Array = m.plan.nearest(Vector2(-30, F.JOIN), 0.5)
+	ok(not a.is_empty() and not b.is_empty() and a[1] != b[1], "the line through the woods leaves Elderwick and comes back to it")
+	var t = l.train
+	var high := 0.0
+	var low := 0.0
+	var steep := 0.0
+	var inside := {}
+	for k in int(t.long * 2.0):
+		var s: Array = t.spot(k * 0.5)
+		var on: float = m.land.at(s[0].x, s[0].y)
+		high = maxf(high, on - s[2])
+		if F.off_gully(s[0]) > 9.0:
+			low = maxf(low, s[2] - on)
+		steep = maxf(steep, absf(t.spot(k * 0.5 + 0.5)[2] - s[2]) / 0.5)
+		var id: int = m.scenery.under(s[0], 0.9)
+		if id >= 0:
+			inside[m.scenery.items[id].kind] = true
+	ok(high < 0.1 and low < 0.9 and inside.is_empty(), "its track is never buried (%.2f) nor in the air (%.2f) but where there are trestles, and nothing stands on it %s" % [high, low, inside.keys()])
+	ok(steep < 0.1, "nor is it too steep for a geared engine (1 in %d)" % roundi(1.0 / steep))
+	var sunk: Array = m.scenery.items.values().filter(func(i): return m.land.table_at(Vector2(i.x, i.z)) == F.PLACE and i.kind != "sawmill" and i.kind != "rowing_boat" and m.scenery.place(i).origin.y < m.land.at(i.x, i.z) - 0.5).map(func(i): return i.kind)
+	ok(sunk.is_empty(), "nothing in the forest is buried %s" % [sunk])
+	var firs: int = m.scenery.items.values().filter(func(i): return i.kind == "tree6").size()
+	ok(firs > 350, "and it is a forest: %d spruces" % firs)
+	var loads := 0
+	var dumps := 0
+	var full: Array = l.load_of.map(func(w): return w.visible)
+	var dry := true
+	var sawn := 0
+	var was := -1.0
+	for i in 60 * 260:
+		l.glide(DT)
+		if i % 4 == 0:
+			l.run(4.0 * DT)
+			for k in 4:
+				if full[k] != l.load_of[k].visible:
+					full[k] = l.load_of[k].visible
+					loads += 1 if full[k] else 0
+					dumps += 0 if full[k] else 1
+			for p in l.pond:
+				dry = dry and m.land.at(p.at.x, p.at.y) < -0.3
+			if l.climbing < 0.0 and was >= 0.0:
+				sawn += 1
+			was = l.climbing
+	ok(loads >= 4 and dumps >= 4, "it goes round and round: %d cars loaded and %d emptied in four minutes" % [loads, dumps])
+	ok(dry and l.pond.size() > 4 and l.pond.size() <= l.MOST, "%d logs float in the pond, none of them up the bank" % l.pond.size())
+	ok(sawn >= 3, "and %d have gone up to the saw" % sawn)
+	# timber goes from the mill to whoever wants it
+	var j = m.jobs
+	var shunter = m.engines.filter(func(e): return e.number == 4)[0]
+	var mill: Dictionary = m.scenery.of("sawmill")[0]
+	var buyer: Dictionary = m.scenery.of("colliery")[0]
+	var cars: Array = shunter.train.cars.duplicate()
+	ok(cars.filter(func(c): return c.kind == "timber_wagon").size() == 2, "the shunter has two timber wagons")
+	var road: Array = m.plan.nearest(Vector2(-52, F.LINE + 0.1), 2.0)
+	lay(m, [[cars, road[1], 1 if m.plan.heading(road[1], road[2]).x > 0.0 else -1, road[2]]])
+	j.reset()
+	j.next_call = 99999.0
+	j.calls = [{"id": 5, "cargo": "timber", "from": mill.id, "to": buyer.id, "n": 2, "loaded": 0, "done": 0}]
+	m.crew.forget()
+	shunter.crew = true
+	var took := 0
+	for i in 60 * 900:
+		m.crew.run(DT)
+		m.railway.step(DT)
+		m._pose_all()
+		j.run(DT)
+		took = i / 60
+		if j.calls.is_empty():
+			break
+	ok(j.calls.is_empty(), "a crew carries two wagons of timber from the sawmill to the colliery, in %d s" % took)
+	# by itself, on to the first table
+	m.start_again("bare")
+	var boards: int = m.land.boards.size()
+	m.add_forest()
+	ok(m.land.boards.size() == boards, "where there is no line to join, no forest is added")
+	m.start_again("elderwick")
+	var before: int = m.scenery.items.size()
+	m.add_forest()
+	l._look()
+	ok(m.land.boards.size() == 2 and m.scenery.of("sawmill").size() == 1 and l.train != null and m.scenery.items.size() > before, "but it joins on to Elderwick by itself")
+	m.add_forest()
+	ok(m.land.boards.size() == 2, "and only once")
+	var saved = m.to_dict()
+	m.from_dict(saved)
+	l._look()
+	ok(m.scenery.of("sawmill").size() == 1 and l.train != null, "and is there again when the layout is loaded")
 
 
 ## The great station: four platforms that are all one place, and five trains that can find their way to it.
@@ -2770,8 +2870,10 @@ func _callout(m) -> void:
 	victim.cars[0].lift = 0.0
 	victim.cars[0].lift_from = victim.cars[0].body.global_transform
 	victim.cars[0].lift_wait = 1.0e9
-	for i in 60 * 52:
+	for i in 60 * 52:                        # with the others driven, or one of them rolls into it
+		m.crew.run(DT)
 		m.railway.step(DT)
+		m._pose_all()
 	ok(not victim.held and victim.cars[0].lift == 1.0, "no train is held for ever while it is put back")
 	m._pose_all()
 	m.railway._derail(crane.train, true, 60.0)

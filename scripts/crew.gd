@@ -831,6 +831,9 @@ func _plan(e, t, s: Dictionary, front: bool) -> Array:
 	if busy:
 		signals.drop(t)
 	var road: Array = signals.road(t, best, not busy)
+	# the breakdown train is called on past a signal, up to the wagons it has come for
+	if road[0] < INF and road[1] != null and road[1].engines().is_empty() and not game.upkeep.call_out(t).is_empty():
+		road = [INF, null]
 	if road[0] < INF:
 		if road[0] < may[0]:
 			may = [road[0], "signal", road[1]]

@@ -21,6 +21,7 @@ uniform vec4 pool_at[9];
 uniform float pool_y[9];
 uniform vec4 sands = vec4(0.0);      // the table with a tide
 uniform vec4 alps = vec4(0.0);       // the mountain table: darker rock, and snow on the heights all year
+uniform vec4 wood = vec4(0.0);       // the forest: dark earth and roots where it is steep, and moss over the stones
 uniform vec4 pit = vec4(0.0);        // the quarry: blue-grey granite, drilled and split, and the dust of it
 #include "res://shaders/clouds.gdshaderinc"
 varying vec3 wpos;
@@ -97,6 +98,12 @@ void fragment() {
 	float cold = dot(rock, vec3(0.33));
 	vec3 split = vec3(cold) * mix(vec3(0.52, 0.56, 0.62), vec3(0.98, 1.0, 1.04), smoothstep(0.3, 0.7, joints)) * (0.75 + 0.5 * n.g);
 	split = mix(split, split * vec3(1.12, 0.98, 0.84), smoothstep(0.66, 0.85, f.b + 0.25 * n.r - 0.1));
+	into = min(wpos.xz - wood.xy, wood.zw - wpos.xz);
+	float shady = wood.z > wood.x ? smoothstep(-2.0, 8.0, min(into.x, into.y)) : 0.0;
+	vec3 bank = mix(soil * vec3(0.50, 0.42, 0.34), pow(rock, vec3(1.3)) * vec3(0.42, 0.40, 0.36), smoothstep(0.58, 0.72, n.b));
+	bank = mix(bank, vec3(0.085, 0.115, 0.032) * (0.6 + 0.9 * f.g), smoothstep(0.42, 0.62, n.r * 0.6 + f.b * 0.4) * (1.0 - smoothstep(1.3, 2.4, slope)) * smoothstep(-0.3, 1.2, wpos.y));
+	stone = mix(stone, bank, shady);
+	c = mix(c, c * vec3(0.72, 0.66, 0.58), shady * (1.0 - turf) * (1.0 - smoothstep(0.25, 0.7, mask.b)));      // needles and wet earth under the trees
 	c = mix(c, vec3(dot(c, vec3(0.38))) * vec3(0.98, 1.0, 1.03), granite * smoothstep(0.3, 0.7, mask.b));
 	ALBEDO = mix(c, mix(mix(stone, gneiss, alpine), split, granite), k);
 	// mud darkens towards the water

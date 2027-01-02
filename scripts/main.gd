@@ -29,6 +29,8 @@ const Mountain = preload("res://scripts/mountain.gd")
 const Alpine = preload("res://scripts/alpine.gd")
 const Coast = preload("res://scripts/coast.gd")
 const Tide = preload("res://scripts/tide.gd")
+const Forest = preload("res://scripts/forest.gd")
+const Loggers = preload("res://scripts/loggers.gd")
 const Quarry = preload("res://scripts/quarry.gd")
 const Quarrymen = preload("res://scripts/quarrymen.gd")
 const Airfield = preload("res://scripts/airfield.gd")
@@ -88,6 +90,7 @@ var room: Room
 var alpine: Alpine
 var flying: Flying
 var quarrymen: Quarrymen
+var loggers: Loggers
 var tide: Tide
 var help_button: Button
 var tunnels: Tunnels
@@ -228,6 +231,9 @@ func _ready() -> void:
 	quarrymen = Quarrymen.new()
 	add_child(quarrymen)
 	quarrymen.setup(self)
+	loggers = Loggers.new()
+	add_child(loggers)
+	loggers.setup(self)
 	tide = Tide.new()
 	add_child(tide)
 	tide.setup(self)
@@ -467,6 +473,24 @@ func add_airfield() -> void:
 	changed()
 
 
+## The forest, north of Elderwick.
+func add_forest() -> void:
+	var why := Forest.why_not(self)
+	if why != "":
+		say(why)
+		sounds.touch("refuse")
+		return
+	land.hush = true
+	Forest.build(self)
+	Water.bring_cranes(self)
+	scenery.clear_trees()
+	crew.signals.plant([Forest.PLACE])
+	_show_all()
+	say("The forest has been joined on")
+	sounds.touch("hammer")
+	changed()
+
+
 ## The quarry, north of the airfield.
 func add_quarry() -> void:
 	var why := Quarry.why_not(self)
@@ -557,7 +581,7 @@ func _lay_out(which: String) -> void:
 	alpine.reset()
 	flying.reset()
 	quarrymen.reset()
-	quarrymen.reset()
+	loggers.reset()
 	tide.reset()
 	land.hush = true
 	var own := which != "bare"
@@ -620,6 +644,7 @@ func _lay_out(which: String) -> void:
 			Mountain.build(self)
 			Airfield.build(self)
 			Quarry.build(self)
+			Forest.build(self)
 			Coast.build(self)
 		Water.bring_cranes(self)
 		scenery.clear_trees()
@@ -754,6 +779,8 @@ func from_dict(d: Dictionary) -> void:
 	supply.reset()
 	alpine.reset()
 	flying.reset()
+	quarrymen.reset()
+	loggers.reset()
 	life.hour = d.get("hour", 9.0)
 	tilt_shift = d.get("tilt_shift", true)
 	motion = d.get("motion", 1 if d.get("stop_motion", true) else 0)
@@ -1447,6 +1474,7 @@ func _props(delta: float) -> void:
 	flying.run(delta)
 	tide.run(delta)
 	quarrymen.run(delta)
+	loggers.run(delta)
 	people.run(delta)
 	guards.run(delta)
 	jobs.run(delta)
@@ -1495,6 +1523,7 @@ func _process(delta: float) -> void:
 	weather.run(delta)
 	stories.smooth(delta)
 	quarrymen.glide(delta)
+	loggers.glide(delta)
 	_props(delta)
 	_show_way_back(delta)
 	_write_slip(delta)

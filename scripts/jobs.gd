@@ -4,7 +4,7 @@ extends Node3D
 const Scenery = preload("res://scripts/scenery.gd")
 const Vehicle = preload("res://scripts/vehicle.gd")
 const ALONG := 27.0           # how far past the dock a wagon of a standing train may be
-const CARGO := {"coal": "coal", "milk": "milk", "parcels": "parcels", "stone": "stone"}
+const CARGO := {"coal": "coal", "milk": "milk", "parcels": "parcels", "stone": "stone", "timber": "timber"}
 const CROWD := 10
 
 var game
@@ -103,7 +103,7 @@ func title(id: int) -> String:
 func at(v, i: Dictionary) -> bool:
 	var p: Vector3 = v.body.global_position
 	var q: Vector2 = game.scenery.local(i, Vector2(p.x, p.z))
-	return absf(q.x) < Scenery.KINDS[i.kind].reach + 0.5 and q.y > 0.0 and q.y < 4.0 and absf(p.y - game.plan.rail_top - i.y) < 2.0
+	return absf(q.x) < Scenery.KINDS[i.kind].reach + 0.5 and q.y > 0.0 and q.y < maxf(4.0, Scenery.KINDS[i.kind].get("snap", 0.0) + 1.8) and absf(p.y - game.plan.rail_top - i.y) < 2.0
 
 
 ## Can this wagon be loaded or emptied here? It need not be right at the door: if it is on the
@@ -113,7 +113,7 @@ func dock(v, i: Dictionary) -> bool:
 		return true
 	var p: Vector3 = v.body.global_position
 	var q: Vector2 = game.scenery.local(i, Vector2(p.x, p.z))
-	return v.train != null and absf(q.x) < Scenery.KINDS[i.kind].reach + ALONG and q.y > 0.0 and q.y < 4.0 and absf(p.y - game.plan.rail_top - i.y) < 2.0
+	return v.train != null and absf(q.x) < Scenery.KINDS[i.kind].reach + ALONG and q.y > 0.0 and q.y < maxf(4.0, Scenery.KINDS[i.kind].get("snap", 0.0) + 1.8) and absf(p.y - game.plan.rail_top - i.y) < 2.0
 
 
 ## The kind of wagon a cargo travels in.

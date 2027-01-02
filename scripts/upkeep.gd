@@ -373,8 +373,15 @@ func grip(e) -> float:
 
 # --- the breakdown crane --------------------------------------------------
 
+## What the crane has to see to: everything off the rails, and any wagons of the same train that were left on them with no engine.
+## Those may have rolled away down the line, and stand between it and the rest.
 func _wrecked() -> Array:
-	return game.railway.vehicles.filter(func(v): return v.wrecked)
+	var astray := {}
+	for w in game.railway.wrecks:
+		for row in w:
+			if row[0].train != null and row[0].train.engines().is_empty():
+				astray[row[0]] = true
+	return game.railway.vehicles.filter(func(v): return v.wrecked or astray.has(v))
 
 
 static func crane_of(t):
@@ -389,7 +396,9 @@ func call_out(t) -> Array:
 	if not game.railway.is_wrecked() or crane_of(t) == null:
 		return []
 	var near := []
-	for v in _wrecked():
+	var all := _wrecked()
+	var astray := all.filter(func(v): return not v.wrecked)      # those first: the rest may lie beyond them
+	for v in astray if not astray.is_empty() else all:
 		var p: Vector3 = v.body.global_position
 		var hit: Array = game.plan.nearest(Vector2(p.x, p.z), 150.0)
 		if not hit.is_empty() and (near.is_empty() or hit[0] < near[0]):

@@ -46,7 +46,7 @@ func _draw() -> void:
 		var mid := to_panel(Vector2(i.x, i.z) + Vector2(0, -3.0).rotated(-i.turn))
 		draw_rect(Rect2(mid - Vector2(19, 12) * u, Vector2(38, 24) * u), Color("8f6f52"))
 		draw_rect(Rect2(mid - Vector2(19, 12) * u, Vector2(38, 24) * u), INK, false, 3.0)
-		_words({"colliery": "PIT", "merchant": "COAL", "creamery": "DAIRY", "goods_shed": "GOODS", "mill": "MILL", "fish_market": "FISH", "crusher": "STONE"}[i.kind], mid + (Vector2(0, 33) if i.z < 5.0 else Vector2(52, 7)) * u, int(20 * maxf(u, 0.75)))
+		_words({"colliery": "PIT", "merchant": "COAL", "creamery": "DAIRY", "goods_shed": "GOODS", "mill": "MILL", "fish_market": "FISH", "crusher": "STONE", "sawmill": "TIMBER"}[i.kind], mid + (Vector2(0, 33) if i.z < 5.0 else Vector2(52, 7)) * u, int(20 * maxf(u, 0.75)))
 		# An arrow up out of the building, blinking, where goods wait to be loaded; an arrow down
 		# into it, steady, where they are to be taken. Shape and movement, not just colour.
 		if want.has(i.id):
