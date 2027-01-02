@@ -303,6 +303,8 @@ func _choose(t, front: bool, s: Dictionary) -> Dictionary:
 	var b: Array = t.end_at(not front)
 	# where the leading end is, which end that is, the cost so far, and the legs before this one
 	var starts := [[a, front, 0.0, []], [b, not front, 45.0, [[]]]]
+	if control.sent_back(t) or signals.followed(t) != null:      # somebody is getting out of its way, or it out of theirs: not round again
+		starts.pop_back()
 	var aboard: Array = jobs.filter(func(j): return not j[0].load.is_empty()).map(func(j): return j[0].load.cargo)
 	var seen := {}
 	var best := {}
@@ -342,6 +344,10 @@ func _choose(t, front: bool, s: Dictionary) -> Dictionary:
 					for o in met:
 						if met[o][1] and met[o][0] < d:
 							cost += 250.0                 # there is a train coming, or waiting, on that road
+					if not st[3].is_empty() and not st[3][0].is_empty():
+						var turns_in: int = signals.chain_of.get(st[3][0][0], -1)       # not where somebody is to come along behind
+						if turns_in >= 0 and signals._users(turns_in, t).any(func(u): return not u[2]):
+							cost += 400.0
 					if cost < least:
 						least = cost
 						best = {"legs": st[3] + [_spot(w, d)], "wagon": j[0], "place": j[1].id}
@@ -424,13 +430,24 @@ func _work(e, t, s: Dictionary, front: bool, delta: float) -> bool:
 	if not there and nose[0] == leg[0] and nose[2] == leg[2]:
 		var left: float = (leg[1] - nose[1]) * leg[2]
 		there = left < 1.3
+	if there and absf(t.speed) < 0.05 and s.trip.size() > 1 and leg.size() > 3 and signals.met_setting_back(t, leg[3]):
+		s.clear = s.get("clear", 0.0) + delta       # not into the face of somebody coming: wait for them to go by, or leave it for now
+		if s.clear < 20.0:
+			return true
+		s.clear = 0.0
+		s.trip = []
+		s.may = []
+		s.rest = 15.0
+		return false
 	if there and absf(t.speed) < 0.05:
+		s.clear = 0.0
 		s.trip = s.trip.slice(1)
 		s.may = []
 		s.served = -1
 		if s.trip.is_empty():
 			s.task = {"wagon": s.goal[0], "empty": s.goal[0].load.is_empty(), "time": 0.0}
 			return true
+		control.turned[t] = [control.clock, "shunt" if leg.size() > 0 else "set out", null, []]
 		e.reverser = -e.reverser; signals.drop(t)
 		s.merge({"stuck": 0.0, "wait_for": null, "waited": 0.0, "go": {}, "picked": {}}, true)
 	return false
@@ -897,13 +914,17 @@ func _give_way(e, t, s: Dictionary, front: bool, may: Array) -> bool:
 	# waiting for the next, and whoever has clear line behind should back out of it
 	if patience > 30.0 and state.keys().any(func(o): return o != e and o.train != null and state[o].stuck > 25.0 and state[o].may.size() > 2 and state[o].may[2] == t):
 		patience = 30.0
+	control.said = ""
+	control.with_it = []
+	if control.sent_back(t) and may[1] != "points":    # one of the two is enough, and it does not change its mind
+		return false
 	var told: int = control.back_out(e, t, s, patience)
 	if told != 0:
 		return told > 0
 	if s.stuck < patience:
 		return false
 	var mine := _behind(t, front)
-	if mine < 25.0:
+	if mine < 25.0 or s.stuck < 60.0 and signals.followed(t) != null:
 		return false
 	var other = _driver(may[2])
 	if may[1] == "facing" and other:
@@ -1136,6 +1157,7 @@ func _wrong_way(e, t, s: Dictionary, front: bool, delta: float) -> bool:
 	e.regulator = 0.0
 	e.brake = 0.5
 	if absf(t.speed) < 0.05:
+		control.turned[t] = [control.clock, "wrong way", null, []]
 		e.reverser = -e.reverser; signals.drop(t)
 		s.merge({"stuck": 0.0, "served": -1, "wait_for": null, "waited": 0.0, "go": {}, "picked": {}, "may": [], "trip": [], "rest": 0.0, "missed": false, "lost": 0.0}, true)
 	return true
@@ -1258,6 +1280,7 @@ func _drive(e, t, delta: float, think: bool) -> void:
 		s.stuck = s.stuck + delta if v < 0.05 and not stopping and may[1] != "leg" else 0.0
 		var turn: bool = s.stuck > 3.0 if may[1] == "end" else _give_way(e, t, s, front, may)
 		if turn:                # the end of the line, or no way through: go back the other way
+			control.turned[t] = [control.clock, "end" if may[1] == "end" else control.said if control.said != "" else "own", may[2], control.with_it]
 			e.reverser = -e.reverser; signals.drop(t)
 			s.merge({"stuck": 0.0, "served": -1, "wait_for": null, "waited": 0.0, "go": {}, "picked": {}, "may": [], "trip": [], "rest": 0.0 if may[1] == "end" else 15.0}, true)
 			if may[1] != "end":

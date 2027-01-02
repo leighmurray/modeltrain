@@ -106,7 +106,7 @@ func run(delta: float) -> void:
 	_ride()
 	_blast(delta)
 	if randf() < delta * 2.2:                 # the mill's own chimney
-		game.plume.puff(Vector3(Quarry.MILL.x + 10.0, 13.6, Quarry.MILL.y - 1.9), Vector3(0.2, 3.2, 0.1), 4.0, 0.6, 1.0, 0.55, 0.5, 0.8)
+		game.plume.puff(Vector3(Quarry.MILL.x - 8.9, 13.6, Quarry.MILL.y - 3.2), Vector3(0.2, 3.2, 0.1), 4.0, 0.6, 1.0, 0.55, 0.5, 0.8)
 
 
 # --- the little train -------------------------------------------------------------
@@ -335,10 +335,15 @@ func _blast(delta: float) -> void:
 		due = randf_range(260.0, 420.0)
 		fire()
 	if fallen:                                # the rubble is cleared away little by little
-		fallen.scale = fallen.scale.move_toward(Vector3(0.3, 0.02, 0.3), delta * 0.016)
+		if blast < 0.0:
+			fallen.scale = fallen.scale.move_toward(Vector3(0.3, 0.02, 0.3), delta * 0.016)
+			_clear_slide()
 		if fallen.scale.y < 0.04:
 			fallen.queue_free()
 			fallen = null
+			if slide:
+				slide.queue_free()
+				slide = null
 	if blast < 0.0:
 		return
 	var was := blast
@@ -360,10 +365,73 @@ func _blast(delta: float) -> void:
 				game.sounds._play("impact_%d" % (k % 3), game.near(p) - 7.0, 0.55, p)
 			for i in 9:
 				game.plume.puff(p + Vector3(randf_range(-1.5, 1.5), randf_range(-1.5, 3.0), randf_range(-0.5, 0.5)), Vector3(randf_range(-4, 4), randf_range(2, 9), randf_range(3, 11)), 3.4, 0.9, 2.0, 0.12, 0.8, 0.0)
+	if was < 4.7 and blast >= 4.7:
+		_bring_down(spot)
+	_slide(delta)
 	if was < 5.3 and blast >= 5.3:
 		if fallen:
 			fallen.queue_free()
 		var z := spot.y + 5.6
 		fallen = game._put("rock_fall", Vector3(spot.x, game.land.at(spot.x, z) - 0.1, z), randf() * 0.4, root)
-	if blast > 8.0:
+		game.sounds._play("stone_pour", game.near(fallen.position) - 8.0, 0.7, fallen.position)
+	if fallen and blast > 5.3:                # the heap rises as the rock comes down on it
+		fallen.scale = Vector3(0.6 + 0.4 * smoothstep(5.3, 7.0, blast), 0.05 + 0.95 * smoothstep(5.5, 8.0, blast), 0.6 + 0.4 * smoothstep(5.3, 7.0, blast))
+	if blast > 11.0:
 		blast = -1.0
+
+
+const ROCKS := 90
+var slide: MultiMeshInstance3D
+var rocks: Array = []         # each [place, speed, size, axis it turns about, how far it has turned]
+
+## The face lets go: rock bursts out of the gallery, falls, and bounds and rolls down to the floor below.
+func _bring_down(spot: Vector2) -> void:
+	if slide:
+		slide.queue_free()
+	slide = MultiMeshInstance3D.new()
+	slide.multimesh = MultiMesh.new()
+	slide.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	slide.multimesh.mesh = game._mesh_of("boulder")
+	slide.multimesh.instance_count = ROCKS
+	slide.custom_aabb = AABB(Vector3(spot.x - 16.0, -12.0, spot.y - 6.0), Vector3(32, 40, 30))
+	root.add_child(slide)
+	rocks.clear()
+	for k in ROCKS:
+		var x := spot.x + randf_range(-7.0, 7.0)
+		var z := spot.y + randf_range(1.0, 3.6)
+		var size := randf_range(0.25, 0.6) if k % 9 else randf_range(0.8, 1.3)
+		rocks.append([Vector3(x, game.land.at(x, z) + randf_range(0.0, 2.2), z), Vector3(randf_range(-1.6, 1.6), randf_range(0.5, 5.0), randf_range(3.0, 7.0)), size, Vector3(randf_range(0.5, 1.0), randf() * 0.3, randf_range(-0.5, 0.5)).normalized(), randf() * TAU])
+
+
+func _slide(delta: float) -> void:
+	if slide == null or blast < 4.7:
+		return
+	var spot_z: float = Vector2(get_meta("spot", BLASTS[0])).y
+	for k in rocks.size():
+		var r: Array = rocks[k]
+		r[1].y -= 12.0 * delta
+		r[0] += r[1] * delta
+		var floor_at: float = game.land.at(r[0].x, r[0].z) + 0.33 * r[2]
+		if r[0].y < floor_at:
+			r[0].y = floor_at
+			# the slope under it sends it on down; on the level it soon stops
+			var lean := Vector3(game.land.at(r[0].x - 0.5, r[0].z) - game.land.at(r[0].x + 0.5, r[0].z), 0, game.land.at(r[0].x, r[0].z - 0.5) - game.land.at(r[0].x, r[0].z + 0.5))
+			r[1].y = -r[1].y * 0.32 if r[1].y < -1.0 else 0.0
+			if r[0].z < spot_z + 4.6:       # still up on the ledge it came from: the rest push it over
+				r[1].z = maxf(r[1].z, 2.4)
+				continue
+			var slow := exp(-delta * 2.6)
+			r[1].x = r[1].x * slow + clampf(lean.x, -1.0, 1.0) * 9.0 * delta
+			r[1].z = r[1].z * slow + clampf(lean.z, -1.0, 1.0) * 9.0 * delta
+		r[4] += Vector2(r[1].x, r[1].z).length() * delta / (0.5 * r[2])
+	_clear_slide()
+
+
+## Put each rock where it is; the heap and the rocks about it are cleared away together.
+func _clear_slide() -> void:
+	if slide == null:
+		return
+	var left: float = 1.0 if blast >= 0.0 or fallen == null else smoothstep(0.02, 0.6, fallen.scale.y)
+	for k in rocks.size():
+		var r: Array = rocks[k]
+		slide.multimesh.set_instance_transform(k, Transform3D(Basis(r[3], r[4]).scaled(Vector3.ONE * maxf(0.0001, r[2] * left)), r[0]))

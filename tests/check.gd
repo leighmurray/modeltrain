@@ -2917,11 +2917,20 @@ func _junctions(m) -> void:
 		e.crew = true
 	var shared := 0
 	var ups := {}
+	var both := 0
+	var c = m.crew.control
+	var turned := {}
 	for i in 60 * 110:
 		m.crew.run(DT)
 		m.railway.step(DT)
 		m._pose_all()
 		m._props(DT)
+		for t in c.turned:
+			if c.turned[t][0] != turned.get(t, [-1.0])[0]:
+				turned[t] = c.turned[t]
+				var o = turned[t][2]
+				if turned[t][1] != "end" and turned.has(o) and turned[o][2] == t and turned[o][1] != "end" and c.clock - turned[o][0] < 60.0:
+					both += 1
 		if i % 15 == 0:
 			var on := {}
 			for t in m.railway.trains:
@@ -2939,6 +2948,39 @@ func _junctions(m) -> void:
 
 
 ## The breakdown train is called out to a crash.
+	ok(both == 0, "two trains that meet never both back away")
+	# a train that is going to set back through the points is not to be followed in
+	m.start_again("harbour")
+	for e in m.engines:
+		e.crew = true
+	var tried := 0
+	var wrong := 0
+	for i in 60 * 20:
+		m.crew.run(DT)
+		m.railway.step(DT)
+		m._pose_all()
+		if i % 60:
+			continue
+		for t in m.railway.trains:
+			var e = m.crew._driver(t)
+			if e == null or absf(t.speed) < 2.0:
+				continue
+			var nose: Array = t.end_at(t.speed > 0.0)
+			var b: int = g.chain_of[nose[0]]
+			if g.chains[b].zone >= 0 or not g.zone_of.has(g._leaving(nose[0], nose[2])):
+				continue
+			var s: Dictionary = m.crew.state[e]
+			var kept: Array = s.trip
+			s.trip = [[nose[0], nose[1], nose[2]], [nose[0], nose[1], -nose[2]]]
+			for o in m.railway.trains:
+				if o != t and not g.where[o].has(b):
+					tried += 1
+					if g._need(g._out_of(g._leaving(nose[0], nose[2])), o)[0] != null:
+						wrong += 1
+			s.trip = kept
+	ok(tried > 5 and wrong == 0, "and nobody follows a train that is about to set back (%d tries)" % tried)
+
+
 func _callout(m) -> void:
 	m.start_again("harbour")
 	var on_call: Array = m.engines.filter(func(e): return e.duty != "")

@@ -23,6 +23,10 @@ var holds := {}               # train -> [the train it waits for, the blocks tha
 var turns := {}               # train that is to set back -> when that was decided
 var rested := {}              # train -> until when it is not to be held again
 var clock := 0.0
+var turned := {}              # train -> [when it last turned back, why, for whom]
+var said := ""
+var with_it := []
+const GIVEN := 75.0           # seconds for which a train that has made way for others is left to do it
 var thought := {}             # train -> [what things were like, what was decided]
 var off := false              # for measuring how they get on without it
 var looks := 0                # how many times it has run the railway forward
@@ -39,12 +43,13 @@ func forget() -> void:
 	turns.clear()
 	rested.clear()
 	thought.clear()
+	turned.clear()
 
 
 func run(delta: float) -> void:
 	clock += delta
 	var all: Array = game.railway.trains
-	for d in [roads, holds, turns, rested, thought]:
+	for d in [roads, holds, turns, rested, thought, turned]:
 		for t in d.keys():
 			if not t in all:
 				d.erase(t)
@@ -203,8 +208,9 @@ func look(who, mine: Array, held: Dictionary, back := false) -> Dictionary:
 			if at[i] + 1 >= r.size():                    # out of sight, or where it wanted to be
 				open.erase(i)
 				late += maxf(0.0, now - due[i]) * weight[i]
+				var later := now + (40.0 if s.returns(all[i], r[at[i]][0]) else 4.0)     # or it is only there to set back
 				for b in occ:
-					_let_go(occ, b, i, now + 4.0)
+					_let_go(occ, b, i, later)
 				moved = true
 				continue
 			if r[at[i] + 1][0] == r[at[i]][0]:           # it turns round
@@ -482,13 +488,29 @@ func back_out(e, t, s: Dictionary, patience: float) -> int:
 			return -1                                 # somebody else should be the one, if it is ready to
 		if not ring.is_empty() and crew._room_behind(t) >= 25.0:
 			s.gave = s.get("gave", 0) + 1
+			said = "ring"
+			with_it = ring
 			return 1
 	if turns.has(t):                                  # settled beforehand, in choosing the roads
 		turns.erase(t)
 		rested[t] = clock + 30.0
+		said = "told"
 		s.gave = s.get("gave", 0) + 1
 		return 1
 	return 0
+
+
+## Has this train lately turned back for another, or another for it? Then it is not to turn as well, so long as the one that is making way
+## is getting on with it.
+func sent_back(t) -> bool:
+	for o in turned:
+		var a: Array = turned[o]
+		if clock - a[0] > GIVEN or not a[1] in ["ring", "told", "own"] or crew._driver(a[2]) == null and a[3].is_empty():
+			continue
+		if o == t or a[2] == t or t in a[3]:
+			if crew.state.get(crew._driver(o), {}).get("stuck", 0.0) < 15.0:
+				return true
+	return false
 
 
 ## The trains that are all standing waiting for one another, or []. This one may be among them, or waiting behind them.

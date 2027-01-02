@@ -163,6 +163,20 @@ func _standing(t) -> Dictionary:
 		if c < 0 or chains[c].zone >= 0:
 			continue
 		out[c] = null if go == 0.0 else _leaving(s[0], 1 if s[1] * go > 0.0 else -1)
+	if go != 0.0:                 # with its nose on the points, the line it is going on to is as good as its own
+		var nose: int = chain_of.get(t.end_at(go > 0.0)[0], -1)
+		var e = game.crew._driver(t)
+		if nose >= 0 and chains[nose].zone >= 0 and e and game.crew.state.has(e):
+			var hops: Dictionary = game.crew.state[e].get("hops", {})
+			var near := INF
+			var next := -1
+			for h in hops:
+				var c: int = chain_of.get(h, -1)
+				if c >= 0 and chains[c].zone < 0 and hops[h][1] > 0.0 and hops[h][1] < near:
+					near = hops[h][1]
+					next = h
+			if next >= 0 and near < 60.0 and not out.has(chain_of[next]):
+				out[chain_of[next]] = _leaving(next, hops[next][0])
 	return out
 
 
@@ -176,6 +190,54 @@ func _leaving(edge: int, out: int) -> Vector2i:
 	return at
 
 
+const BACK := Vector2i(-9, -9)        # makes for neither end: it will stop, and come back the way it came
+
+## Will this train come back out of this block the way it went in? It may be on its way past some points to set back through them,
+## or at the end of the line with its tail still out here. Then nobody may follow it in.
+func returns(t, block: int) -> bool:
+	var here: Dictionary = where.get(t, {})
+	var on_: Array = here.values()
+	if roads.has(t):
+		on_ = on_ + roads[t].ahead.map(func(a): return a[1])
+	if here.size() > 1 and absf(t.speed) < 0.1 and here.values().any(func(out): return out != null and not zone_of.has(out)):
+		return true
+	if on_.size() > 1 and on_.any(func(out): return out != null and not zone_of.has(out) and space(_out_of(out), out) < t.length + 30.0):      # it stops well short of the buffers
+		return true
+	var e = game.crew._driver(t)
+	var trip: Array = game.crew.state.get(e, {}).get("trip", []) if e else []
+	if trip.size() < 2 or trip[0].is_empty():
+		return false
+	var leg: Array = trip[0]
+	var last: int = chain_of.get(leg[0], -1)
+	if last == block:
+		return true
+	if last < 0 or not here.has(block):
+		return false
+	if chains[last].zone >= 0:                  # it stops with its nose on the points
+		return true
+	# its tail may not have left this one by the time it stops
+	var ahead: Array = roads[t].ahead if roads.has(t) else []
+	if not here.has(last) and (ahead.is_empty() or ahead[0][0] != last):
+		return false
+	var into := _out_of(_leaving(leg[0], leg[2]))
+	return _to_end([leg[0], leg[1]], into) < t.length + 4.0
+
+
+## The way in to the block that this train is about to set back into, once it is nearly past the points, or (-1, -1).
+func setting_back(t) -> Vector2i:
+	var e = game.crew._driver(t)
+	var s: Dictionary = game.crew.state.get(e, {}) if e else {}
+	if s.get("trip", []).size() < 2 or s.trip[0].size() < 4 or s.may.size() < 2 or s.may[1] != "leg" or s.may[0] > 60.0:
+		return Vector2i(-1, -1)
+	var into: Vector2i = s.trip[0][3]
+	return into if zone_of.has(into) else Vector2i(-1, -1)
+
+
+## Is somebody coming the other way where this train wants to set back?
+func met_setting_back(t, into: Vector2i) -> bool:
+	return zone_of.has(into) and _users(chain_of[into.x], t).any(func(u): return u[1] == into or u[1] == BACK)
+
+
 ## Every train in a block or promised it, other than this one: [train, the end it is making for, there yet?].
 func _users(block: int, but) -> Array:
 	var out := []
@@ -184,12 +246,20 @@ func _users(block: int, but) -> Array:
 			continue
 		var s: Dictionary = where.get(t, {})
 		if s.has(block):
-			out.append([t, s[block], true])
+			out.append([t, BACK if s[block] != null and returns(t, block) else s[block], true])
 		elif roads.has(t):
 			for a in roads[t].ahead:
 				if a[0] == block:
-					out.append([t, a[1], false])
+					out.append([t, BACK if returns(t, block) else a[1], false])
 					break
+			if out.is_empty() or out[-1][0] != t:
+				var into := setting_back(t)
+				if into.x >= 0 and chain_of[into.x] == block:
+					out.append([t, _out_of(into), false])
+		else:
+			var into := setting_back(t)
+			if into.x >= 0 and chain_of[into.x] == block:
+				out.append([t, _out_of(into), false])
 	return out
 
 
@@ -303,7 +373,7 @@ func _passing(out: Vector2i, block: int, t) -> bool:
 		return false
 	for end in ways_round(out, block):
 		# the other road has to be open to somebody coming, not full of trains going our way
-		if not _users(chain_of[end.x], t).any(func(u): return u[1] == null or u[1] == end):
+		if not _users(chain_of[end.x], t).any(func(u): return u[1] == null or u[1] == end or u[1] == BACK):
 			return true
 	return false
 
@@ -324,7 +394,7 @@ func _need(into: Vector2i, t, first := true, been := []) -> Array:
 			return [null, u[0]]
 		if coming:
 			return [null, u[0]]
-		if first and not zone_of.has(out) and not roads_to_work.has(t):
+		if first and not zone_of.has(out):
 			return [null, u[0]]                   # the end of the line: that one will be coming back
 		if not u[2] and _after(u[0], t):          # it has been promised the line, but comes along behind this one
 			continue
@@ -372,6 +442,17 @@ func _owed(blocks: Array, t) -> bool:
 func road(t, way: Dictionary, ask := true) -> Array:
 	var from := Vector2i(-1, -1)
 	var dist := 0.0
+	# standing on the points already, having turned round there: it is past the signal, but not to set off into the face of somebody
+	if absf(t.speed) < 0.3 and not way.hops.is_empty() and chains[chain_of[way.hops[0][0]]].zone >= 0:
+		for h in way.hops:
+			if chains[chain_of[h[0]]].zone >= 0:
+				continue
+			var into := Vector2i(h[0], 0 if h[2] > 0 else 1)
+			if zone_of.has(into) and not (roads.has(t) and roads[t].in and roads[t].into == into):
+				for u in _users(chain_of[h[0]], t):
+					if u[1] == into or u[1] == BACK:
+						return [0.0, u[0]]
+			break
 	for h in way.hops:
 		var end := Vector2i(h[0], 1 if h[2] > 0 else 0)
 		var left: float = h[3] + (game.plan.edges[h[0]].len - h[1] if h[2] > 0 else h[1])

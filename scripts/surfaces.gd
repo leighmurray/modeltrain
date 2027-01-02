@@ -253,6 +253,8 @@ func dress(root: Node, liveries := {}) -> void:
 func dress_mesh(mesh: Mesh) -> Mesh:
 	for i in mesh.get_surface_count():
 		var name := mesh.surface_get_material(i).resource_name
+		if name == "":                # it has been dressed already, for somebody else
+			continue
 		mesh.surface_set_material(i, mix() if name == "Mix" else get_material(name))
 	return mesh
 

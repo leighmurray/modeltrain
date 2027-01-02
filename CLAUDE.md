@@ -62,6 +62,8 @@ before opening a game window on the player's own computer.
   where passenger trains go and who backs out of a standoff; crews only drive. Trains may only wait for each other where there are two lines
   between the same places (`ways_round` in `signals.gd`), never at a fork. `off` is there to measure without it: about 12-13% of the time
   spent waiting with it, 17% before. A second line over the valley alone made that worse (21%).
+- Two trains that meet must not both back away: `sent_back` in `control.gd` lets one do it, and `turned` there says when and why each last turned.
+  The signals also know who will come back the way it went in (`returns`, `setting_back`: shunting, or the end of a line), and let nobody follow.
 - Signals: `signals.gd` works out the blocks and junctions from the plan, and gives trains the road; `crew.gd` asks it. Posts only show
   what it has decided.
 - Water, filling up and rescues: `water.gd` (`supply` in `main.gd`); `filler` in `vehicle.gd` is where each tank has its lid.
@@ -85,8 +87,8 @@ before opening a game window on the player's own computer.
 
 # Checks
 
-Run all nineteen parts before pushing. They can run side by side; `crews` has some luck in it, so run it more than once after
-changing how crews behave.
+GitHub runs all nineteen parts on every push, and only publishes if they pass. So before pushing, run once just the parts that cover what was
+changed, side by side, then push, see how GitHub gets on, and mend at once anything it finds.
 
     MODELTRAIN_TEST=1 godot --headless --path . --fixed-fps 60 -s tests/check.gd -- first    (then second, third, crews, harbour, tools, city, mountain, airfield, coast, works, water, signals, traffic, junctions, callout, busy, quarry, forest)
 
