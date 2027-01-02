@@ -49,6 +49,10 @@ before opening a game window on the player's own computer.
 - The container dock, which is of today (the player said it need not be of the 1960s): `docks.gd` (land, loop of line, `APRON`, the depot in the city), `dockers.gd`
   (the cranes, tractors and reach stacker; every box is in a stack, on a trailer, on a crane or in `v.load.look`). Models in `tools/docks.py`. `jobs.gd` asks
   `serve` instead of `loading.gd` when the cargo is "boxes". Its train has the duty "boxes": it lives under the yard crane and goes out when there are boxes to take.
+- Downtown (New York in the 1950s): `downtown.gd` (land, blocks, what stands where; `level` is the height of the paving, which is laid over lower ground, and
+  `green` the parks), `metro.gd` (streets, the cutting with the subway in it, the elevated loop, streetcars, cars, people). Each line is a ring of its own (`Line`, from
+  `narrow.gd`) and knows nothing of the crews. Models in `tools/metro.py` (trains, iron, tiles) and `tools/downtown.py` (buildings, street things). Only a few lamps
+  there: the browser draws so many lights at once (`max_renderable_lights` in `project.godot`) and drops the rest.
 - The forest: `forest.gd` (land, line, mill, camp, the trees; "forest" in `land.deep` gives the dark mossy banks), `loggers.gd` (the geared engine, the
   spar and its cables, the pond, the slide, the saw). Its railway is `narrow.gd` too, which can climb, swing its trucks and stand on trestles.
 - The pleasure gardens: `fair.gd` (land, lake, line, `paths`, what stands where), `fairground.gd` (the rides, theatre, boats and stalls: it extends `stories.gd`, and is what
@@ -109,11 +113,11 @@ before opening a game window on the player's own computer.
 
 # Checks
 
-GitHub runs all but three of the twenty-one parts on every push, and only publishes if they pass. The player asked that traffic and waiting (crews, traffic,
+GitHub runs all but three of the twenty-two parts on every push, and only publishes if they pass. The player asked that traffic and waiting (crews, traffic,
 junctions) should not hold up publishing: run those here when the crews or signals are changed. So before pushing, run once just the parts that cover what was
 changed, side by side, then push, see how GitHub gets on, and mend at once anything it finds.
 
-    MODELTRAIN_TEST=1 godot --headless --path . --fixed-fps 60 -s tests/check.gd -- first    (then second, third, crews, harbour, tools, city, mountain, airfield, coast, works, water, signals, traffic, junctions, callout, busy, quarry, forest, fair, dock)
+    MODELTRAIN_TEST=1 godot --headless --path . --fixed-fps 60 -s tests/check.gd -- first    (then second, third, crews, harbour, tools, city, mountain, airfield, coast, works, water, signals, traffic, junctions, callout, busy, quarry, forest, fair, dock, downtown)
 
 Look at pictures of anything visual before calling it done, in the browser renderer (`--rendering-method gl_compatibility`).
 

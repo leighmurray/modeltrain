@@ -276,6 +276,9 @@ func _shape_table(b: Vector2i, style: String) -> void:
 	if style == "fair":
 		preload("res://scripts/fair.gd").shape(self, b)
 		return
+	if style == "downtown":
+		preload("res://scripts/downtown.gd").shape(self, b)
+		return
 	if style == "dock":
 		preload("res://scripts/docks.gd").shape(self, b)
 		return

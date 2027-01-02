@@ -16,7 +16,7 @@ func ok(good: bool, what: String) -> void:
 
 const Train = preload("res://scripts/train.gd")
 const Tunnels = preload("res://scripts/tunnels.gd")
-const TABLES := 11           # on the whole railway
+const TABLES := 12           # on the whole railway
 const TRAINS := 9             # four at work, four standing by in the depot, and the one at the dock
 const TrackPlan = preload("res://scripts/track.gd")
 const DT := 1.0 / 60.0
@@ -1272,6 +1272,8 @@ func _initialize() -> void:
 		await _forest(m)
 	if half.is_empty() or half.has("dock"):
 		await _dock(m)
+	if half.is_empty() or half.has("downtown"):
+		await _downtown(m)
 	if half.is_empty() or half.has("fair"):
 		await _fair(m)
 	if half.is_empty() or half.has("quarry"):
@@ -1684,7 +1686,7 @@ func _stories(m) -> void:
 	for id in s.acts:
 		if not by.has(s.acts[id].kind):
 			by[s.acts[id].kind] = id
-	var due: Array = s.CAST.keys().filter(func(k): return not k in ["container_ship", "tug", "customs", "reach_stacker", "summit_cross", "alpine_church", "mountain_hut", "terminus", "bandstand", "rapide", "tiger_moth", "castle", "refuge_box", "seal", "balloon", "workshop", "autogiro", "caban", "crusher", "sawmill", "cookhouse", "faller", "bear"] + VILLAGE + RIDES + STALLS)      # those are on other tables
+	var due: Array = s.CAST.keys().filter(func(k): return not k in ["picture_palace", "fire_hydrant", "hotdog_cart", "subway_entrance", "office_block", "container_ship", "tug", "customs", "reach_stacker", "summit_cross", "alpine_church", "mountain_hut", "terminus", "bandstand", "rapide", "tiger_moth", "castle", "refuge_box", "seal", "balloon", "workshop", "autogiro", "caban", "crusher", "sawmill", "cookhouse", "faller", "bear"] + VILLAGE + RIDES + STALLS)      # those are on other tables
 	ok(due.all(func(k): return by.has(k)), "all %d little scenes are out on the layout" % due.size())
 	var caught := []
 	for k in 2:
@@ -2243,6 +2245,82 @@ func _airfield(m) -> void:
 	m.add_airfield()
 	ok(m.land.boards.size() == 4 and m.engines.filter(func(e): return e.duty != "").size() == 4, "the airfield can be joined on to a harbour")
 	m.start_again("elderwick")
+
+
+## Downtown: the subway, the elevated line, the streetcars, the traffic, and the people.
+func _downtown(m) -> void:
+	m.start_again("harbour")
+	var c = m.metro
+	c.run(0.1)
+	ok(m.land.boards.size() == TABLES and c.subway.size() == 2 and c.el.size() == 2 and c.trams.size() == 2 and c.cars.size() == 12 and c.folk.size() == 85, "two trains underground, two on the elevated line, two streetcars, and cars and people in the streets")
+	var inside := {}
+	for id in m.scenery.items:                     # nothing stands in another thing, in the road, or in the cutting
+		var i: Dictionary = m.scenery.items[id]
+		if m.land.table_at(Vector2(i.x, i.z)) != c.Downtown.PLACE or m.scenery.KINDS[i.kind].get("many", false):
+			continue
+		for q in c.trams + c.el:
+			for k in range(0, int(q.long), 2):
+				var p: Vector2 = q.spot(k)[0]
+				var l: Vector2 = m.scenery.local(i, p)
+				var b: Array = m.scenery.KINDS[i.kind].box
+				if absf(l.x) < b[0] + 1.5 and l.y > b[1] - 1.5 and l.y < b[2] + 1.5:
+					inside[i.kind] = Vector2(i.x, i.z)
+		if m.scenery.place(i).origin.y < -0.1 and m.land.at(i.x, i.z) < -2.0 and i.x > 372.0:
+			inside[i.kind + " fallen"] = Vector2(i.x, i.z)
+	ok(inside.is_empty(), "nothing stands in the way of them %s" % [inside])
+	var stops := {}
+	var was := {}
+	var jump := 0.0
+	var near := INF
+	var bump := INF
+	var out := 0.0
+	for k in 15 * 300:
+		for q in c.subway + c.el + c.trams:
+			was[q] = q.engine.position
+		c.run(1.0 / 15.0)
+		for q in c.subway + c.el + c.trams:
+			jump = maxf(jump, was[q].distance_to(q.engine.position))
+			if q.here >= 0 and q.held < 0.1:
+				stops[q] = stops.get(q, 0) + 1
+			if q.ahead != q:
+				near = minf(near, fposmod(q.ahead.at - q.ahead.long_train - q.at, q.long))
+		for a in c.cars:
+			for b in c.trams:
+				for e in [-5.0, 0.0, 5.0]:
+					var p: Vector3 = b.engine.to_global(Vector3(e, 0, 0))
+					if a.node.visible:
+						bump = minf(bump, a.node.to_local(p).abs().x - a.size + maxf(a.node.to_local(p).abs().z - 2.4, 0.0) * 9.0)
+			for b in c.cars:
+				if a != b and a.lane == b.lane and a.node.visible and b.node.visible:
+					out = maxf(out, a.size + b.size - a.node.position.distance_to(b.node.position))
+	ok(stops.size() == 6 and stops.values().min() >= 2, "each of them goes round, stopping as it goes %s" % [stops.values()])
+	ok(jump < 1.3 and near > 2.0 and out < 1.0 and bump > -0.5, "none of them jumps (%.2f cm), runs into the next (%.1f), or into a car (%.1f, %.1f)" % [jump, near, bump, out])
+	ok(c.boarded >= 10, "%d people got on the subway in five minutes" % c.boarded)
+	for kind in ["picture_palace", "fire_hydrant", "hotdog_cart", "subway_entrance", "office_block"]:
+		var i: Dictionary = m.scenery.of(kind)[0]
+		m.stories.run(0.1)
+		m.stories.click(i.id)
+		ok(m.stories.acts[i.id].t == 0.0, "there is something to see at the %s" % kind)
+		for k in 15 * 30:
+			m.stories.run(1.0 / 15.0)
+		ok(m.stories.acts[i.id].t < 0.0, "and it comes to an end")
+	var saved: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
+	m.start_again("port")
+	m.add_downtown()
+	ok(m.land.boards.size() == 3, "downtown needs the city")
+	m.add_city()
+	m.add_downtown()
+	c.look = 0.0
+	c.run(0.1)
+	ok(m.land.boards.size() == 5 and c.root != null, "and is joined on to it")
+	m.start_again("bare")
+	c.look = 0.0
+	c.run(0.1)
+	ok(c.root == null and c.subway.is_empty(), "there are no trains without it")
+	m.from_dict(saved)
+	c.look = 0.0
+	c.run(0.1)
+	ok(c.root != null and m.scenery.of("tower_deco").size() == 1, "and it is all saved")
 
 
 ## The container dock: its line, the cranes and tractors, and boxes taken to the city by train.

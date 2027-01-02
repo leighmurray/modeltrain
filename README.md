@@ -68,6 +68,12 @@ Under **Options > Picture**, **Lens** softens the picture above and below like a
 people, animals, road traffic, boats and the little scenes fifteen pictures a second, like stop-motion, or the
 wheels, rods and steam of the trains as well, or nothing. The trains themselves always glide, and light, water and weather run smoothly. **Frame rate** shows how many pictures a second the game is managing.
 
+## Downtown
+
+South of the city is a piece of New York in the 1950s. Along the front of the table the ground is cut away, so that you look in on the subway: trains come in, the doors open,
+and people get on and off. Streetcars run along the avenue above, and an elevated line goes round on iron legs over the streets behind, among brick walk-ups, a bank, hotels
+and two towers. Click the picture palace, the steps down to the subway, the bank, a hydrant or a hot dog cart. **Tables > Downtown** joins it on to a layout that has the city.
+
 ## The container dock
 
 South of the harbour is Salterns, a container port of today. Two blue cranes empty a ship and fill it again, tractors carry the boxes round to the yard, and a yellow

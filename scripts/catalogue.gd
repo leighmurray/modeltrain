@@ -10,6 +10,7 @@ const DRAWERS := {
 	"Railway": ["station", "halt", "platform", "terminus", "turntable", "signal_box", "signal", "platform_lamp", "water_tower", "water_crane", "fuel_point", "footbridge", "lineside_hut", "coal_stage", "loading_gauge", "luggage_trolley", "coach_body"],
 	"Homes": ["cottage", "house_brick", "house_stone", "house_white", "terrace", "townhouse_red", "townhouse_stone", "townhouse_white", "chalet", "bunkhouse", "bungalow", "semi", "gypsy_caravan", "coach_body"],
 	"Town": ["shop", "inn", "church", "alpine_church", "bandstand", "marquee", "hoarding", "castle", "school", "garage", "forge", "fire_station", "cinema", "windmill", "market_cross", "market_stall"],
+	"Downtown": ["tower_deco", "tower_black", "office_block", "walkup_red", "walkup_tan", "walkup_brown", "corner_hotel", "picture_palace", "diner", "newsstand", "hotdog_cart", "fire_hydrant", "street_light", "subway_entrance", "yellow_cab"],
 	"Street": ["phone_box", "post_box", "bench", "platform_lamp", "hoarding", "tea_table", "bunting", "telegraph", "gas_lamp", "signpost", "village_pump", "horse_trough", "market_cross", "market_stall", "iron_railings"],
 	"Vehicles": ["car", "lorry", "broken_lorry", "bus", "bicycle", "hay_cart", "bowser", "tractor", "steam_roller", "horse_and_cart", "gypsy_caravan"],
 	"People": ["figure0", "figure1", "figure2", "angler", "wedding", "faller", "dog_walker", "children", "farmer", "gardener"],
@@ -28,6 +29,7 @@ const DRAWERS := {
 # other words that somebody might look for a thing by
 const WORDS := {
 	"tree0": "tree", "tree1": "tree", "tree2": "tree pine christmas", "tree3": "tree", "tree4": "tree", "tree5": "tree", "tree6": "tree pine christmas", "bush": "hedge shrub", "weeds": "grass plants flowers",
+	"tower_deco": "skyscraper building city", "tower_black": "skyscraper building city", "office_block": "building city bank", "walkup_red": "apartment building fire escape shop", "walkup_tan": "apartment building fire escape shop", "walkup_brown": "apartment building fire escape shop", "corner_hotel": "building city", "picture_palace": "cinema theatre movie", "diner": "cafe restaurant food", "newsstand": "kiosk papers", "hotdog_cart": "food stall", "street_light": "lamp", "subway_entrance": "metro underground stairs", "yellow_cab": "taxi car",
 	"container_ship": "boat cargo dock", "tug": "tugboat boat dock", "quay_crane": "ship to shore gantry dock", "yard_crane": "gantry boxes goods dock", "reach_stacker": "boxes goods forklift dock", "box_stack": "shipping boxes", "box_lorry": "truck shipping boxes", "dock_office": "building", "customs": "inspection border building", "light_mast": "floodlight lamp", 
 	"inn": "pub hotel", "church": "chapel", "phone_box": "kiosk red", "post_box": "letter mail", "platform_lamp": "light", "puffer": "ship boat", "hangar": "aeroplane shed", "rapide": "aeroplane plane", "tiger_moth": "aeroplane plane",
 	"autogiro": "helicopter", "broken_lorry": "truck", "lorry": "truck", "car": "automobile", "bicycle": "bike", "figure0": "man person worker", "figure1": "man person passenger", "figure2": "woman person", "telegraph": "wire post",

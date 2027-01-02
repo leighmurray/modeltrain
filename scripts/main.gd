@@ -37,6 +37,8 @@ const Loggers = preload("res://scripts/loggers.gd")
 const Loading = preload("res://scripts/loading.gd")
 const Docks = preload("res://scripts/docks.gd")
 const Dockers = preload("res://scripts/dockers.gd")
+const Downtown = preload("res://scripts/downtown.gd")
+const Metro = preload("res://scripts/metro.gd")
 const Quarry = preload("res://scripts/quarry.gd")
 const Quarrymen = preload("res://scripts/quarrymen.gd")
 const Airfield = preload("res://scripts/airfield.gd")
@@ -97,6 +99,7 @@ var alpine: Alpine
 var flying: Flying
 var quarrymen: Quarrymen
 var dockers: Dockers
+var metro: Metro
 var loggers: Loggers
 var fairfolk: Fairfolk
 var gait: Gait
@@ -244,6 +247,9 @@ func _ready() -> void:
 	dockers = Dockers.new()
 	add_child(dockers)
 	dockers.setup(self)
+	metro = Metro.new()
+	add_child(metro)
+	metro.setup(self)
 	loading = Loading.new()
 	add_child(loading)
 	loading.setup(self)
@@ -531,6 +537,22 @@ func add_forest() -> void:
 	changed()
 
 
+## Downtown, south of the city.
+func add_downtown() -> void:
+	var why := Downtown.why_not(self)
+	if why != "":
+		say(why)
+		sounds.touch("refuse")
+		return
+	land.hush = true
+	Downtown.build(self)
+	scenery.clear_trees()
+	_show_all()
+	say("Downtown has been joined on")
+	sounds.touch("hammer")
+	changed()
+
+
 ## The container dock, south of the harbour.
 func add_docks() -> void:
 	var why := Docks.why_not(self)
@@ -641,6 +663,7 @@ func _lay_out(which: String) -> void:
 	flying.reset()
 	quarrymen.reset()
 	dockers.reset()
+	metro.reset()
 	loggers.reset()
 	fairfolk.reset()
 	tide.reset()
@@ -709,6 +732,7 @@ func _lay_out(which: String) -> void:
 			Coast.build(self)
 			Fair.build(self)
 			Docks.build(self)
+			Downtown.build(self)
 		Water.bring_cranes(self)
 		scenery.clear_trees()
 		crew.signals.plant(land.boards.filter(func(b): return b != Vector2i.ZERO))
@@ -845,6 +869,7 @@ func from_dict(d: Dictionary) -> void:
 	flying.reset()
 	quarrymen.reset()
 	dockers.reset()
+	metro.reset()
 	loggers.reset()
 	fairfolk.reset()
 	life.hour = d.get("hour", 9.0)
@@ -1558,6 +1583,7 @@ func _props(delta: float) -> void:
 	tide.run(delta)
 	quarrymen.run(delta)
 	dockers.run(delta)
+	metro.run(delta)
 	loggers.run(delta)
 	fairfolk.run(delta)
 	people.run(delta)

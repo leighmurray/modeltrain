@@ -4,6 +4,7 @@ extends Node3D
 
 # box: half width, then back and front (front faces the track). snap: distance from the front to
 # the centre of the track it belongs beside. flat: levels the ground under it.
+const Downtown = preload("res://scripts/downtown.gd")
 const KINDS := {
 	"station": {"label": "Station", "group": "Railway", "box": [33.0, -12.6, 0.0], "snap": 1.9, "long": 42.0, "role": "station", "reach": 33.0},
 	"halt": {"label": "Halt", "group": "Railway", "box": [12.2, -5.0, 0.0], "snap": 1.9, "role": "station", "reach": 12.0},
@@ -116,6 +117,21 @@ const KINDS := {
 	"quay_wall": {"label": "Quay wall", "group": "Harbour", "box": [4.0, -2.3, 0.3], "above": 1.55, "run": 8.0},
 	"pier": {"label": "Pier", "group": "Harbour", "box": [21.5, -4.5, 7.5], "above": 1.55, "lamps": [[19.5, 3.0, 0, 9.0, 2.0]]},
 	"lighthouse": {"label": "Lighthouse", "group": "Harbour", "box": [6.6, -3.3, 3.3], "flat": true, "lamps": [[0, 13.7, 0, 16.0, 8.0], [4.2, 2.4, 2.6, 7.0, 1.6]]},
+	"tower_deco": {"label": "Setback tower", "group": "Downtown", "box": [12.1, -9.6, 9.6], "flat": true, "lamps": [[0, 2.5, 11.5, 16.0, 4.0]]},
+	"tower_black": {"label": "Black and gold tower", "group": "Downtown", "box": [7.8, -8.2, 8.2], "flat": true},
+	"office_block": {"label": "Bank and offices", "group": "Downtown", "box": [8.5, -8.5, 8.5], "flat": true},
+	"walkup_red": {"label": "Walk-up flats, red", "group": "Downtown", "box": [5.3, -7.6, 7.6], "flat": true},
+	"walkup_tan": {"label": "Walk-up flats, tan", "group": "Downtown", "box": [5.3, -7.6, 7.6], "flat": true},
+	"walkup_brown": {"label": "Walk-up flats, brown", "group": "Downtown", "box": [5.3, -7.6, 7.6], "flat": true},
+	"corner_hotel": {"label": "Hotel", "group": "Downtown", "box": [7.6, -7.6, 7.6], "flat": true},
+	"picture_palace": {"label": "Picture palace", "group": "Downtown", "box": [7.9, -8.4, 7.4], "flat": true, "lamps": [[0, 3.7, 9.0, 14.0, 5.0]]},
+	"diner": {"label": "Diner", "group": "Downtown", "box": [6.5, -2.8, 2.8], "flat": true, "lamps": [[0, 2.2, 3.6, 9.0, 3.0]]},
+	"newsstand": {"label": "Newsstand", "group": "Downtown", "box": [1.7, -1.0, 1.05], "lamps": [[0, 2.2, 0.8, 5.0, 1.4]]},
+	"hotdog_cart": {"label": "Hot dog cart", "group": "Downtown", "box": [1.2, -1.1, 1.1]},
+	"fire_hydrant": {"label": "Fire hydrant", "group": "Downtown", "box": [0.3, -0.3, 0.3]},
+	"street_light": {"label": "Avenue lamp", "group": "Downtown", "box": [0.3, -0.3, 0.3], "lamps": [[0, 8.8, 2.55, 15.0, 4.0]]},
+	"subway_entrance": {"label": "Subway entrance", "group": "Downtown", "box": [2.8, -1.4, 1.4], "lamps": [[2.5, 2.9, 1.17, 7.0, 1.6]]},
+	"yellow_cab": {"label": "Yellow cab", "group": "Downtown", "box": [2.8, -1.0, 1.0]},
 	"container_ship": {"label": "Container ship", "group": "Harbour", "box": [66.0, -9.3, 9.3], "above": 0.0, "float": true, "lamps": [[-45.0, 12.0, 0, 26.0, 4.0]]},
 	"tug": {"label": "Harbour tug", "group": "Harbour", "box": [11.6, -4.6, 4.6], "above": 0.0, "float": true, "lamps": [[-1.0, 5.0, 3.0, 10.0, 2.5]]},
 	"quay_crane": {"label": "Container crane", "group": "Harbour", "box": [10.6, -11.0, 8.0], "lamps": [[0, 22.0, -3.0, 36.0, 24.0]]},
@@ -439,6 +455,10 @@ func ground(i: Dictionary) -> float:
 		if KINDS[i.kind].has("float"):       # when the tide goes out, boats are left on the sand
 			return maxf(game.land.sea(b) + KINDS[i.kind].above, game.land.at(i.x, i.z) + KEEL.get(i.kind, 0.15))
 		return game.land.water(b) + KINDS[i.kind].above
+	if Downtown.PLACE in game.land.boards:
+		var paved := Downtown.level(Vector2(i.x, i.z))
+		if paved < INF:
+			return paved
 	return 0.0 if KINDS[i.kind].has("level") else game.land.at(i.x, i.z)
 
 

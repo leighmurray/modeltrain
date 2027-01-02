@@ -46,7 +46,7 @@ jobs:
           ~/godot/godot --headless --path . --import
           export MODELTRAIN_TEST=1
           # not crews, traffic or junctions: how long trains wait for each other is only looked at when the crews are worked on
-          parts="first second third harbour tools city mountain airfield coast works water signals callout busy quarry forest fair dock"
+          parts="first second third harbour tools city mountain airfield coast works water signals callout busy quarry forest fair dock downtown"
           for p in $parts; do
             (~/godot/godot --headless --path . --fixed-fps 60 -s tests/check.gd -- $p > $p.log 2>&1; echo $? > $p.code) &
           done

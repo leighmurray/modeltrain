@@ -1,6 +1,6 @@
 """Sounds for the little scenes that are clicked on, made from nothing, so that none of them has to borrow a train's whistle: a stone
 crusher, stone running down a heap, a plank put down on others, a hand-cranked siren, a long wooden horn, a ship's deep steam whistle
-and a fisherman's reed horn; and for the dock, containers, the crane that lifts them and a beeper. Needs only numpy.
+and a fisherman's reed horn; and for the dock, containers, the crane that lifts them and a beeper; and the city's trains. Needs only numpy.
 
     python tools/clatter.py        writes them in assets/audio
 """
@@ -456,7 +456,52 @@ def dock(rng):
     save("reverse_beep", beep * on * .7 + diesel / diesel.std() * .5 * (1 + .5 * np.sin(2 * np.pi * 27 * t)) * np.clip(t / .3, 0, 1) * np.clip((2.6 - t) / .5, 0, 1), -25)
 
 
+def downtown(rng):
+    """The city's own trains: a streetcar's foot gong, doors worked by air, wheels over a joint on a steel deck, and a train coming underground."""
+    n = int(1.7 * SR)
+    one = ring(n, [(1130, .32, 1.0), (1136, .30, .7), (2710, .17, .6), (4480, .09, .35), (6350, .05, .2)], [(2500, 9000, .004, .4)], rng)
+    out = np.zeros(n)
+    put(out, one, 0), put(out, one * .9, .27)
+    save("tram_gong", out * np.clip((1.7 - np.arange(n) / SR) / .4, 0, 1), -23)
+    n = int(1.3 * SR)
+    t = np.arange(n) / SR
+    hiss = noise(n, 1800, 9000, rng)
+    out = hiss / hiss.std() * (np.exp(-t / .16) * .5 + .12 * np.clip(1 - t / .8, 0, 1)) * np.clip(t / .01, 0, 1)
+    roll = noise(n, 200, 1400, rng)
+    out += roll / roll.std() * .3 * np.clip((t - .1) / .1, 0, 1) * np.clip((.85 - t) / .1, 0, 1)
+    put(out, ring(int(.4 * SR), [(140, .05, 1.6), (320, .03, 1.0), (760, .018, .5)], [(300, 3000, .01, .6)], rng) * 2.2, .84)
+    save("air_doors", out, -25)
+    n = int(.8 * SR)
+    hit = ring(n, [(74, .12, 1.4), (118, .10, 1.2), (205, .08, .9), (410, .05, .5), (890, .03, .3), (1750, .02, .2)], [(150, 2600, .03, .6)], rng)
+    out = hit * .9
+    put(out, hit * .75, .17)
+    save("el_joint", out * np.clip((.8 - np.arange(n) / SR) / .3, 0, 1), -23)
+    n = int(3.6 * SR)
+    t = np.arange(n) / SR
+    fat = noise(n, 2200, 10000, rng)
+    spit = np.zeros(n)
+    for k in range(260):
+        put(spit, ring(int(.03 * SR), [(3200 + 2600 * rng.random(), .004, 1)], [(3000, 11000, .003, .8)], rng) * rng.random() ** 2, rng.random() * 3.4)
+    save("sizzle", (fat / fat.std() * .35 + spit / spit.std() * .5) * np.clip(t / .25, 0, 1) * np.clip((3.6 - t) / 1.4, 0, 1), -27)
+    n = int(1.1 * SR)
+    t = np.arange(n) / SR
+    f = np.cumsum(1450 + 420 * np.sin(2 * np.pi * 1.3 * t) + 60 * np.sin(2 * np.pi * 31 * t)) / SR
+    rub = noise(n, 900, 5200, rng)
+    save("squeegee", ((f % 1) - .5) * (.5 + .5 * np.sin(2 * np.pi * 47 * t) ** 2) * np.sin(np.pi * t / 1.1) * .5 + rub / rub.std() * .28 * np.sin(np.pi * t / 1.1), -28)
+    n = int(6.0 * SR)
+    t = np.arange(n) / SR
+    near = np.clip(t / 4.2, 0, 1) ** 2 * np.clip((6.0 - t) / 1.2, 0, 1)
+    low, mid = noise(n, 35, 260, rng), noise(n, 300, 2600, rng)
+    out = (low / low.std() + .4 * near * mid / mid.std()) * near
+    f = np.cumsum(820 - 430 * np.clip(t / 5.6, 0, 1)) / SR
+    out += .12 * near * (np.sin(2 * np.pi * f) + .5 * np.sin(4 * np.pi * f + 1))
+    for k in range(9):
+        put(out, hit * .5 * (k + 1) / 9, .5 + 4.6 * (k / 9) ** .9)
+    save("metro_in", out[:n], -23)
+
+
 if __name__ == "__main__":
+    downtown(np.random.default_rng(72))
     dock(np.random.default_rng(71))
     gardens(np.random.default_rng(62))
     fair_organ(np.random.default_rng(60))

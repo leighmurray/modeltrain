@@ -159,7 +159,7 @@ func pick(what: String, drawer := "") -> void:
 		s.value_changed.connect(func(v): brush_size = v)
 		shelf.add_child(s)
 	elif what == "table":
-		for row in [["fields", "Fields"], ["hills", "Hills"], ["lake", "Lake"], ["valley", "Valley"], ["harbour", "Harbour"], ["city", "City"], ["mountain", "Mountain"], ["airfield", "Airfield"], ["quarry", "Quarry"], ["dock", "Dock"], ["forest", "Forest"], ["fair", "Gardens"], ["coast", "Coast"], ["deep", "Cut one deeper"], ["away", "Take one away"]]:
+		for row in [["fields", "Fields"], ["hills", "Hills"], ["lake", "Lake"], ["valley", "Valley"], ["harbour", "Harbour"], ["city", "City"], ["downtown", "Downtown"], ["mountain", "Mountain"], ["airfield", "Airfield"], ["quarry", "Quarry"], ["dock", "Dock"], ["forest", "Forest"], ["fair", "Gardens"], ["coast", "Coast"], ["deep", "Cut one deeper"], ["away", "Take one away"]]:
 			game._plate(shelf, row[1], func(): _choose_land(row[0]), 190 if row[0] in ["away", "deep"] else 120)
 		style = "fields"
 		game.set_view(0)
@@ -198,6 +198,10 @@ func _choose_land(what: String) -> void:
 		return
 	if what == "forest":
 		game.add_forest()
+		_show_places()
+		return
+	if what == "downtown":
+		game.add_downtown()
 		_show_places()
 		return
 	if what == "dock":

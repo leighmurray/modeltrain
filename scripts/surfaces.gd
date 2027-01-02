@@ -91,8 +91,16 @@ const TABLE := {
 	# the dock, which is of today: boxes, cranes, ships and concrete
 	"BoxBlue": ["1c4f86", 0.5, 0.0, {"grime": 0.35, "rust": 0.10}], "BoxRust": ["8a3b26", 0.55, 0.0, {"grime": 0.4, "rust": 0.14}], "BoxWhite": ["cdd0cc", 0.5, 0.0, {"grime": 0.42, "rust": 0.08}],
 	"BoxOrange": ["d4651c", 0.5, 0.0, {"grime": 0.3, "rust": 0.08}], "BoxTeal": ["1d6a70", 0.5, 0.0, {"grime": 0.35, "rust": 0.10}], "BoxGrey": ["5f676e", 0.55, 0.0, {"grime": 0.35, "rust": 0.10}],
+	"Earth": ["5d4a38", 1.0, 0.0, {"grime": 0.6}], "MetroRed": ["511412", 0.4, 0.0, {"grime": 0.25, "clearcoat": 0.2}], "ElGreen": ["2c3f31", 0.45, 0.0, {"grime": 0.25, "clearcoat": 0.15}], "TramGreen": ["1f5138", 0.35, 0.0, {"grime": 0.15, "clearcoat": 0.35}],
+	"ElSteel": ["3d5046", 0.65, 0.0, {"grime": 0.35, "rust": 0.12}], "ElCream": ["c8b88f", 0.7, 0.0, {"grime": 0.25}], "TileJoint": ["9a968c", 0.8, 0.0, {}],
 	"CraneBlue": ["1e5a9c", 0.42, 0.0, {"grime": 0.25, "clearcoat": 0.2}], "SafetyYellow": ["e0a912", 0.45, 0.0, {"grime": 0.28}], "HullBlue": ["15335c", 0.4, 0.0, {"grime": 0.3, "rust": 0.06, "clearcoat": 0.2}], "HullRed": ["7c2319", 0.55, 0.0, {"grime": 0.4}],
 	"ShipWhite": ["e2e3df", 0.42, 0.0, {"grime": 0.22, "clearcoat": 0.2}], "DeckGreen": ["355a4b", 0.75, 0.0, {"grime": 0.4, "rust": 0.06}], "HatchGrey": ["7d858a", 0.6, 0.0, {"grime": 0.35}], "Concrete": ["86857f", 0.9, 0.0, {"grime": 0.5}],
+	# downtown
+	"Limestone": ["b3a07c", 0.88, 0.0, {"grime": 0.42}], "PaleTerracotta": ["c4bba6", 0.7, 0.0, {"grime": 0.42}], "BlackBrick": ["46413d", 0.8, 0.0, {"map": "brick", "tile": 5.0, "grime": 0.3}],
+	"TanBrick": ["b8935f", 0.9, 0.0, {"grime": 0.5}], "BrownBrick": ["8f6a52", 0.9, 0.0, {"map": "brick", "tile": 5.0, "grime": 0.45}],
+	"Bronze": ["5c4427", 0.42, 0.7, {"grime": 0.35}], "Gilt": ["c8962f", 0.3, 0.75, {"grime": 0.15}], "Stainless": ["c3c7ca", 0.24, 0.85, {"grime": 0.12}],
+	"NightPane": ["232c35", 0.08, 0.0, {"specular": 0.8}], "SignWhite": ["e9e4d4", 0.6, 0.0, {"glow": Color("ffe2b0"), "night": 1.3}], "NeonGold": ["f0c860", 0.4, 0.0, {"glow": Color("ffc04a"), "night": 5.0}],
+	"CabYellow": ["d08400", 0.3, 0.0, {"clearcoat": 0.5, "grime": 0.15}], "PaleYellow": ["eadb8e", 0.8, 0.0, {}],
 	"CabBlack": ["2b2d2f", 0.42, 0.0, {"grime": 0.2, "scratches": 0.35, "clearcoat": 0.2}],
 	"CabSteel": ["b9bbbd", 0.2, 1.0, {"grime": 0.05, "scratches": 0.35}],
 	"CabBrass": ["d3a04c", 0.22, 1.0, {"grime": 0.07, "scratches": 0.25}],

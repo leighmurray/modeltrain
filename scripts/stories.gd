@@ -20,6 +20,7 @@ const CAST := {
 	"dodgems": [Vector3(0, 2.0, 0), 8.0], "coconut_shy": [Vector3(0, 1.6, 0.6), 3.2], "hoopla": [Vector3(0, 2.0, 0), 2.9], "shooting_gallery": [Vector3(0, 1.7, 0), 3.2], "striker": [Vector3(0, 4.0, 0), 3.6], "punch_and_judy": [Vector3(0, 2.0, 0.8), 2.6],
 	"fair_organ": [Vector3(0, 3.0, 0), 4.0], "showmans_engine": [Vector3(0, 2.6, 0), 3.4],
 	"caban": [Vector3(0, 2.2, 0), 3.6], "crusher": [Vector3(-2, 8.0, -5.0), 9.0],
+	"picture_palace": [Vector3(0, 5.0, 9.0), 8.0], "fire_hydrant": [Vector3(0, 1.0, 0), 2.0], "hotdog_cart": [Vector3(0, 1.6, 0), 3.0], "subway_entrance": [Vector3(0, 1.5, 0), 4.0], "office_block": [Vector3(3.0, 14.0, 8.5), 12.0],
 	"container_ship": [Vector3(-53, 12.0, 0), 12.0], "tug": [Vector3(0, 3.6, 0), 8.0], "customs": [Vector3(0, 3.0, 0), 8.0], "reach_stacker": [Vector3(0, 3.0, 0), 5.0],
 	"terminus": [Vector3(0, 14.0, 4.5), 9.0], "bandstand": [Vector3(0, 2.2, 0), 3.4], "phone_box": [Vector3(0, 1.3, 0), 1.3], "scarecrow": [Vector3(0, 1.3, 0), 1.5],
 }
@@ -1805,3 +1806,188 @@ func _click_reach_stacker(a: Dictionary) -> void:
 
 func _run_reach_stacker(a: Dictionary, _delta: float) -> void:
 	_over(a, 3.0)
+
+
+# --- downtown ---------------------------------------------------------------------
+
+## The picture palace: the bulbs round the marquee chase each other, and the evening's audience goes in.
+func _set_picture_palace(a: Dictionary) -> void:
+	a.bulbs = [_part(a, "Bulbs0"), _part(a, "Bulbs1")]
+	a.doors = [_part(a, "Door0"), _part(a, "Door1")]
+	a.queue = []
+	for k in 7:
+		var n: Node3D = game._put(["figure1", "figure2", "pupil0"][k % 3], Vector3.ZERO, 0.0, a.node)
+		n.visible = false
+		a.queue.append(n)
+
+
+func _click_picture_palace(a: Dictionary) -> void:
+	_sound(a, "fanfare", -4.0, 1.0, Vector3(0, 5, 9))
+	_after(a, 2.0, func(): _sound(a, "door", 0.0, 1.0, Vector3(0, 1, 6)))
+	_after(a, 15.5, func(): _sound(a, "projector", 2.0, 1.0, Vector3(0, 4, 4)))
+
+
+func _run_picture_palace(a: Dictionary, _delta: float) -> void:
+	var t: float = a.t
+	var turn: float = a.time * (5.0 if t >= 0.0 else 0.8)
+	for k in 2:
+		a.bulbs[k].visible = int(turn) % 2 == k or t < 0.0 and int(turn) % 5 == 4
+	var wide: float = smoothstep(1.8, 2.8, t) * (1.0 - smoothstep(14.0, 15.0, t)) if t >= 0.0 else 0.0
+	a.doors[0].rotation.y = -1.3 * wide
+	a.doors[1].rotation.y = 1.3 * wide
+	for k in a.queue.size():                       # from either side along the pavement, and in between the doors
+		var n: Node3D = a.queue[k]
+		var s := -1.0 if k % 2 else 1.0
+		var far: float = (t - 0.4 - k * 1.25) * 1.9 if t >= 0.0 else -1.0
+		n.visible = far > 0.0 and far < 11.0
+		var across := maxf(6.8 - far, 0.0)
+		n.position = Vector3(s * (0.3 + across), 0.0, 10.2 - clampf(far - 6.8, 0.0, 5.2))
+		n.rotation.y = (PI if s > 0.0 else 0.0) if across > 0.0 else PI / 2.0
+	_over(a, 17.0)
+
+
+## Somebody has opened a hydrant, as they do in the heat, and the children run through the spray.
+func _set_fire_hydrant(a: Dictionary) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = SphereMesh.new()
+	mm.mesh.radius = 0.5
+	mm.mesh.height = 1.0
+	mm.mesh.radial_segments = 6
+	mm.mesh.rings = 3
+	mm.instance_count = 420
+	mm.visible_instance_count = 0
+	mm.custom_aabb = AABB(Vector3(-4, -1, -1), Vector3(8, 5, 9))
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.9, 0.95, 1.0, 0.36)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.roughness = 0.2
+	a.water = MultiMeshInstance3D.new()
+	a.water.multimesh = mm
+	a.water.material_override = m
+	a.water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	a.node.add_child(a.water)
+	a.kids = []
+	for k in 3:
+		var n: Node3D = game._put("pupil%d" % (k % 2), Vector3.ZERO, 0.0, a.node)
+		n.visible = false
+		a.kids.append(n)
+
+
+func _click_fire_hydrant(a: Dictionary) -> void:
+	_sound(a, "creak", -4.0, 1.5)
+	for k in 3:
+		_after(a, 1.0 + k * 3.4, func(): _sound(a, "fountain", 0.0, 1.25))
+	_after(a, 3.0, func(): _sound(a, "shrieks", -12.0, 1.3))
+
+
+func _run_fire_hydrant(a: Dictionary, _delta: float) -> void:
+	var t: float = a.t
+	var on: float = smoothstep(0.8, 1.6, t) * (1.0 - smoothstep(10.5, 11.6, t)) if t >= 0.0 else 0.0
+	var mm: MultiMesh = a.water.multimesh
+	mm.visible_instance_count = mm.instance_count if on > 0.02 else 0
+	for k in mm.visible_instance_count:
+		var f := fposmod(fposmod(k * 0.618034, 1.0) + a.time * 1.1, 1.0)
+		var s := f * 0.95
+		var p := Vector3(sin(k * 12.9) * 0.55 * f, 0.55 + 1.5 * on * s - 2.4 * s * s + sin(k * 7.7) * 0.18 * f, 0.25 + 4.6 * on * s)
+		var w := 0.022 + 0.05 * f
+		mm.set_instance_transform(k, Transform3D(Basis.from_scale(Vector3(w, w, w * 2.0 + 0.16) if p.y > -0.15 else Vector3.ONE * 0.0001), p))
+	for k in 3:                                   # to and fro across it
+		var n: Node3D = a.kids[k]
+		n.visible = t >= 0.0 and t < 14.0
+		var q: float = a.time * 0.55 + k * 2.1
+		n.position = Vector3(3.0 * sin(q) * (1.0 + 0.15 * k), -0.16, 1.9 + 0.8 * k + 0.4 * cos(q * 1.7))
+		n.rotation.y = 0.0 if cos(q) > 0.0 else PI
+	_over(a, 14.0)
+
+
+## The man at the cart has somebody to serve.
+func _set_hotdog_cart(a: Dictionary) -> void:
+	a.cook = game._put("railwayman", Vector3(0.1, 0, -1.2), -PI / 2.0, a.node)
+	a.buyer = game._put("figure1", Vector3(5, 0, 1.4), PI, a.node)
+	a.buyer.visible = false
+
+
+func _click_hotdog_cart(a: Dictionary) -> void:
+	_sound(a, "school_bell", -12.0, 1.9)
+	_after(a, 3.2, func(): _sound(a, "sizzle", 2.0))
+
+
+func _run_hotdog_cart(a: Dictionary, delta: float) -> void:
+	var t: float = a.t
+	a.cook.rotation.y = -PI / 2.0 + 0.5 * sin(a.time * 0.5) * (0.2 if t >= 0.0 else 1.0)
+	a.cook.position.x = 0.1 + (0.35 * sin(t * 3.0) if t > 3.0 and t < 7.0 else 0.0)
+	a.buyer.visible = t >= 0.0 and t < 13.0
+	if a.buyer.visible:
+		var x := lerpf(5.0, 0.2, smoothstep(0.0, 3.0, t)) if t < 8.0 else lerpf(0.2, -5.5, smoothstep(8.0, 13.0, t))
+		a.buyer.position = Vector3(x, 0, 1.5)
+		a.buyer.rotation.y = PI / 2.0 if t > 2.8 and t < 8.0 else PI
+	if t > 3.2 and t < 7.0 and randf() < delta * 9.0:
+		game.plume.puff(a.node.to_global(Vector3(0.3, 1.5, 0)), Vector3(0.1, 1.6, 0.1), 0.9, 0.10, 0.45, 0.0, 0.4, 0.0)
+	_over(a, 13.2)
+
+
+## A train has come in below, and everybody who was on it comes up the steps.
+func _set_subway_entrance(a: Dictionary) -> void:
+	a.out = []
+	for k in 8:
+		var n: Node3D = game._put(["figure2", "figure1", "pupil1", "figure0"][k % 4], Vector3.ZERO, 0.0, a.node)
+		n.visible = false
+		a.out.append(n)
+
+
+func _click_subway_entrance(a: Dictionary) -> void:
+	_sound(a, "metro_in", -3.0, 1.0, Vector3(0, -3, 0))
+	_after(a, 4.6, func(): _sound(a, "air_doors", -3.0, 1.0, Vector3(0, -3, 0)))
+
+
+func _run_subway_entrance(a: Dictionary, _delta: float) -> void:
+	for k in a.out.size():
+		var n: Node3D = a.out[k]
+		var far: float = (a.t - 5.0 - k * 0.85) * 1.7 if a.t >= 0.0 else -1.0
+		n.visible = far > 0.0 and far < 13.0
+		var s := -1.0 if k % 3 == 0 else 1.0
+		if far < 5.6:                              # up the steps, and then away along the pavement
+			n.position = Vector3(-2.3 + far, lerpf(-3.7, 0.0, clampf(far / 4.6, 0.0, 1.0)), -0.35 + 0.7 * (k % 2))
+			n.rotation.y = 0.0
+		else:
+			n.position = Vector3(3.3 + (far - 5.6), 0.0, (-0.35 + 0.7 * (k % 2)) + 0.3 * s * smoothstep(5.6, 8.0, far))
+	_over(a, 20.0)
+
+
+## Two men in a cradle come down the front, cleaning the windows a floor at a time.
+func _set_office_block(a: Dictionary) -> void:
+	a.cradle = game._put("window_cradle", Vector3(4.2, 27.0, 8.62), 0.0, a.node)
+	a.men = [a.cradle.find_child("Cleaner0", true, false), a.cradle.find_child("Cleaner1", true, false)]
+	a.ropes = []
+	for s in [-1.0, 1.0]:
+		var r := MeshInstance3D.new()
+		r.mesh = BoxMesh.new()
+		r.mesh.size = Vector3(0.045, 1.0, 0.045)
+		r.material_override = game.surf.get_material("Iron")
+		a.node.add_child(r)
+		a.ropes.append([r, 4.2 + s * 1.4])
+
+
+func _click_office_block(a: Dictionary) -> void:
+	for k in 4:
+		_after(a, 0.2 + k * 5.0, func(): _sound(a, "pry", -4.0, 0.8, Vector3(4, 20, 9)))
+		_after(a, 2.4 + k * 5.0, func(): _sound(a, "squeegee", 0.0, randf_range(0.9, 1.1), Vector3(4, 20, 9)))
+
+
+func _run_office_block(a: Dictionary, _delta: float) -> void:
+	var t: float = a.t
+	var y := 27.0
+	if t >= 0.0:
+		for k in 4:
+			y -= 2.9 * smoothstep(0.2 + k * 5.0, 2.2 + k * 5.0, t)
+		y += 11.6 * smoothstep(21.0, 27.0, t)
+	a.cradle.position = Vector3(4.2, y, 8.62)
+	var wipe: bool = t > 0.0 and t < 20.5 and fposmod(t - 0.2, 5.0) > 2.2
+	for k in 2:
+		a.men[k].position.x += ((0.16 * sin(a.time * 5.0 + k * 1.7) if wipe else 0.0) - a.men[k].get_meta("slid", 0.0))
+		a.men[k].set_meta("slid", 0.16 * sin(a.time * 5.0 + k * 1.7) if wipe else 0.0)
+	for r in a.ropes:
+		r[0].position = Vector3(r[1], (y + 34.0) / 2.0 + 4.0, 9.1)
+		r[0].scale.y = maxf(34.0 - y - 8.0, 0.1)
+	_over(a, 27.5)
