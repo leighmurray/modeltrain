@@ -1000,6 +1000,21 @@ func _working(m) -> void:
 	for v in hall.train.cars.duplicate():
 		v.lift = 1.0
 		m.withdraw(v)
+	# wagons chosen one after another go on behind the engine, and come off again
+	m.shop.fresh = true
+	ok(m.shop.bring("loco"), "an engine to make a train up with")
+	var lead = m.engine()
+	var alone: bool = lead.train.cars.size() == 1 or m._fixed(lead.train, 0)
+	var first_len: int = lead.train.cars.size()
+	for k in ["open_wagon", "van"]:
+		m.shop.bring(k)
+	ok(alone and lead.train.cars.size() == first_len + 2 and lead.train.cars[-1].kind == "van" and lead.train.cars[0] == lead, "each wagon goes on behind it, in the order they were chosen")
+	await watch(m, 4.0)
+	m.shop.take_off(lead.train.cars[-2])
+	ok(lead.train.cars.size() == first_len + 1 and lead.train.cars[-1].kind == "van" and not lead.train.held, "and one can be taken out of the middle")
+	for v in lead.train.cars.duplicate():
+		v.lift = 1.0
+		m.withdraw(v)
 	for k in ["saddle", "tank_wagon", "brake_van"]:
 		ok(m.shop.bring(k), "a %s fits on the track" % k)
 	m.shop.panel.visible = false
@@ -2173,6 +2188,16 @@ func _airfield(m) -> void:
 
 ## The quarry: its line, its own little railway, the shovel, the ramp, blasting, and stone carried away.
 func _quarry(m) -> void:
+	for row in [[m.quarrymen.LOOP, m.quarrymen.ROUND]]:
+		var ring: PackedVector2Array = m.quarrymen.Narrow.rounded(row[0], row[1])
+		var back := 0
+		var on := Vector2.ZERO
+		for i in ring.size() - 1:
+			var d: Vector2 = ring[i + 1] - ring[i]
+			if d.length() > 0.001:
+				back += int(on.dot(d) < 0.0)
+				on = d
+		ok(back == 0 and ring[0].distance_to(ring[-1]) < 0.01, "the little railway's track meets without running back over itself")
 	m.start_again("harbour")
 	var q = m.quarrymen
 	var tight := INF

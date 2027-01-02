@@ -13,6 +13,8 @@ var bench: HBoxContainer
 var hint: Label
 var chosen = null
 var page := "catalogue"
+var making = null             # something in the train that is being made up
+var fresh := false            # the next thing chosen begins another
 
 
 func setup(g) -> void:
@@ -67,7 +69,6 @@ func show_page(which: String) -> void:
 	chosen = null
 	for c in grid.get_children() + bench.get_children():
 		c.queue_free()
-	hint.text = "Choose one to put it on the track"
 	if which == "catalogue":
 		for k in Vehicle.KINDS:
 			if not Vehicle.is_tender(k):        # it comes with its engine
@@ -76,11 +77,74 @@ func show_page(which: String) -> void:
 		for k in Vehicle.SETS:
 			var s: Dictionary = Vehicle.SETS[k]
 			_card(s.picture, Vehicle.KINDS[s.picture].colour, "%s\n%s" % [s.label, s.about], func(): bring_set(k))
+		_show_making()
 	else:
 		for v in game.railway.vehicles:
 			if not Vehicle.is_tender(v.kind):
 				_card(v.kind, v.colour, "%s\nNo. %d" % [v.spec.label, v.number], func(): choose(v), v)
 		hint.text = "Choose one to paint or number it. Right-click anything on the table to put it away."
+
+
+## The train that what is chosen next will be added to: the one being made up, or the one you are driving, if it is standing still.
+func target():
+	for v in [making, null if fresh or game.engines.is_empty() else game.engine()]:
+		if v != null and v in game.railway.vehicles and v.train != null and not v.wrecked and v.train.speed == 0.0 \
+				and not v.train.engines().any(func(e): return e.crew or e.duty != ""):
+			return v.train
+	return null
+
+
+## Along the bottom, the train being made up, as it stands. Choose anything in it to take it off again.
+func _show_making() -> void:
+	for c in bench.get_children():
+		c.queue_free()
+	var t = target()
+	if t == null:
+		hint.text = "Choose an engine, then the wagons to go behind it"
+		return
+	var e: Array = t.engines()
+	hint.text = "%s: choose what to add, or click below to take off" % ("Making up No. %d" % e[0].number if e else "No engine yet")
+	var shown: Array = t.cars.filter(func(v): return not Vehicle.is_tender(v.kind))
+	var wide := clampf(700.0 / shown.size(), 44.0, 104.0)
+	for v in shown:
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(wide, 58)
+		b.focus_mode = Control.FOCUS_NONE
+		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		b.expand_icon = true
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.tooltip_text = "Take off %s No. %d" % [v.spec.label.to_lower(), v.number]
+		game.paper(b)
+		b.pressed.connect(func(): take_off(v))
+		bench.add_child(b)
+		_photograph(b, v.kind, v.colour)
+	game._plate(bench, "Start another", func():
+		fresh = true
+		making = null
+		_show_making(), 170)
+	game._plate(bench, "Done", func():
+		var mid: Vector2 = t.behind(t.length / 2.0)
+		game.toggle_shop()
+		game.show_spot(mid), 110)
+
+
+func take_off(v) -> void:
+	var t = v.train
+	if t == null or t.held or t.speed != 0.0:
+		hint.text = "Wait until it is standing on the track"
+		return
+	var going: Array = t.cars.filter(func(c): return c == v or v.spec.has("with") and c.kind == v.spec.with and absi(t.cars.find(c) - t.cars.find(v)) == 1)
+	if going.size() == t.cars.size() or game.engines.all(func(e): return e in going):
+		game.tidy.put_away(v, true)
+		return
+	for c in going:
+		if c == making:
+			making = t.cars.filter(func(o): return not o in going)[0]
+		game.railway.take_out(c)
+		game.discard(c)
+	game.sounds.touch("pry")
+	game.changed()
+	_show_making()
 
 
 ## A wagon's name, and what it is for.
@@ -134,25 +198,53 @@ func bring(kind: String) -> bool:
 		made.append(game.make_vehicle(spec.with, 0, spec.colour))
 	for k in spec.get("train", []):
 		made.append(game.make_vehicle(k, _free_number(k), "641519"))
-	if spec.has("train") and game.railway.find_room(made, Vector2(20, 52)) == null:      # the engine alone, then
+	var t = target()
+	var is_engine: bool = made[0].is_engine
+	if t != null and (not is_engine or t.engines().is_empty()):
+		if game.railway.add(t, made, is_engine):
+			_down(t, made, spec.label, false)
+			return true
+		for v in made:
+			game.discard(v)
+		game.sounds.touch("refuse")
+		hint.text = "There is no room behind that train. Draw it forward a little, or start another"
+		game.say("There is no room behind that train")
+		return false
+	if spec.has("train") and game.railway.find_siding(made, _here()) == null and game.railway.find_room(made, _here()) == null:      # the engine alone, then
 		while made.size() > 2:
 			game.discard(made.pop_back())
 	return lower(made, spec.label, false)
 
 
-func lower(made: Array, label: String, crewed: bool, near := Vector2(20, 52)) -> bool:
-	var t = game.railway.find_room(made, near)
+func _here() -> Vector2:
+	return Vector2(game.focus.x, game.focus.z)
+
+
+## On to a quiet siding, or, when something is being brought back, near to where it was.
+func lower(made: Array, label: String, crewed: bool, near := Vector2.INF) -> bool:
+	var t = game.railway.find_siding(made, _here()) if near == Vector2.INF else game.railway.find_room(made, near)
+	if t == null:
+		t = game.railway.find_siding(made, _here(), 0.0)
+	if t == null:
+		t = game.railway.find_room(made, _here())
 	if t == null:
 		for v in made:
 			game.discard(v)
 		game.say("There is no clear track to put it on")
 		return false
-	t.held = true
 	game.railway.trains.append(t)
-	for i in made.size():
-		var v = made[i]
+	_down(t, made, label, crewed)
+	return true
+
+
+## Let them down on to the track from above, one after another.
+func _down(t, made: Array, label: String, crewed: bool) -> void:
+	t.held = true
+	for k in made.size():
+		var v = made[k]
+		var i: int = t.cars.find(v)
 		v.lift = 0.0
-		v.lift_wait = 0.3 * i
+		v.lift_wait = 0.3 * k
 		var p: Vector2 = t.behind(t.origins[i])
 		v.lift_from = Transform3D(Basis(Vector3.UP, -t.heading(t.origins[i]).angle()), Vector3(p.x, 30.0, p.y))
 	for v in made:
@@ -161,11 +253,16 @@ func lower(made: Array, label: String, crewed: bool, near := Vector2(20, 52)) ->
 			if not crewed:
 				game.choose(game.engines.find(v))
 	game.say("%s on its way down to the track" % label)
-	if panel.visible:
-		game.toggle_shop()
 	game.show_spot(t.behind(t.length / 2.0))
 	game.changed()
-	return true
+	fresh = false
+	if crewed:
+		if panel.visible:
+			game.toggle_shop()
+		return
+	making = made[0]
+	if panel.visible and page == "catalogue":
+		_show_making()
 
 
 func _free_number(kind: String) -> int:

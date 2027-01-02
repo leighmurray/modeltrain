@@ -496,6 +496,81 @@ func _set_down(cars: Array, moved: Array, pace: float) -> Array:
 
 
 
+## A quiet road to make a train up on: a siding with nobody in it or on the way to it, as little used as can be, and long enough for
+## more to be added behind. The front stands by the way out. Null if there is none.
+func find_siding(cars: Array, near: Vector2, more := 30.0):
+	var g = game.crew.signals
+	var probe = Train.new(plan, cars, plan.alive()[0], 1, 0.0, false)
+	var best = null
+	var least := INF
+	for c in g.chains.size():
+		var ch: Dictionary = g.chains[c]
+		var shut: Array = ch.ends.filter(func(e): return plan.onward(e).x < 0)
+		if ch.zone >= 0 or shut.size() != 1 or ch.len < probe.length + more + 8.0 or ch.edges.any(func(e): return plan.edges[e].has("bridge")):
+			continue
+		if trains.any(func(t): return t.segs.any(func(s): return s[0] in ch.edges)) or not g._users(c, null).is_empty():
+			continue
+		var out: Vector2i = ch.ends[0] if ch.ends[1] == shut[0] else ch.ends[1]
+		var cost := 0.3 * plan.end_pos(out).distance_to(near) - minf(ch.len, 160.0)
+		var busy := {}
+		for e in ch.edges:
+			for d in range(0, int(plan.edges[e].len), 6):
+				var p: Vector2 = plan.at(e, d)
+				if game.hidden(p):
+					busy["dark"] = 200.0
+				for role in ["station", "goods"]:
+					for i in game.jobs.places(role):
+						var q: Vector2 = game.scenery.local(i, p)
+						if absf(q.x) < game.scenery.KINDS[i.kind].reach + 3.0 and q.y > 0.0 and q.y < game.scenery.KINDS[i.kind].get("snap", 2.2) + 2.5:
+							busy[i.id] = 260.0 if role == "station" else 90.0
+		cost += busy.values().reduce(func(a, b): return a + b, 0.0)
+		if cost < least:
+			least = cost
+			best = out
+	if best == null:
+		return null
+	return Train.new(plan, cars, best.x, 1 if best.y == 1 else -1, plan.edges[best.x].len - 6.0)
+
+
+## Couple more on to a train that is standing still, behind it or in front. False if there is no clear track for them there.
+func add(t, more: Array, front := false) -> bool:
+	var was: Array = t.cars
+	var segs: Array = t.segs.map(func(s): return s.duplicate())
+	var off: float = t.offset
+	var old: float = t.length
+	t.cars = more + was if front else was + more
+	t._measure()
+	if not front:
+		t.offset -= t.length - old
+	var ok: bool = t.settle() and not t.segs.any(func(s): return plan.edges[s[0]].has("bridge"))
+	if ok:
+		var mine: PackedVector3Array = t.spots()
+		for o in trains:
+			if o != t:
+				for q in o.spots():
+					for p in mine:
+						ok = ok and p.distance_squared_to(q) > 49.0
+	if not ok:
+		t.cars = was
+		t.segs = segs
+		t.offset = off
+		t._measure()
+		for v in more:
+			v.train = null
+	return ok
+
+
+## Take one out of a train that is standing still; what was behind it closes up.
+func take_out(v) -> void:
+	var t = v.train
+	var old: float = t.length
+	t.cars = t.cars.filter(func(c): return c != v)
+	t._measure()
+	t.offset += old - t.length
+	t.settle()
+	v.train = null
+
+
 ## Somewhere clear for these vehicles to stand, near a place; null if there is none.
 func find_room(cars: Array, near: Vector2):
 	var best = null

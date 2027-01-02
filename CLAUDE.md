@@ -75,6 +75,8 @@ before opening a game window on the player's own computer.
 - Rough rails and the grinding train (duty "grind", its stones, sparks, water and night shift): `grinding.gd`; its siding is in `airfield.gd`.
 - Wear, the gang, the plough and the crane: `upkeep.gd`. Trains that come made up: `SETS` in `vehicle.gd`.
 - What a train is doing, in words: `orders` in `crew.gd`, shown beside the pointer when it is on a train, and on the right-click card.
+- Making up a train: `shop.gd`. Wagons go on behind the train being made up (`target`, `add` in `railway.gd`), which stands on the quietest siding there is
+  (`find_siding`), never just anywhere.
 - Putting things away: `tidy.gd` (right-click or Delete, and "Bring back").
 - Options: `settings.gd`. What belongs to the computer (picture, sound, keys) is in `user://settings.cfg`, not in the layout. Sounds go to
   one of three buses: Trains, World or Hands.

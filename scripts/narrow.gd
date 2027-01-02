@@ -41,8 +41,10 @@ static func rounded(corners: Array, r: float) -> PackedVector2Array:
 	var n := corners.size()
 	for i in n:
 		var b: Vector2 = corners[i]
-		var a: Vector2 = b + (corners[(i + n - 1) % n] - b).limit_length(r)
-		var c: Vector2 = b + (corners[(i + 1) % n] - b).limit_length(r)
+		var back: Vector2 = corners[(i + n - 1) % n] - b       # no more than half way to the next, or the curves run past each other
+		var on: Vector2 = corners[(i + 1) % n] - b
+		var a: Vector2 = b + back.limit_length(minf(r, back.length() / 2.0))
+		var c: Vector2 = b + on.limit_length(minf(r, on.length() / 2.0))
 		for k in 13:
 			var t := k / 12.0
 			out.append(a.lerp(b, t).lerp(b.lerp(c, t), t))
