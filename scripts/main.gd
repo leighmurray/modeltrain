@@ -523,6 +523,27 @@ func add_fair() -> void:
 	changed()
 
 
+## Everything as it is now, for putting back after something large.
+func snapshot() -> Dictionary:
+	var d := to_dict().duplicate(true)
+	for k in d.land:                     # these would go on changing otherwise
+		if typeof(d.land[k]) >= TYPE_PACKED_BYTE_ARRAY:
+			d.land[k] = d.land[k].duplicate()
+	return d
+
+
+## Set gardens down here. Says what was wrong, or "".
+func set_gardens(at: Transform2D) -> String:
+	var why := Fair.why_not_at(self, at)
+	if why != "":
+		return why
+	var was := snapshot()
+	Fair.set_down(self, at)
+	builder.undos.assign([{"what": "place", "game": was}])
+	changed()
+	return ""
+
+
 ## The forest, north of Elderwick.
 func add_forest() -> void:
 	var why := Outline.ready(self, Forest, [Forest.PLACE])
@@ -633,6 +654,10 @@ func table_cut() -> void:
 func why_keep_table(b: Vector2i) -> String:
 	if b == Vector2i.ZERO:
 		return "The first table has to stay"
+	for s in land.sites:
+		for p in [Vector2(0, 0), Vector2(0.5, 0), Vector2(1, 0), Vector2(0, 0.5), Vector2(0.5, 0.5), Vector2(1, 0.5), Vector2(0, 1), Vector2(0.5, 1), Vector2(1, 1)]:
+			if land.rect(b).grow(2.0).has_point(s.at * (s.rect.position + s.rect.size * p)):
+				return "The gardens stand on that table"
 	if not land.can_spare(b):
 		return "Another table is joined on to that one"
 	var r: Rect2 = land.rect(b).grow(0.5)
@@ -772,6 +797,22 @@ func _show_all() -> void:
 	works.rebuild()
 	scenery.settle()
 	tables.refresh()
+
+
+## The same when only these tables and these pieces of track have changed.
+func show_some(which: Array, edges: Array) -> void:
+	land.hush = false
+	land.recut = false
+	land._find_holes()
+	land.remake(which)
+	land.push()
+	land.solidify()
+	for m in land.fitted:
+		land.fit(m)
+	_tables_changed()
+	works.touch(edges)
+	scenery.settle()
+	scenery.replant()
 
 
 ## The layout comes with a turntable in the corner, reached from the west end of the station.

@@ -50,6 +50,7 @@ var pool_tex: ImageTexture
 var kind_tex: ImageTexture
 var wet_ink := false                  # these have changed since they were sent
 var told := false                     # what the shaders think
+var sites: Array = []                 # places that have been set down by hand: see `fair.gd`
 var tide_mark := Vector2(DRY, DRY)    # the level that stands for the tide, and where it is now
 var nudge := {}                       # point of the outline -> how far it is moved to turn the squares' steps into a line
 var extent := Rect2()                 # what the land fills
@@ -123,11 +124,16 @@ func fit(m: ShaderMaterial) -> void:
 			if not b + Vector2i.UP in boards:
 				wood.y -= 20.0
 	m.set_shader_parameter("wood", wood)
-	var lawn := Vector4.ZERO
+	var lawns := PackedVector4Array()
 	for b in deep:
 		if b in boards and deep[b].size() > 2 and deep[b][2] == "fair":
-			lawn = Vector4(rect(b).position.x, rect(b).position.y, rect(b).end.x, rect(b).end.y)
-	m.set_shader_parameter("lawn", lawn)
+			lawns.append(Vector4(rect(b).position.x, rect(b).position.y, rect(b).end.x, rect(b).end.y))
+	for s in sites:
+		var all: Rect2 = s.at * (s.rect as Rect2)
+		lawns.append(Vector4(all.position.x, all.position.y, all.end.x, all.end.y))
+	m.set_shader_parameter("lawns", mini(lawns.size(), 8))
+	lawns.resize(8)
+	m.set_shader_parameter("lawn", lawns)
 	m.set_shader_parameter("pools", where.size())
 	where.resize(16)
 	level.resize(16)
@@ -173,6 +179,21 @@ func put_back(d: Dictionary) -> void:
 	painted = d.painted
 	wet_ink = painted
 	deep = d.deep
+
+
+## How far inside the ground of a place this is. They are rectangles with round corners.
+static func inside(site: Dictionary, p: Vector2) -> float:
+	var r: Rect2 = site.rect
+	var d: Vector2 = (site.at.affine_inverse() * p - r.get_center()).abs() - r.size / 2.0 + Vector2.ONE * site.round
+	return site.round - d.max(Vector2.ZERO).length() - minf(maxf(d.x, d.y), 0.0)
+
+
+## Does this ground belong to a place that has been set down?
+func claimed(p: Vector2) -> bool:
+	for s in sites:
+		if inside(s, p) > 0.0:
+			return true
+	return false
 
 
 func point(p: Vector2) -> int:
@@ -512,6 +533,7 @@ func _shape_table(b: Vector2i, style: String) -> void:
 
 func load_default() -> void:
 	deep = {}
+	sites = []
 	_blot()
 	_spread([Vector2i.ZERO])
 	var f := FileAccess.open("res://assets/scatter/land.bin", FileAccess.READ)
@@ -528,6 +550,7 @@ func load_bare() -> void:
 	n.seed = 7
 	n.frequency = 0.018
 	deep = {}
+	sites = []
 	_blot()
 	_spread([Vector2i.ZERO])
 	base.resize(W * D)
@@ -549,6 +572,8 @@ func to_dict() -> Dictionary:
 	var d := {"base": base, "mask": mask, "gone": gone, "boards": boards.duplicate(), "deep": deep.duplicate(true)}
 	if not odd.is_empty():
 		d.out = out
+	if not sites.is_empty():
+		d.sites = sites.duplicate(true)
 	if painted:
 		d.pool = pool
 		d.kind = kind
@@ -557,6 +582,7 @@ func to_dict() -> Dictionary:
 
 func from_dict(d: Dictionary) -> void:
 	deep = d.get("deep", {}).duplicate(true)
+	sites = d.get("sites", []).duplicate(true)
 	_spread(d.get("boards", [Vector2i.ZERO]))
 	base = d.base.duplicate()
 	mask = d.mask.duplicate()
@@ -1017,9 +1043,8 @@ func solidify() -> void:
 	for ring in loops:
 		for k in ring:
 			data[k] = height[k] / STEP
-	shape.map_width = W
-	shape.map_depth = D
-	shape.map_data = data
+	# straight to the physics, in one go: the shape itself would work it all out again for each of these
+	PhysicsServer3D.shape_set_data(shape.get_rid(), {"width": W, "depth": D, "heights": data, "min_height": -40.0, "max_height": 120.0})
 	stale = false
 
 

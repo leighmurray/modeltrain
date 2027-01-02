@@ -101,7 +101,9 @@ West of Elderwick, where the village road runs out to a domed stone gate, are Me
 From the station an avenue leads up to a fountain and a white palace of arches. Dragon boats go about on the lake under a pagoda, an old wooden switchback climbs in and out
 of its mountain, and there are gallopers, a big wheel and more among the trees. People stroll the paths from one thing to the next. Click the theatre, and its curtain, a
 peacock's tail, folds down for a show; the palace, the fountain, the gong, the organ and all the rides do something too. It is at its best after dark. Dodgems and
-fairground stalls are in the catalogue, under Fair. **Tables > Gardens** joins it all on to Elderwick.
+fairground stalls are in the catalogue, under Fair. **Tables > Gardens** sets
+it all down wherever you like, as many as eight times: beside the land or on an empty part of it, turned with Q and E. Each has a station with a
+name of its own, and its line and road join any that are close by. Held just west of Elderwick it joins the village as it does on the whole railway.
 
 ## Looking after the line
 

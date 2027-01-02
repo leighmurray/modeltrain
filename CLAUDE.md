@@ -60,6 +60,10 @@ before opening a game window on the player's own computer.
   A new place must run on from its neighbours (roads that meet, the same worn colours, small houses before tall ones), or it looks bolted on.
 - The forest: `forest.gd` (land, line, mill, camp, the trees; "forest" in `land.deep` gives the dark mossy banks), `loggers.gd` (the geared engine, the
   spar and its cables, the pond, the slide, the saw). Its railway is `narrow.gd` too, which can climb, swing its trucks and stand on trestles.
+- Blueprints: a place that can be set down anywhere, any way round and more than once (Tables > Gardens; the gardens are the first). It is measured where it
+  first stood, and a frame turns that into where a copy is (`frames`, `set_down`, `best_join` in `fair.gd`); `sites` in `terrain.gd` lists the copies, and
+  `claimed` says whose ground is whose. Never use its fixed coordinates without the frame. There is no picking up again: the player wanted it kept simple.
+  Holding one over the railway is `_show_place` in `builder.gd`; undoing puts the whole layout back (`snapshot` in `main.gd`).
 - The pleasure gardens: `fair.gd` (land, lake, line, `paths`, what stands where), `fairground.gd` (the rides, theatre, boats and stalls: it extends `stories.gd`, and is what
   `main.gd` uses as `Stories`), `fairfolk.gd` (the crowd, drawn in five goes, who walk by `paths`). Models in `tools/fair.py`; horses, cars and chairs are one mesh
   each, drawn many at once. The switchback's rails go through the same points in `tools/fair.py` (`COASTER`) and `fairground.gd` (`SWITCHBACK`). The switchback, fountain, gong, trumpet, rowing and applause are
@@ -115,11 +119,11 @@ before opening a game window on the player's own computer.
 
 # Checks
 
-GitHub runs all but three of the twenty-four parts on every push, and only publishes if they pass. The player asked that traffic and waiting (crews, traffic,
+GitHub runs all but three of the twenty-five parts on every push, and only publishes if they pass. The player asked that traffic and waiting (crews, traffic,
 junctions) should not hold up publishing: run those here when the crews or signals are changed. So before pushing, run once just the parts that cover what was
 changed, side by side, then push, see how GitHub gets on, and mend at once anything it finds.
 
-    MODELTRAIN_TEST=1 godot --headless --path . --fixed-fps 60 -s tests/check.gd -- first    (then second, third, crews, harbour, tools, outline, brushes, city, mountain, airfield, coast, works, water, signals, traffic, junctions, callout, busy, quarry, forest, fair, dock, downtown)
+    MODELTRAIN_TEST=1 godot --headless --path . --fixed-fps 60 -s tests/check.gd -- first    (then second, third, crews, harbour, tools, outline, brushes, blueprint, city, mountain, airfield, coast, works, water, signals, traffic, junctions, callout, busy, quarry, forest, fair, dock, downtown)
 
 Look at pictures of anything visual before calling it done, in the browser renderer (`--rendering-method gl_compatibility`).
 

@@ -823,8 +823,9 @@ func local(i: Dictionary, p: Vector2) -> Vector2:
 func under(p: Vector2, margin := 0.4) -> int:
 	var best := -1
 	var least := INF
+	var far := 80.0 + margin             # further off than anything reaches
 	for i in items.values():
-		if KINDS[i.kind].has("over"):
+		if absf(i.x - p.x) > far or absf(i.z - p.y) > far or KINDS[i.kind].has("over"):
 			continue
 		var b: Array = KINDS[i.kind].box
 		var q := local(i, p)

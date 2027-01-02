@@ -11,6 +11,7 @@ const Signals = preload("res://scripts/signals.gd")
 const Tunnels = preload("res://scripts/tunnels.gd")
 const Outline = preload("res://scripts/outline.gd")
 const Brushes = preload("res://scripts/brushes.gd")
+const Fair = preload("res://scripts/fair.gd")
 const MIN_RADIUS := 30.0
 const BESIDE := 5.2             # spacing of parallel tracks
 const HELP := {
@@ -66,6 +67,14 @@ var bad: StandardMaterial3D
 var undos: Array = []
 var held := false
 var level_at := 0.0
+var place_turn := 0.0           # which way round the gardens are being held
+var place_at := Transform2D.IDENTITY     # where they would stand
+var place_why := ""             # what is wrong with that
+var place_still := 0.0          # how long the pointer has been still
+var place_old := false          # are they over the spot beside Elderwick that was made for them?
+var place_first := false        # and could they go there?
+var place_ghost: MeshInstance3D
+var promised := Callable()      # ground that will be there by the time the track is laid
 var last := Vector2.INF
 var under := Vector2.INF        # the pointer, on the land
 var climb := 0.0                # how high the next piece is to finish, above the usual level
@@ -339,7 +348,9 @@ func _choose_land(what: String) -> void:
 		_show_places()
 		return
 	if what == "fair":
-		game.add_fair()
+		style = what
+		place_first = Fair.why_not(game) == ""
+		hint.text = "Click where the gardens should go, beside the land or on it. Their line joins any track close by. Q and E turn them."
 		_show_places()
 		return
 	if what == "forest":
@@ -377,7 +388,11 @@ func _show_places() -> void:
 	for p in plates.values():
 		p.queue_free()
 	plates.clear()
-	if tool != "table" or not open:
+	if place_ghost:
+		place_ghost.queue_free()
+		place_ghost = null
+	ribbon.mesh = null
+	if tool != "table" or not open or style == "fair":
 		return
 	var places: Array = game.land.free_places()
 	if style == "away":
@@ -494,6 +509,16 @@ func on_land(at: Vector2) -> Vector2:
 func input(e: InputEvent) -> bool:
 	if e is InputEventMouseButton and e.pressed:       # back to the table from typing
 		catalogue.search.release_focus()
+	if tool == "table" and style == "fair" and e is InputEventMouse:
+		var p := _level_point(e.position)
+		if p != Vector2.INF and p != under:
+			under = p
+			place_still = 0.0
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+			if e.pressed and p != Vector2.INF:
+				_set_place()
+			return true
+		return false
 	if tool == "table" and e is InputEventMouse:
 		table_under = _table_at(e.position)
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
@@ -520,8 +545,14 @@ func input(e: InputEvent) -> bool:
 		return false
 	if e is InputEventKey and e.pressed:
 		match e.keycode:
-			KEY_Q: turn += PI / 12.0
-			KEY_E: turn -= PI / 12.0
+			KEY_Q:
+				turn += PI / 12.0
+				place_turn = wrapf(place_turn - PI / 12.0, -PI, PI)
+				place_still = 0.0
+			KEY_E:
+				turn -= PI / 12.0
+				place_turn = wrapf(place_turn + PI / 12.0, -PI, PI)
+				place_still = 0.0
 			KEY_ESCAPE: _stop_track()
 			KEY_Z:
 				if e.ctrl_pressed or e.meta_pressed:
@@ -551,6 +582,9 @@ func _process(delta: float) -> void:
 	if tool == "road" and under != Vector2.INF:
 		ribbon.visible = true
 		_show_road()
+	if tool == "table" and style == "fair" and under != Vector2.INF:
+		ribbon.visible = true
+		_show_place(delta)
 	if tool == "place" and under != Vector2.INF:
 		_show_ghost()
 	elif ghost:
@@ -611,6 +645,88 @@ func _release() -> void:
 			undos.append({"what": "row", "ids": row_done})
 			_trim()
 	held = false
+
+
+# --- places ---------------------------------------------------------------
+
+## Hold the gardens over the railway: their ground, line, lake and buildings in outline.
+func _show_place(delta: float) -> void:
+	if place_ghost == null:
+		place_ghost = MeshInstance3D.new()
+		place_ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		place_ghost.mesh = _place_shape()
+		add_child(place_ghost)
+	place_old = place_first and absf(place_turn) < 0.01 and under.distance_to(Fair.MIDDLE) < 30.0
+	if place_old:
+		place_at = Transform2D.IDENTITY
+	elif place_still == 0.0:
+		place_at = Fair.standing(under, place_turn)
+		var near := Fair.gap(game.land, place_at)
+		if near.length() < 60.0:                # close by: up against the land
+			place_at = Fair.standing(under + near * (1.0 + 1.0 / maxf(near.length(), 1.0)), place_turn)
+	var mid := place_at.get_origin()
+	place_ghost.transform = Transform3D(Basis(Vector3.UP, -place_at.get_rotation()), Vector3(mid.x, 0.0, mid.y))
+	var was := place_still
+	place_still += delta
+	if was == 0.0:
+		place_why = "" if place_old else Fair.why_not_at(game, place_at)
+		ribbon.mesh = null
+	elif was < 0.25 and place_still >= 0.25 and place_why == "" and not place_old:     # at rest: see what the line would join
+		var parts := []
+		for j in Fair.best_join(game, place_at, 4)[1]:
+			parts.append(Trackwork.sweep(j[0].pts, 0.0, [Vector2(-1.5, 1.0), Vector2(1.5, 1.0)], j[0].ups))
+		if not parts.is_empty():
+			var m := ArrayMesh.new()
+			Trackwork.surface(m, parts, good)
+			ribbon.mesh = m
+	place_ghost.material_override = good if place_why == "" else bad
+
+
+func _place_shape() -> ArrayMesh:
+	var parts := []
+	var r: Rect2 = Fair.SITE
+	var rim := PackedVector2Array()
+	for q in [[r.end, 0.0], [Vector2(r.position.x, r.end.y), PI / 2.0], [r.position, PI], [Vector2(r.end.x, r.position.y), -PI / 2.0]]:
+		var c: Vector2 = q[0] - Vector2(1, 1).rotated(q[1]).round() * Fair.CORNER
+		for k in 9:
+			rim.append(c + Vector2.from_angle(q[1] + PI / 2.0 * k / 8.0) * Fair.CORNER)
+	rim.append(rim[0])
+	parts.append(Trackwork.sweep(rim, 0.0, [Vector2(-0.8, 1.2), Vector2(0.8, 1.2)]))
+	parts.append(Trackwork.sweep(Fair.ring(), 0.0, [Vector2(-1.5, 1.0), Vector2(1.5, 1.0)]))
+	parts.append(Trackwork.sweep(PackedVector2Array([Fair.TIP, Fair.TIP.lerp(Fair.TAILS[0], 0.5), Fair.TAILS[0]]), 0.0, [Vector2(-1.5, 1.0), Vector2(1.5, 1.0)]))
+	parts.append(Trackwork.sweep(PackedVector2Array(Fair._round(Fair.LAKE, Fair.WIDE)), 0.0, [Vector2(-0.5, 1.0), Vector2(0.5, 1.0)]))
+	for q in Fair.paths():
+		parts.append(Trackwork.sweep(PackedVector2Array(q[1]), 0.0, [Vector2(-0.5, 0.9), Vector2(0.5, 0.9)]))
+	var m := ArrayMesh.new()
+	Trackwork.surface(m, parts, null)
+	for q in Fair.RIDES:
+		var b: Array = Scenery.KINDS[q[0]].box
+		var tool_ := SurfaceTool.new()
+		var box := BoxMesh.new()
+		var high: float = clampf(game.scenery.height(q[0]), 1.0, 20.0)
+		box.size = Vector3(b[0] * 2.0, high, b[2] - b[1])
+		tool_.append_from(box, 0, Transform3D(Basis(Vector3.UP, q[3]), Vector3(q[1], high / 2.0, q[2])) * Transform3D(Basis(), Vector3(0, 0, (b[1] + b[2]) / 2.0)))
+		tool_.commit(m)
+	return m
+
+
+func _set_place() -> void:
+	var why := ""
+	if place_old:
+		var was: Dictionary = game.snapshot()
+		game.add_fair()
+		undos.assign([{"what": "place", "game": was}])
+	else:
+		_show_place(0.0)
+		why = game.set_gardens(place_at)
+	if why != "":
+		game.say(why)
+		game.sounds.touch("refuse")
+		return
+	if not place_old:
+		game.say("The gardens have been set down" + (", and joined to the line" if game.land.sites[-1].joined else ". Lay track to the end of their line to bring trains"))
+		game.sounds.touch("hammer")
+	pick("track")
 
 
 # --- rows -----------------------------------------------------------------
@@ -887,6 +1003,12 @@ func undo() -> void:
 			_press_land_all()
 			game.life.reset()
 			game.works.rebuild()
+		"place":
+			undos.clear()
+			game.from_dict(op.game)
+			_show_places()
+			game.changed()
+			return
 		"deep":
 			game.land.base = op.base
 			game.land.mask = op.mask
@@ -1047,8 +1169,10 @@ func _facing(line: Vector2, want: Vector2) -> Vector2:
 
 ## The piece from the chosen start to the pointer, and what is wrong with it if anything.
 func _propose() -> Dictionary:
-	var a := start
-	var b := _snap(under)
+	return propose(start, _snap(under))
+
+
+func propose(a: Dictionary, b: Dictionary) -> Dictionary:
 	var go: Vector2 = b.at - a.at
 	if go.length() < 6.0:
 		return {"pts": PackedVector2Array(), "why": "Too short"}
@@ -1116,7 +1240,7 @@ func _fault(pts: PackedVector2Array, a: Dictionary, b: Dictionary, ups := Packed
 	for i in range(0, pts.size(), 3):
 		var p := pts[i]
 		var high: float = 0.0 if ups.is_empty() else ups[i]
-		if not game.land.on_board(p, 4.0):
+		if not game.land.on_board(p, 4.0) and not (promised.is_valid() and [Vector2(-4, -4), Vector2(4, -4), Vector2(-4, 4), Vector2(4, 4)].all(func(d): return game.land.on_board(p + d) or promised.call(p + d))):
 			return "Too near the edge of the table. You can join another on, under Tables"
 		if game.has_hill() and game.near_tunnel(p):
 			return "The tunnel is in the way"

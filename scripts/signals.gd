@@ -189,8 +189,8 @@ static func beside(at: Vector2, way: Vector2) -> Array:
 	return [at + Vector2(way.y, -way.x) * 2.6, atan2(way.y, -way.x)]
 
 
-## Put posts where the junctions of these tables want them and have none.
-func plant(tables: Array) -> void:
+## Put posts where the junctions of these tables want them and have none, or only those within `area`.
+func plant(tables: Array, area := Rect2()) -> void:
 	measure()
 	_fit_posts()
 	for end in zone_of:
@@ -208,7 +208,7 @@ func plant(tables: Array) -> void:
 				var way: Vector2 = game.plan.heading(end.x, d) * (1.0 if end.y == 1 else -1.0)
 				var p: Array = beside(at, way)
 				p[0] = at + (p[0] - at) * side
-				if not game.land.table_at(p[0]) in tables or not game.land.on_board(p[0], 1.5) or game.plan.way(end.x, d) != 0:
+				if area.has_area() and not area.has_point(p[0]) or not game.land.table_at(p[0]) in tables or not game.land.on_board(p[0], 1.5) or game.plan.way(end.x, d) != 0:
 					continue
 				var hit: Array = game.plan.nearest(p[0], 2.2)
 				if not hit.is_empty() or game.scenery.under(p[0], 0.5) >= 0 or absf(game.land.at(p[0].x, p[0].y) - game.plan.up(end.x, d)) > 1.2:

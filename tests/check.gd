@@ -1522,6 +1522,8 @@ func _initialize() -> void:
 		await _outline(m)
 	if half.is_empty() or half.has("brushes"):
 		await _brushes(m)
+	if half.is_empty() or half.has("blueprint"):
+		await _blueprint(m)
 	if half.is_empty() or half.has("tools"):
 		await _tools(m)
 		await _catalogue(m)
@@ -3054,6 +3056,108 @@ func _fair(m) -> void:
 	m.fairfolk.run(DT)
 	ok(m.scenery.of("gallopers").size() == 1 and m.fairfolk.folk.size() > 60, "and is there again when the layout is loaded")
 
+
+
+## The gardens as a blueprint: set down anywhere, more than once, with a line that joins whatever is near.
+func _blueprint(m) -> void:
+	m.start_again("bare")
+	var F = m.Fair
+	var b = m.builder
+	b.set_open(true)
+	b.pick("table")
+	b._choose_land("fair")
+	var hold := func(p: Vector2, turn: float) -> String:
+		b.under = p
+		b.place_turn = turn
+		b.place_still = 0.0
+		b._show_place(0.1)
+		b._show_place(0.3)
+		return b.place_why
+	ok(hold.call(Vector2(0, 0), 0.0) != "" and hold.call(Vector2(-700, 0), 0.0) != "", "gardens cannot stand on the track, nor away from the land")
+	var track: int = m.plan.alive().size()
+	ok(hold.call(Vector2(-280, 0), 0.0) == "" and b.ribbon.mesh != null, "held near the edge they come up against it, and show where their line would join")
+	b._set_place()
+	ok(m.land.sites.size() == 1 and m.land.sites[0].joined == 2 and m.plan.open_ends().is_empty(), "set down there, their line joins the railway both ways")
+	var at: Transform2D = m.land.sites[0].at
+	_look_over(m, at, "the first gardens")
+	# the train finds its own way there and back
+	var halt: Dictionary = m.scenery.of("halt").filter(func(i): return i.name == "MERRYMEAD")[0]
+	var there := -1
+	var back := -1
+	var t = m.engines[0].train
+	m.engines[0].crew = true
+	for i in 60 * 900:
+		m.crew.run(DT)
+		m.railway.step(DT)
+		m._pose_all()
+		m.jobs.run(DT)
+		if i % 30 == 0:
+			var near: bool = t.cars.any(func(c): return Vector2(c.body.global_position.x, c.body.global_position.z).distance_to(Vector2(halt.x, halt.z)) < 14.0)
+			if there < 0 and near and absf(t.speed) < 0.05:
+				there = i / 60
+			if there >= 0 and t.cars.all(func(c): return not m.land.claimed(Vector2(c.body.global_position.x, c.body.global_position.z))):
+				back = i / 60
+				break
+	ok(there >= 0 and back > there and not m.railway.is_wrecked(), "a train calls at their station by itself, and goes home again (%d and %d s)" % [there, back])
+	# a second one, turned
+	b.pick("table")
+	b._choose_land("fair")
+	var why: String = hold.call(Vector2(40, -230), PI / 2.0)
+	b._set_place()
+	ok(why == "" and m.land.sites.size() == 2 and m.scenery.of("gallopers").size() == 2, "a second set goes down beside them, turned %s" % why)
+	_look_over(m, m.land.sites[-1].at, "the second")
+	var names: Array = m.scenery.of("halt").map(func(i): return i.name)
+	ok(names.size() == 3 and names.all(func(n): return names.count(n) == 1), "each has a station with a name of its own %s" % [names])
+	for i in 15 * 40:
+		m.fairfolk.run(1.0 / 15.0)
+		m.stories.run(1.0 / 15.0)
+	ok(m.fairfolk.folk.size() > 150 and m.fairfolk.folk.all(func(p): return m.land.inside(m.land.sites[p.garden], p.at) > 0.0), "people walk about in both")
+	ok(m.scenery.of("dragon_boat").all(func(i): return m.land.is_wet(m.stories.acts[i.id].at)), "and the boats keep to the lakes")
+	# nobody cuts a piece out of them
+	var op := {"what": "outline", "items": [], "ids": [], "grew": false}
+	ok(m.Outline.cut(m, PackedVector2Array([at * Vector2(-366, 0)]), 10.0, op) != "" and m.land.on_board(at * Vector2(-360, 0)), "their ground cannot be cut away")
+	ok(hold.call(at * F.MIDDLE, 0.0) != "", "nor can others be set down on top of them")
+	# saving, loading and undoing
+	var sum := hash(m.land.base)
+	m.from_dict(bytes_to_var(var_to_bytes(m.to_dict())))
+	m.fairfolk.run(DT)
+	ok(m.land.sites.size() == 2 and hash(m.land.base) == sum and m.fairfolk.folk.size() > 150, "both are there again when the layout is loaded")
+	b.undo()
+	ok(m.land.sites.size() == 1 and m.scenery.of("gallopers").size() == 1, "undoing takes the second away")
+	m.start_again("bare")
+	b.pick("table")
+	b._choose_land("fair")
+	hold.call(Vector2(-280, 0), 0.0)
+	var things: int = m.scenery.items.size()
+	b._set_place()
+	b.undo()
+	ok(m.land.sites.is_empty() and m.land.boards.size() == 1 and m.scenery.items.size() == things and m.plan.alive().size() == track, "and a bare board is as bare as it was")
+	# beside Elderwick there is a spot that was made for them
+	m.start_again("elderwick")
+	b.pick("table")
+	b._choose_land("fair")
+	hold.call(F.MIDDLE + Vector2(10, 6), 0.0)
+	b._set_place()
+	ok(m.land.sites.is_empty() and F.PLACE in m.land.boards, "west of Elderwick they join the village road and the bend, as they always have")
+	b.set_open(false)
+
+
+func _look_over(m, at: Transform2D, what: String) -> void:
+	var on_rails := {}
+	for e in m.plan.alive():
+		var pts: PackedVector2Array = m.plan.edges[e].pts
+		for n in range(0, pts.size(), 4):
+			if not m.land.claimed(pts[n]):
+				continue
+			var id: int = m.scenery.under(pts[n], 1.5)
+			if id >= 0:
+				on_rails[m.scenery.items[id].kind] = true
+	var buried := {}
+	for i in m.scenery.items.values():
+		if m.land.claimed(Vector2(i.x, i.z)) and i.kind != "dragon_boat" and absf(m.scenery.place(i).origin.y - m.land.at(i.x, i.z)) > 0.6:
+			buried[i.kind] = true
+	ok(on_rails.is_empty() and buried.is_empty(), "nothing in %s stands on the rails %s, or is buried %s" % [what, on_rails.keys(), buried.keys()])
+	ok(m.land.is_wet(at * m.Fair.LAKE) and not m.land.is_wet(at * Vector2(-250, 30)), "and there is water in the lake, and only there")
 
 
 ## The great station: four platforms that are all one place, and five trains that can find their way to it.

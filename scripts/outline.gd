@@ -63,6 +63,11 @@ static func pieces(land) -> int:
 
 ## Join on more land. Says what was wrong, or "".
 static func add(game, way: PackedVector2Array, r: float, op: Dictionary) -> String:
+	return join(game, _swept(game.land, way, r), op, maxi(900, roundi(TAU * r * r / game.land.STEP / game.land.STEP)))
+
+
+## The same for any squares. `gap` is how large a gap is filled in between them and the land; without one they are left just so.
+static func join(game, squares: Dictionary, op: Dictionary, gap := 0) -> String:
 	var land = game.land
 	var fresh := {}
 	var full := false
@@ -72,7 +77,7 @@ static func add(game, way: PackedVector2Array, r: float, op: Dictionary) -> Stri
 		a = a.min(b)
 		z = z.max(b)
 	var room := {}
-	for c in _swept(land, way, r):
+	for c in squares:
 		if _is_land(land, c):
 			continue
 		var b := _table(land, c)
@@ -100,7 +105,7 @@ static func add(game, way: PackedVector2Array, r: float, op: Dictionary) -> Stri
 	if not joined:
 		return "Begin at the edge of the land, and sweep outwards"
 	# fill in the nicks that are left where the sweep meets what was there
-	for turn in 2:
+	for turn in 2 if gap else 0:
 		for c in fresh.keys():
 			for d in SIDES:
 				var o: Vector2i = c + d
@@ -108,7 +113,8 @@ static func add(game, way: PackedVector2Array, r: float, op: Dictionary) -> Stri
 					continue
 				if SIDES.filter(func(e): return fresh.has(o + e) or _is_land(land, o + e)).size() > 2:
 					fresh[o] = true
-	_fill_gaps(land, fresh, room, maxi(900, roundi(TAU * r * r / land.STEP / land.STEP)))
+	if gap:
+		_fill_gaps(land, fresh, room, gap)
 	# the grid grows if it has to
 	var was: Array = land.boards.duplicate()
 	var more := {}
@@ -178,7 +184,8 @@ static func add(game, way: PackedVector2Array, r: float, op: Dictionary) -> Stri
 	op.squares = fresh.keys()
 	op.extra = extra
 	show(game, next, more.keys())
-	_plant(game, fresh.keys(), op)
+	if gap:
+		_plant(game, fresh.keys(), op)
 	return ""
 
 
@@ -325,6 +332,8 @@ static func _spare(game, off: Dictionary, way: PackedVector2Array, r: float, tra
 		var g: Vector2i = c + shift
 		var k: int = g.y * land.W + g.x
 		if land.locked[k] or land.locked[k + 1] or land.sunk[k] or land.sunk[k + 1]:
+			off.erase(c)
+		elif not land.sites.is_empty() and land.claimed((Vector2(c) + Vector2.ONE * 0.5) * land.STEP + land.HOME):
 			off.erase(c)
 	var keep := func(p: Vector2, wide: float) -> void:
 		if area.grow(wide).has_point(p):
