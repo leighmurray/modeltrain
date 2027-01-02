@@ -49,10 +49,12 @@ before opening a game window on the player's own computer.
 - The container dock, which is of today (the player said it need not be of the 1960s): `docks.gd` (land, loop of line, `APRON`, the depot in the city), `dockers.gd`
   (the cranes, tractors and reach stacker; every box is in a stack, on a trailer, on a crane or in `v.load.look`). Models in `tools/docks.py`. `jobs.gd` asks
   `serve` instead of `loading.gd` when the cargo is "boxes". Its train has the duty "boxes": it lives under the yard crane and goes out when there are boxes to take.
-- Downtown (New York in the 1950s): `downtown.gd` (land, blocks, what stands where; `level` is the height of the paving, which is laid over lower ground, and
+- Downtown (New York in the 1950s, east of the city): `downtown.gd` (land, the main line into Mercer Street, `_join_streets` with the city's, blocks, what stands where; `level` is the height of the paving, which is laid over lower ground, and
   `green` the parks), `metro.gd` (streets, the cutting with the subway in it, the elevated loop, streetcars, cars, people). Each line is a ring of its own (`Line`, from
   `narrow.gd`) and knows nothing of the crews. Models in `tools/metro.py` (trains, iron, tiles) and `tools/downtown.py` (buildings, street things). Only a few lamps
-  there: the browser draws so many lights at once (`max_renderable_lights` in `project.godot`) and drops the rest.
+  there: the browser draws so many lights at once (`max_renderable_lights` in `project.godot`) and drops the rest. The player drives any of its trains with `motor.gd`
+  (`driving`, `take`, `hand_back` in `metro.gd`). `move` brings it here in layouts saved when it stood south of the city. Nothing tall may stand in front of the station.
+  A new place must run on from its neighbours (roads that meet, the same worn colours, small houses before tall ones), or it looks bolted on.
 - The forest: `forest.gd` (land, line, mill, camp, the trees; "forest" in `land.deep` gives the dark mossy banks), `loggers.gd` (the geared engine, the
   spar and its cables, the pond, the slide, the saw). Its railway is `narrow.gd` too, which can climb, swing its trucks and stand on trestles.
 - The pleasure gardens: `fair.gd` (land, lake, line, `paths`, what stands where), `fairground.gd` (the rides, theatre, boats and stalls: it extends `stories.gd`, and is what

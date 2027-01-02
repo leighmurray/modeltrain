@@ -184,7 +184,7 @@ static func _depot(game) -> void:
 		if Rect2(446, 62, 52, 24).has_point(Vector2(i.x, i.z)):
 			game.scenery.remove(i.id)
 	land.level(Vector2(472, 74.5), 0.0, [23.0, -10.5, 10.0], game.plan.up(hit[1], hit[2]) + 0.1)
-	for z in [67, 73, 79]:
+	for z in [74, 79, 83]:
 		land.pave(Vector2(454, z), Vector2(490, z), 4.6)
 	game.scenery.add("reach_stacker", DEPOT.x, DEPOT.y, 0.0, {"y": game.plan.up(hit[1], hit[2])})
 	land.push()

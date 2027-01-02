@@ -1686,7 +1686,7 @@ func _stories(m) -> void:
 	for id in s.acts:
 		if not by.has(s.acts[id].kind):
 			by[s.acts[id].kind] = id
-	var due: Array = s.CAST.keys().filter(func(k): return not k in ["picture_palace", "fire_hydrant", "hotdog_cart", "subway_entrance", "office_block", "container_ship", "tug", "customs", "reach_stacker", "summit_cross", "alpine_church", "mountain_hut", "terminus", "bandstand", "rapide", "tiger_moth", "castle", "refuge_box", "seal", "balloon", "workshop", "autogiro", "caban", "crusher", "sawmill", "cookhouse", "faller", "bear"] + VILLAGE + RIDES + STALLS)      # those are on other tables
+	var due: Array = s.CAST.keys().filter(func(k): return not k in ["mercer_station", "picture_palace", "fire_hydrant", "hotdog_cart", "subway_entrance", "office_block", "container_ship", "tug", "customs", "reach_stacker", "summit_cross", "alpine_church", "mountain_hut", "terminus", "bandstand", "rapide", "tiger_moth", "castle", "refuge_box", "seal", "balloon", "workshop", "autogiro", "caban", "crusher", "sawmill", "cookhouse", "faller", "bear"] + VILLAGE + RIDES + STALLS)      # those are on other tables
 	ok(due.all(func(k): return by.has(k)), "all %d little scenes are out on the layout" % due.size())
 	var caught := []
 	for k in 2:
@@ -2265,9 +2265,33 @@ func _downtown(m) -> void:
 				var b: Array = m.scenery.KINDS[i.kind].box
 				if absf(l.x) < b[0] + 1.5 and l.y > b[1] - 1.5 and l.y < b[2] + 1.5:
 					inside[i.kind] = Vector2(i.x, i.z)
-		if m.scenery.place(i).origin.y < -0.1 and m.land.at(i.x, i.z) < -2.0 and i.x > 372.0:
+		if m.scenery.place(i).origin.y < -0.1 and m.land.at(i.x, i.z) < -2.0 and i.x > 616.0:
 			inside[i.kind + " fallen"] = Vector2(i.x, i.z)
 	ok(inside.is_empty(), "nothing stands in the way of them %s" % [inside])
+	# the main line, its station, and the street that comes in from the city
+	var tight := INF
+	var level := 0.0
+	m.crew.run(0.1)
+	var roads: Array = m.scenery.of("platform").filter(func(i): return i.name == c.Downtown.NAME)
+	for e in m.plan.alive():
+		if m.plan.edges[e].pts[-1].x > 620.0 or m.plan.edges[e].pts[0].x > 620.0:
+			tight = minf(tight, TrackPlan.tightest(m.plan.edges[e].pts))
+			for u in m.plan.edges[e].up:
+				level = maxf(level, absf(u))
+	ok(roads.size() == 2 and roads.all(func(i): return not m.crew.stops.get(i.id, {}).is_empty()) and tight > 29.5 and level < 0.1, "the main line comes into Mercer Street, two roads, neither sharp nor steep (%.1f cm)" % tight)
+	var fouled := {}
+	for id in m.scenery.items:
+		var i: Dictionary = m.scenery.items[id]
+		var spec: Dictionary = m.scenery.KINDS[i.kind]
+		if m.land.table_at(Vector2(i.x, i.z)) != c.Downtown.PLACE or spec.get("many", false) or spec.get("over", false) or i.kind in ["platform", "signal"]:
+			continue
+		for x in range(645, 781, 2):
+			for z in c.Downtown.RAILS:
+				var l: Vector2 = m.scenery.local(i, Vector2(x, z))
+				if absf(l.x) < spec.box[0] + 1.6 and l.y > spec.box[1] - 1.6 and l.y < spec.box[2] + 1.6:
+					fouled[i.kind] = Vector2(i.x, i.z)
+	ok(fouled.is_empty(), "and nothing stands on it %s" % [fouled])
+	ok(m.scenery.lanes().any(func(l): return m.scenery.Roads.is_loop(l) and l[0].x > 395.0 and l[0].x < 621.0 and l[0].y > 140.0), "the city's streets meet, where the avenue begins")
 	var stops := {}
 	var was := {}
 	var jump := 0.0
@@ -2292,16 +2316,16 @@ func _downtown(m) -> void:
 						bump = minf(bump, a.node.to_local(p).abs().x - a.size + maxf(a.node.to_local(p).abs().z - 2.4, 0.0) * 9.0)
 			for b in c.cars:
 				if a != b and a.lane == b.lane and a.node.visible and b.node.visible:
-					out = maxf(out, a.size + b.size - a.node.position.distance_to(b.node.position))
+					out = maxf(out, minf(a.size + b.size - a.node.position.distance_to(b.node.position), a.size + b.size - absf(a.at - b.at)))
 	ok(stops.size() == 6 and stops.values().min() >= 2, "each of them goes round, stopping as it goes %s" % [stops.values()])
 	ok(jump < 1.3 and near > 2.0 and out < 1.0 and bump > -0.5, "none of them jumps (%.2f cm), runs into the next (%.1f), or into a car (%.1f, %.1f)" % [jump, near, bump, out])
 	ok(c.boarded >= 10, "%d people got on the subway in five minutes" % c.boarded)
-	for kind in ["picture_palace", "fire_hydrant", "hotdog_cart", "subway_entrance", "office_block"]:
+	for kind in ["mercer_station", "picture_palace", "fire_hydrant", "hotdog_cart", "subway_entrance", "office_block"]:
 		var i: Dictionary = m.scenery.of(kind)[0]
 		m.stories.run(0.1)
 		m.stories.click(i.id)
 		ok(m.stories.acts[i.id].t == 0.0, "there is something to see at the %s" % kind)
-		for k in 15 * 30:
+		for k in 15 * 45:
 			m.stories.run(1.0 / 15.0)
 		ok(m.stories.acts[i.id].t < 0.0, "and it comes to an end")
 	var saved: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
@@ -2321,6 +2345,49 @@ func _downtown(m) -> void:
 	c.look = 0.0
 	c.run(0.1)
 	ok(c.root != null and m.scenery.of("tower_deco").size() == 1, "and it is all saved")
+	# the player drives them
+	for q in [c.subway[0], c.el[0], c.trams[0]]:
+		c.take(q)
+		c.doors(false)
+		for k in 120: c.glide(DT)
+		c.handle("Regulator", 3)
+		for k in 120: c.glide(DT)
+		var moving: bool = q.speed > 1.0
+		c.doors(true)
+		moving = moving and not q.wide
+		q.look_ahead(40.0)                         # one that there is still room to stop for
+		var goal: int = q.next
+		var there: float = q.run_far + fposmod(q.marks[goal][0] - q.at, q.long)
+		for k in 60 * 90:
+			var gap: float = there - q.run_far
+			if q.speed * q.speed / (2.0 * (q.BRAKE + 0.1 + 0.008 * q.speed)) + q.speed * 0.5 - 0.1 >= gap:
+				c.handle("Regulator", 0)
+				c.handle("Brake", 2)
+			c.glide(DT)
+			if k % 4 == 0: c.run(DT * 4.0)
+			if q.speed == 0.0 and gap < 3.0: break
+			if q.speed == 0.0 and not q.tripped:      # held by a train or the gates: on again when it can
+				c.handle("Brake", 0)
+				c.handle("Regulator", 3)
+		c.doors(true)
+		for k in 90: c.glide(DT)
+		ok(moving and q.here == goal and q.open == 1.0 and c.panel.visible, "the %s can be driven to its next stop, and the doors open there and not before" % q.title.to_lower())
+		c.hand_back()
+		for k in 15 * 120:
+			c.run(1.0 / 15.0)
+			if q.here >= 0 and q.here != goal: break
+		ok(c.driving == null and not c.panel.visible and q.here >= 0 and q.here != goal, "its crew takes it on from there")
+	c.take(c.subway[0])
+	c.doors(false)
+	for k in 120: c.glide(DT)
+	c.handle("Regulator", 3)
+	var closest := INF
+	for k in 60 * 60:                              # the one ahead stays where it is
+		c.glide(DT)
+		closest = minf(closest, c.subway[0].room_ahead())
+	ok(closest > 0.0 and c.subway[0].speed == 0.0, "the trip stop keeps it out of the train ahead (%.1f cm to spare)" % closest)
+	m.choose(m.current)
+	ok(c.driving == null, "choosing an engine gives it back to its crew")
 
 
 ## The container dock: its line, the cranes and tractors, and boxes taken to the city by train.
@@ -2727,7 +2794,7 @@ func _fair(m) -> void:
 func _city(m) -> void:
 	m.start_again("harbour")
 	var plan = m.plan
-	var faces: Array = m.scenery.of("platform")
+	var faces: Array = m.scenery.of("platform").filter(func(i): return i.name == "WESTERMERE")
 	ok(m.land.boards.size() == TABLES and m.railway.trains.size() == TRAINS and faces.size() == 4, "the city has a table of its own, and a train waiting")
 	ok(faces.all(func(i): return m.jobs.head(i) == faces[0].id and i.name == "WESTERMERE"), "its four platforms are one station")
 	var tight := INF
@@ -3433,8 +3500,8 @@ func _junctions(m) -> void:
 			for id in g.posts:
 				if g.clear(g.posts[id]):
 					ups[id] = true
-			for s in m.crew.state.values():            # two that have come nose to nose
-				if s.may.size() > 1 and s.may[1] == "facing" and s.may[2] != null and m.crew._driver(s.may[2]) != null and s.stuck > 8.0:
+			for s in m.crew.state.values():            # two that stand nose to nose; waiting for one to go by is as it should be
+				if s.may.size() > 1 and s.may[1] == "facing" and s.may[2] != null and m.crew._driver(s.may[2]) != null and s.stuck > 8.0 and absf(s.may[2].speed) < 0.05:
 					nose += 1
 	ok(shared == 0 and not m.railway.is_wrecked(), "never two trains on one junction (%d)" % shared)
 	ok(ups.size() >= 5, "and the signals work for them (%d have been cleared, trains at %s)" % [ups.size(), m.engines.map(func(x): return x.body.global_position.round())])

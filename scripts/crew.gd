@@ -509,8 +509,8 @@ func _calls(e, t, s: Dictionary) -> Array:
 		var i: Dictionary = game.scenery.items[id]
 		var who: int = game.jobs.head(i)
 		var worth: float = minf(clock - called.get(who, -240.0), 1800.0) + 12.0 * riders.get(who, 0)
-		if game.land.table_at(Vector2(i.x, i.z)) == game.Fair.PLACE:
-			worth += 240.0                            # everybody likes an outing to the gardens
+		if game.land.table_at(Vector2(i.x, i.z)) in [game.Fair.PLACE, game.Downtown.PLACE]:
+			worth += 240.0                            # everybody likes an outing to the gardens, or to town
 		if s.served >= 0 and _same(id, s.served):
 			worth -= 300.0                            # only if there is nowhere else
 		if dispatch.plans.keys().any(func(o): return o != t and _goal_of(o).get("kind", "") == "station" and _same(_goal_of(o).place, id)):

@@ -125,6 +125,8 @@ const KINDS := {
 	"walkup_brown": {"label": "Walk-up flats, brown", "group": "Downtown", "box": [5.3, -7.6, 7.6], "flat": true},
 	"corner_hotel": {"label": "Hotel", "group": "Downtown", "box": [7.6, -7.6, 7.6], "flat": true},
 	"picture_palace": {"label": "Picture palace", "group": "Downtown", "box": [7.9, -8.4, 7.4], "flat": true, "lamps": [[0, 3.7, 9.0, 14.0, 5.0]]},
+	"mercer_station": {"label": "Mercer Street station", "group": "Downtown", "box": [21.0, -6.1, 6.1], "flat": true, "lamps": [[0, 3.2, 5.7, 15.0, 4.0], [0, 4.2, -5.0, 15.0, 2.5]]},
+	"umbrella_canopy": {"label": "Platform canopy", "group": "Downtown", "box": [31.1, -1.95, 1.95], "over": true, "lamps": [[-8.4, 4.3, 0, 12.0, 2.5], [14.0, 4.3, 0, 12.0, 2.5]]},
 	"diner": {"label": "Diner", "group": "Downtown", "box": [6.5, -2.8, 2.8], "flat": true, "lamps": [[0, 2.2, 3.6, 9.0, 3.0]]},
 	"newsstand": {"label": "Newsstand", "group": "Downtown", "box": [1.7, -1.0, 1.05], "lamps": [[0, 2.2, 0.8, 5.0, 1.4]]},
 	"hotdog_cart": {"label": "Hot dog cart", "group": "Downtown", "box": [1.2, -1.1, 1.1]},
@@ -585,6 +587,7 @@ func _name_board(n: Node3D, title: String, at: Vector3) -> void:
 
 ## Trees and bushes are drawn together, each kind in one go.
 func _plant() -> void:
+	var town: bool = Downtown.PLACE in game.land.boards
 	for c in trunks.get_children():
 		c.queue_free()
 	for kind in groves:
@@ -594,6 +597,8 @@ func _plant() -> void:
 		var spots := []
 		for i in mine:
 			var y: float = game.land.at(i.x, i.z) - 0.1
+			if town and Downtown.level(Vector2(i.x, i.z)) < INF:
+				y = Downtown.level(Vector2(i.x, i.z)) - 0.05
 			spots.append([Transform3D(Basis(Vector3.UP, i.turn).scaled(Vector3.ONE * i.scale), Vector3(i.x, y, i.z)), i.tint])
 			if not kind in ["bush", "weeds"]:
 				var c := CollisionShape3D.new()

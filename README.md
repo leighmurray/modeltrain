@@ -70,7 +70,9 @@ wheels, rods and steam of the trains as well, or nothing. The trains themselves 
 
 ## Downtown
 
-South of the city is a piece of New York in the 1950s. Along the front of the table the ground is cut away, so that you look in on the subway: trains come in, the doors open,
+East of the city, where its streets run into an avenue, is a piece of New York in the 1950s. The main line comes in over a street with gates to
+Mercer Street, a station of red brick with a green copper roof, and the trains call there like anywhere else. The subway trains, the elevated trains and the streetcars have crews of their own, but
+click one and you can drive it, with a motorman's controller and brake: stop at the mark, and open the doors. Along the front of the table the ground is cut away, so that you look in on the subway: trains come in, the doors open,
 and people get on and off. Streetcars run along the avenue above, and an elevated line goes round on iron legs over the streets behind, among brick walk-ups, a bank, hotels
 and two towers. Click the picture palace, the steps down to the subway, the bank, a hydrant or a hot dog cart. **Tables > Downtown** joins it on to a layout that has the city.
 

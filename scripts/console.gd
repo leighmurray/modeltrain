@@ -144,6 +144,8 @@ func _ready() -> void:
 		_fetch("cab_controls")
 		_dress_cab()
 		_keep("steam")
+	elif kind == "motor":
+		_dress_motor()
 	else:
 		_fetch("lever_frame")
 		_dress_frame()
@@ -157,6 +159,11 @@ func _ready() -> void:
 	get_tree().root.size_changed.connect(_fit)
 	mouse_exited.connect(func(): hover = "")
 	_fit()
+
+
+## For the motorman's: see `motor.gd`.
+func _dress_motor() -> void:
+	pass
 
 
 func _fetch(name: String) -> void:

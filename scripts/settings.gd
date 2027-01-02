@@ -12,7 +12,7 @@ const QUALITY := {
 const KEYS := [["More steam", KEY_UP], ["Less steam", KEY_DOWN], ["Reverser back", KEY_LEFT], ["Reverser forward", KEY_RIGHT], ["Brake", KEY_SPACE], ["Reverse, when stopped", KEY_R],
 	["Whistle", KEY_H], ["Crew drives", KEY_P], ["Next engine", KEY_TAB], ["Uncouple", KEY_X], ["Re-rail", KEY_T], ["Turntable", KEY_G],
 	["Camera", KEY_C], ["Look up the table", KEY_W], ["Look down", KEY_S], ["Look left", KEY_A], ["Look right", KEY_D], ["Light", KEY_L],
-	["Build", KEY_B], ["Trains", KEY_M], ["Jobs board", KEY_J], ["Hide everything", KEY_U], ["Crashes", KEY_K], ["Options", KEY_O], ["Put away", KEY_DELETE]]
+	["Build", KEY_B], ["Trains", KEY_M], ["Jobs board", KEY_J], ["Hide everything", KEY_U], ["Crashes", KEY_K], ["Options", KEY_O], ["Put away", KEY_DELETE], ["Doors, on a subway train", KEY_E]]
 
 var game
 # what this computer is set to

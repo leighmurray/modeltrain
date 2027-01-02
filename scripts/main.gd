@@ -39,6 +39,7 @@ const Docks = preload("res://scripts/docks.gd")
 const Dockers = preload("res://scripts/dockers.gd")
 const Downtown = preload("res://scripts/downtown.gd")
 const Metro = preload("res://scripts/metro.gd")
+const Motor = preload("res://scripts/motor.gd")
 const Quarry = preload("res://scripts/quarry.gd")
 const Quarrymen = preload("res://scripts/quarrymen.gd")
 const Airfield = preload("res://scripts/airfield.gd")
@@ -109,6 +110,7 @@ var help_button: Button
 var tunnels: Tunnels
 var story_under := -1        # the little scene the pointer is on
 var table_under := -1        # the turntable the pointer is on
+var line_under = null        # one of Downtown's own trains, which can be driven too
 var train_under = null       # the engine of the train it is on, if that is not the one being driven
 var points_under := Vector2i(-1, -1)   # and the points
 var hill_parts: Array = []   # portals and tunnel lining, there only with the hill
@@ -537,7 +539,7 @@ func add_forest() -> void:
 	changed()
 
 
-## Downtown, south of the city.
+## Downtown, east of the city.
 func add_downtown() -> void:
 	var why := Downtown.why_not(self)
 	if why != "":
@@ -546,7 +548,9 @@ func add_downtown() -> void:
 		return
 	land.hush = true
 	Downtown.build(self)
+	Water.bring_cranes(self)
 	scenery.clear_trees()
+	crew.signals.plant([City.PLACE, Downtown.PLACE])
 	_show_all()
 	say("Downtown has been joined on")
 	sounds.touch("hammer")
@@ -884,6 +888,7 @@ func from_dict(d: Dictionary) -> void:
 		Water.bring_cranes(self)
 	elif d.get("made", 0) < 3:                     # or fuel for the diesels
 		Water.bring_cranes(self, "fuel_point")
+	Downtown.move(self)
 
 
 func _clear_trains() -> void:
@@ -1529,6 +1534,7 @@ func engine():
 
 
 func choose(i: int) -> void:
+	metro.hand_back(false)
 	current = i
 	if crew_button:
 		_name_plates()
@@ -1637,6 +1643,7 @@ func _process(delta: float) -> void:
 	quarrymen.glide(delta)
 	loggers.glide(delta)
 	_props(delta)
+	metro.glide(delta)
 	_show_way_back(delta)
 	_write_slip(delta)
 	rate_in -= delta
@@ -1659,7 +1666,7 @@ func _process(delta: float) -> void:
 	help_button.visible = not rerail_button.visible and supply.stranded()
 	# A hand shows that a coupling can be parted; the couplings themselves say nothing.
 	var parting: bool = not hook.is_empty() and drag == "" and hook[0] in railway.trains and hook[1] < hook[0].cars.size() - 1
-	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if parting or (train_under != null or table_under >= 0 or points_under.x >= 0 or story_under >= 0 and not builder.open) and drag == "" else Input.CURSOR_ARROW)
+	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if parting or (train_under != null or line_under != null or table_under >= 0 or points_under.x >= 0 or story_under >= 0 and not builder.open) and drag == "" else Input.CURSOR_ARROW)
 	var goal: float = life.dusk() if life.ticking else (1.0 if evening_on else 0.0)
 	sun.rotation_degrees.x = lerpf(-41.0, -9.0 - 44.0 * sin(PI * clampf((life.hour - 5.0) / 16.0, 0.12, 0.88)), 1.0) if life.ticking else -41.0
 	sun.rotation_degrees.y = lerpf(80.0, -40.0, clampf((life.hour - 5.0) / 16.0, 0.0, 1.0)) if life.ticking else 38.0
@@ -1682,7 +1689,7 @@ func _process(delta: float) -> void:
 
 func _place_camera(delta: float) -> void:
 	var e = engine()
-	var loco: Node3D = e.body
+	var loco: Node3D = metro.driving.engine if metro.driving else e.body
 	var nose := Vector2(loco.global_position.x, loco.global_position.z)
 	var middle := loco.global_position + Vector3.UP * 2.2
 	var target := focus
@@ -1704,14 +1711,17 @@ func _place_camera(delta: float) -> void:
 			fov = clampf(rad_to_deg(2.0 * atan(9.5 / eye.distance_to(target))), 14.0, 48.0)
 		"Footplate":
 			# Leaning out of the cab, looking along the boiler.
-			var node := loco
-			var side := 1.0 if e.reverser >= 0.0 else -1.0
-			var at: Vector3 = e.spec.eye
-			if e.spec.has("both"):            # a cab at each end, and the driver is in the leading one
-				at = Vector3(at.x * side, at.y, at.z * side)
-			eye = node.to_global(at)
-			target = node.to_global(at + Vector3(14.0 * side, -1.0, 0))
 			fov = 58.0
+			if metro.driving:                 # or through the front window of a subway train
+				eye = metro.eye()[0]
+				target = metro.eye()[1]
+			else:
+				var side := 1.0 if e.reverser >= 0.0 else -1.0
+				var at: Vector3 = e.spec.eye
+				if e.spec.has("both"):        # a cab at each end, and the driver is in the leading one
+					at = Vector3(at.x * side, at.y, at.z * side)
+				eye = loco.to_global(at)
+				target = loco.to_global(at + Vector3(14.0 * side, -1.0, 0))
 		_:
 			eye = target + _orbit()
 	if shake > 0.0:
@@ -1746,12 +1756,15 @@ func _orbit() -> Vector3:
 func _keys(delta: float) -> void:
 	var t = engine()
 	var turn := 0.0
-	if settings.held(KEY_UP): turn += 1.0
-	if settings.held(KEY_DOWN): turn -= 1.0
+	var ours: bool = metro.driving != null
+	if ours:
+		metro.keys(delta)
+	elif settings.held(KEY_UP): turn += 1.0
+	elif settings.held(KEY_DOWN): turn -= 1.0
 	if turn != 0.0:
 		take_over()
 		t.regulator = clampf(t.regulator + turn * delta * 0.5, 0.0, 1.0)
-	if settings.held(KEY_SPACE):
+	if settings.held(KEY_SPACE) and not ours:
 		take_over()
 		t.regulator = move_toward(t.regulator, 0.0, delta * 3.0)
 		t.brake = move_toward(t.brake, 1.0, delta * 2.0)
@@ -1805,6 +1818,10 @@ func _unhandled_input(e: InputEvent) -> void:
 				say(train_under.title)
 				sounds.touch("press")
 				train_under = null
+			elif e.position.distance_to(press_at) < 6.0 and line_under != null and not builder.open:
+				metro.take(line_under)
+				sounds.touch("press")
+				line_under = null
 			elif e.position.distance_to(press_at) < 6.0 and points_under.x >= 0:
 				throw_points(points_under)
 			elif e.position.distance_to(press_at) < 6.0 and table_under >= 0:
@@ -1848,7 +1865,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_M: toggle_shop()
 			KEY_LEFT: _notch(-0.2)
 			KEY_RIGHT: _notch(0.2)
-			KEY_TAB: choose((current + 1) % engines.size())
+			KEY_TAB: choose(current if metro.driving else (current + 1) % engines.size())
 			KEY_U: hide_ui(ui.visible)
 			KEY_ESCAPE:
 				if not ui.visible:
@@ -1861,10 +1878,14 @@ func _unhandled_input(e: InputEvent) -> void:
 					toggle_options()
 			KEY_O: toggle_options()
 			KEY_J: toggle_jobs()
+			KEY_E: if metro.driving: metro.doors(not metro.driving.wide)
 			KEY_DELETE: tidy.quick(get_viewport().get_mouse_position())
 
 
 func reverse() -> void:
+	if metro.driving:
+		say("These trains only go the one way round")
+		return
 	var t = engine()
 	if t.speed != 0.0:
 		say("Stop before changing direction")
@@ -1875,6 +1896,8 @@ func reverse() -> void:
 
 
 func _notch(by: float) -> void:
+	if metro.driving:
+		return
 	var t = engine()
 	var to := clampf(snappedf(t.reverser + by, 0.2), -1.0, 1.0) if not t.is_diesel else clampf(signf(t.reverser) + signf(by), -1.0, 1.0)
 	if to != t.reverser:
@@ -1897,6 +1920,7 @@ func _find_hook(at: Vector2) -> void:
 	table_under = tables.under(spot) if spot != Vector2.INF else -1
 	points_under = works.points_at(cam, at)
 	story_under = stories.find(cam, at)
+	line_under = metro.find(cam, at) if not builder.open and train_under == null else null
 	var best := 20.0
 	for t in railway.trains:
 		if t.held:
@@ -1980,6 +2004,9 @@ func toggle_crashes() -> void:
 
 func blow(on: bool) -> void:
 	whistling = on
+	if metro.driving:
+		metro.blow(on)
+		return
 	sounds.whistle(on, engine())
 
 
@@ -2009,13 +2036,16 @@ func toggle_evening() -> void:
 
 
 func _name_plates() -> void:
-	crew_button.text = "Crew drives" if engine().crew else "You drive"
+	crew_button.text = "Crew drives" if engine().crew and metro.driving == null else "You drive"
 	rate.visible = show_rate
 	if settings.panel:
 		settings.show_all()
 
 
 func toggle_crew() -> void:
+	if metro.driving:
+		metro.hand_back()
+		return
 	engine().crew = not engine().crew
 	engine().regulator = 0.0
 	engine().brake = 0.0
@@ -2149,6 +2179,13 @@ func _build_ui() -> void:
 		c.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT if what == "frame" else Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_KEEP_SIZE)
 		c.position.x += 14.0 if what == "frame" else -14.0
 
+	metro.panel = Motor.new()                # in the place of the cab, while one of Downtown's trains is driven
+	metro.panel.setup(self, "motor")
+	metro.panel.visible = false
+	ui.add_child(metro.panel)
+	metro.panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_KEEP_SIZE)
+	metro.panel.position.x -= 14.0
+
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	ui.add_child(row)
@@ -2278,9 +2315,11 @@ func toggle_console(i: int) -> void:
 
 func _show_consoles() -> void:
 	for i in consoles.size():
-		consoles[i].visible = wanted[i] and not shop.panel.visible and not builder.open
+		consoles[i].visible = wanted[i] and not shop.panel.visible and not builder.open and not (i == 1 and metro.driving)
 		if i < console_buttons.size():
 			console_buttons[i].text = "Shown" if wanted[i] else "Hidden"
+	if metro.panel:
+		metro.panel.visible = metro.driving != null and wanted[1] and not shop.panel.visible and not builder.open
 
 
 ## Point at a train, and a small label beside the pointer says which it is and what it is about.

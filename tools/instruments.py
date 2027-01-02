@@ -139,6 +139,9 @@ if __name__ == "__main__":
     dial("dial_gear", 5, 1, 1, "", "GEAR", marks="N12345", **oil)
     dial("dial_fuel", 4, 1, .5, "", "FUEL", marks=["E", "", "\u00bd", "", "F"], **oil)
     dial("dial_air", 120, 40, 10, "", "AIR PSI", **oil)
+    # the motorman's
+    dial("dial_brake_motor", 100, 20, 5, "BRAKE", "LBS PER SQ IN", size=170)
+    dial("dial_speed_motor", 50, 10, 2, "SPEED", "MILES PER HOUR", size=170)
     clock()
     plate()
     timber()

@@ -20,7 +20,7 @@ const CAST := {
 	"dodgems": [Vector3(0, 2.0, 0), 8.0], "coconut_shy": [Vector3(0, 1.6, 0.6), 3.2], "hoopla": [Vector3(0, 2.0, 0), 2.9], "shooting_gallery": [Vector3(0, 1.7, 0), 3.2], "striker": [Vector3(0, 4.0, 0), 3.6], "punch_and_judy": [Vector3(0, 2.0, 0.8), 2.6],
 	"fair_organ": [Vector3(0, 3.0, 0), 4.0], "showmans_engine": [Vector3(0, 2.6, 0), 3.4],
 	"caban": [Vector3(0, 2.2, 0), 3.6], "crusher": [Vector3(-2, 8.0, -5.0), 9.0],
-	"picture_palace": [Vector3(0, 5.0, 9.0), 8.0], "fire_hydrant": [Vector3(0, 1.0, 0), 2.0], "hotdog_cart": [Vector3(0, 1.6, 0), 3.0], "subway_entrance": [Vector3(0, 1.5, 0), 4.0], "office_block": [Vector3(3.0, 14.0, 8.5), 12.0],
+	"picture_palace": [Vector3(0, 5.0, 9.0), 8.0], "fire_hydrant": [Vector3(0, 1.0, 0), 2.0], "hotdog_cart": [Vector3(0, 1.6, 0), 3.0], "subway_entrance": [Vector3(0, 1.5, 0), 4.0], "office_block": [Vector3(3.0, 14.0, 8.5), 12.0], "mercer_station": [Vector3(0, 7.0, 4.3), 11.0],
 	"container_ship": [Vector3(-53, 12.0, 0), 12.0], "tug": [Vector3(0, 3.6, 0), 8.0], "customs": [Vector3(0, 3.0, 0), 8.0], "reach_stacker": [Vector3(0, 3.0, 0), 5.0],
 	"terminus": [Vector3(0, 14.0, 4.5), 9.0], "bandstand": [Vector3(0, 2.2, 0), 3.4], "phone_box": [Vector3(0, 1.3, 0), 1.3], "scarecrow": [Vector3(0, 1.3, 0), 1.5],
 }
@@ -1991,3 +1991,123 @@ func _run_office_block(a: Dictionary, _delta: float) -> void:
 		r[0].position = Vector3(r[1], (y + 34.0) / 2.0 + 4.0, 9.1)
 		r[0].scale.y = maxf(34.0 - y - 8.0, 0.1)
 	_over(a, 27.5)
+
+
+const ROAD := -0.15         # the avenue, below the pavement that the station stands on
+
+
+## The station: a redcap wheels a truck of cases out to the cab, puts them in its boot and takes the truck back in. His round is worked out
+## once, as legs of [when it ends, x, z, which way he faces (or null, the way he is going)], and the rest is timed by it.
+func _set_mercer_station(a: Dictionary) -> void:
+	a.hands = [_part(a, "ClockMinute"), _part(a, "ClockHour")]
+	a.doors = [_part(a, "Door4"), _part(a, "Door5")]
+	a.wide = 0.0
+	a.cab = game._put("yellow_cab", Vector3(9.9, ROAD, 10.2), 0.0, a.node)
+	var kit: Node3D = game._put("redcap", Vector3.ZERO, 0.0, a.node)
+	a.man = kit.find_child("Redcap", true, false)
+	a.truck = kit.find_child("CaseTruck", true, false)
+	a.lid = kit.find_child("CabLid", true, false)
+	a.cases = [0, 1, 2].map(func(k): return kit.find_child("Case%d" % k, true, false))
+	var boot := kit.find_child("CabBoot", true, false)
+	for n in [a.lid, boot]:
+		n.reparent(a.cab, false)
+	a.lid.position = Vector3(-1.5, 1.235, 0)
+	boot.position = Vector3(-2.56, 1.16, 0)
+	boot.rotation.z = 0.055
+	var legs := [[0.0, 7.75, 7.2, -PI / 2.0]]
+	var go := func(secs: float, x: float, z: float, face = null): legs.append([legs[-1][0] + secs, x, z, face]); return legs[-1][0]
+	go.call(1.5, 6.1, 5.3)
+	go.call(2.9, 6.0, -0.6)
+	a.out = go.call(0.6, 6.0, -0.6, -PI / 2.0)
+	a.stop = go.call(4.2, 6.0, 6.7)
+	go.call(0.6, 6.85, 7.4)
+	go.call(1.5, 6.72, 10.2)
+	a.open = legs[-1][0] + 0.1
+	go.call(0.8, 6.72, 10.2, 0.0)
+	a.picks = []
+	for k in 3:
+		var z: float = 8.25 + [0.62, 0.1, -0.48][k]
+		go.call(0.3 + (10.2 - z) / 2.0, 6.85, z)
+		a.picks.append([legs[-1][0] + 0.25])
+		go.call(0.75, 6.85, z, PI)
+		go.call(0.3 + (10.2 - z) / 2.0, 6.72, 10.2)
+		a.picks[k].append(legs[-1][0] + 0.25)
+		go.call(0.95, 6.72, 10.2, 0.0)
+	a.shut = legs[-1][0] + 0.15
+	go.call(0.8, 6.72, 10.2, 0.0)
+	go.call(1.5, 6.85, 7.4)
+	go.call(0.6, 6.0, 6.7)
+	a.back = legs[-1][0]
+	a.gone = go.call(4.0, 6.0, -0.6)
+	go.call(0.4, 6.0, -0.6, -PI / 2.0)
+	go.call(2.9, 6.1, 5.3)
+	go.call(1.5, 7.75, 7.2)
+	a.done = go.call(0.4, 7.75, 7.2, -PI / 2.0)
+	a.legs = legs
+
+
+func _click_mercer_station(a: Dictionary) -> void:
+	var at := Vector3(6, 1, 5)
+	_after(a, 1.1, func(): _sound(a, "door", -5.0, 0.95, at))
+	for k in 3:
+		_after(a, a.out + 0.5 + k * 1.1, func(): _sound(a, "barrow", -5.0, 1.15, at))
+		_after(a, a.back + 0.2 + k * 1.1, func(): _sound(a, "barrow", -8.0, 1.3, at))
+		_after(a, a.picks[k][0], func(): _sound(a, "creak", -14.0, 1.7, at))
+		_after(a, a.picks[k][1] + 0.5, func(): _sound(a, "crate", -5.0, 0.9 + k * 0.08, Vector3(8, 1, 10)))
+	_after(a, a.open, func(): _sound(a, "creak", -7.0, 1.35, Vector3(8, 1, 10)))
+	_after(a, a.shut + 0.32, func(): _sound(a, "door", 0.0, 1.3, Vector3(8, 1, 10)))
+	_after(a, a.done - 1.4, func(): _sound(a, "door", -5.0, 0.9, at))
+
+
+## How high the ground is before the station: the floor of the hall, the ramp, the pavement and the road.
+func _forecourt(z: float) -> float:
+	return lerpf(0.32, 0.01, clampf((z - 4.6) / 1.4, 0.0, 1.0)) if z < 9.1 else ROAD
+
+
+func _run_mercer_station(a: Dictionary, delta: float) -> void:
+	var hour: float = game.life.hour if game.life.ticking else (20.0 if game.evening_on else 10.25)
+	a.hands[0].rotation.z = -fmod(hour, 1.0) * TAU
+	a.hands[1].rotation.z = -fmod(hour, 12.0) / 12.0 * TAU
+	var t: float = maxf(a.t, 0.0)
+	var here := Vector2(a.legs[0][1], a.legs[0][2])
+	var face: float = a.legs[0][3]
+	for k in range(1, a.legs.size()):
+		var was: Array = a.legs[k - 1]
+		var leg: Array = a.legs[k]
+		if t <= was[0]:
+			break
+		var to := Vector2(leg[1], leg[2])
+		var along: Vector2 = to - Vector2(was[1], was[2])
+		here = Vector2(was[1], was[2]) + along * clampf((t - was[0]) / (leg[0] - was[0]), 0.0, 1.0)
+		face = lerp_angle(face, atan2(-along.y, along.x) if leg[3] == null else leg[3], clampf((t - was[0]) / 0.3, 0.0, 1.0))
+	a.man.position = Vector3(here.x, _forecourt(here.y), here.y)
+	a.man.rotation.y = face
+	var z: float = 8.25 if t > a.stop and t < a.back else here.y + 1.55 if t > a.out and t < a.gone else 0.95
+	var fore := _forecourt(z + 0.72)
+	var aft := _forecourt(z - 0.72)
+	a.truck.transform = Transform3D(Basis(Vector3.UP, -PI / 2.0) * Basis(Vector3.BACK, atan2(fore - aft, 1.44)), Vector3(6.0, (fore + aft) / 2.0, z))
+	var inside := 0
+	for k in 3:
+		var c: Node3D = a.cases[k]
+		var on: Transform3D = a.truck.transform * Transform3D(Basis(), Vector3([0.62, 0.1, -0.48][k], 0.56, 0))
+		var held := Transform3D(Basis(Vector3.UP, face), a.man.position + Vector3(cos(face) * 0.42, 0.62, -sin(face) * 0.42))
+		var into := Transform3D(Basis(), Vector3(7.95, 0.4, 10.2 + (k - 1) * 0.4))
+		var up := smoothstep(0.0, 0.45, t - a.picks[k][0])
+		var away := smoothstep(0.0, 0.6, t - a.picks[k][1])
+		c.visible = away < 1.0 or t > a.gone
+		if away >= 1.0 or up <= 0.0:
+			c.transform = on
+		elif away > 0.0:
+			c.transform = held.interpolate_with(into, away)
+			c.position.y += 0.75 * sin(away * PI)
+		else:
+			c.transform = on.interpolate_with(held, up)
+			c.position.y += 0.12 * sin(up * PI)
+		inside += 1 if away >= 1.0 and t < a.gone else 0
+	a.cab.position.y = move_toward(a.cab.position.y, ROAD - 0.012 * inside, delta * 0.05)
+	a.lid.rotation.z = 0.055 - 1.15 * smoothstep(0.0, 0.6, t - a.open) * (1.0 - smoothstep(0.0, 0.35, t - a.shut))
+	var want: bool = a.t >= 0.0 and (z > 1.4 or absf(here.y - 4.1) < 1.7 and absf(here.x - 6.0) < 0.5)
+	a.wide = move_toward(a.wide, 1.0 if want else 0.0, delta * 2.2)
+	a.doors[0].rotation.y = 1.4 * smoothstep(0.0, 1.0, a.wide)
+	a.doors[1].rotation.y = -1.4 * smoothstep(0.0, 1.0, a.wide)
+	_over(a, a.done)

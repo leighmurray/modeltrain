@@ -744,7 +744,7 @@ func _bed(t: Dictionary) -> Transform3D:
 
 # --- the reach stacker ----------------------------------------------------------------
 
-const PILES := [Vector2(-16.0, -9.0), Vector2(0.0, -9.0), Vector2(16.0, -9.0)]
+const PILES := [Vector2(-1.0, -4.0), Vector2(14.2, -4.0)]      # the line to Downtown passes close behind them
 const ARM := 8.5                          # from the middle of it out to the box
 const RAILS := 13.6                       # and from where it stands to the track
 
@@ -754,9 +754,9 @@ func _set_stacker(i: Dictionary) -> void:
 	add_child(holder)
 	holder.transform = n.transform
 	var s := {"item": i, "node": n, "root": holder, "boom": n.find_child("Boom*", true, false), "arm": n.find_child("Arm*", true, false), "spreader": game._put("spreader", Vector3.ZERO, 0.0, holder),
-		"piles": [[], [], []], "held": null, "held_look": 0, "steps": [], "t": 0.0, "at": Vector2(0, 0.3), "head": -PI / 2.0, "high": 3.6, "from": [], "ask": null, "clicks": 0}
-	for k in 3:
-		for j in [2, 1, 1][k]:
+		"piles": [[], []], "held": null, "held_look": 0, "steps": [], "t": 0.0, "at": Vector2(0, 5.2), "head": -PI / 2.0, "high": 3.6, "from": [], "ask": null, "clicks": 0}
+	for k in PILES.size():
+		for j in [2, 1][k]:
 			_pile(s, k, (i.id + k * 2 + j) % LOOKS)
 	stackers[i.id] = s
 	_show_stacker(s)
@@ -815,13 +815,13 @@ func _plan_stacker(s: Dictionary, v, w: Dictionary) -> void:
 	var on: Vector3 = s.root.to_local(v.body.global_position if v else s.root.to_global(Vector3(0, 0, RAILS)))
 	var pile := 0
 	if w.out:                                 # the lowest pile, or the newest box goes off by road to make room
-		for k in 3:
+		for k in PILES.size():
 			if s.piles[k].size() < s.piles[pile].size():
 				pile = k
 		if s.piles[pile].size() >= 2:
 			s.piles[pile].pop_back().queue_free()
 	else:
-		for k in 3:
+		for k in PILES.size():
 			if s.piles[k].size() > s.piles[pile].size() or s.piles[k].size() == s.piles[pile].size() and absf(PILES[k].x - on.x) < absf(PILES[pile].x - on.x):
 				pile = k
 		if s.piles[pile].is_empty():
@@ -845,8 +845,8 @@ func _way(at: Vector2, head: float, to: Array, what: String) -> Array:
 	out.append([1.4, at, head, 8.4, ""])
 	if absf(wrapf(head - to[1], -PI, PI)) > 0.3:
 		var mid: Vector2 = (at + to[0]) / 2.0
-		mid.y = clampf(mid.y, 0.0, 2.5)
-		out.append([2.6, Vector2(mid.x + 3.0, 1.6), (head + to[1]) / 2.0, 8.4, "beep"])
+		mid.y = clampf(mid.y, 3.0, 5.0)
+		out.append([2.6, Vector2(mid.x + 2.0, 5.0), (head + to[1]) / 2.0, 8.4, "beep"])
 	out.append([2.6, to[0] - back * 2.2, to[1], 8.4, ""])
 	out.append([1.5, to[0], to[1], to[2] + 1.0, ""])
 	out.append([1.2, to[0], to[1], to[2], what])
@@ -883,7 +883,7 @@ func _stacked(s: Dictionary, what: String) -> void:
 				s.held = null
 		"clear":
 			w.stage = "done"
-		"lift0", "lift1", "lift2":
+		"lift0", "lift1":
 			_stacker_hear(s, "box_lock", -2.0)
 			s.held = s.piles[int(what.right(1))].pop_back()
 			_show_stacker(s)
@@ -908,7 +908,7 @@ func show_off(id: int) -> void:
 	var s: Dictionary = stackers[id]
 	var from := 0
 	var to := 0
-	for k in 3:
+	for k in PILES.size():
 		if s.piles[k].size() > s.piles[from].size():
 			from = k
 		if s.piles[k].size() < s.piles[to].size():

@@ -8198,7 +8198,7 @@ def build():
 # second set of UVs tells the shader which is which: the numbers are places in assets/models/slots.json,
 # which is only ever added to. These stay apart: see-through, growing, or dark inside.
 APART = ("Glass", "CanopyGlass", "ShedGlass", "Leaves", "Conifer", "Grass", "Bore")
-WHOLE = ("cab_controls", "desk_controls", "lever_frame")  # the game changes these surfaces one by one
+WHOLE = ("cab_controls", "desk_controls", "motor_controls", "lever_frame")  # the game changes these surfaces one by one
 
 
 def fold(o, slots):

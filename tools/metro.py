@@ -429,7 +429,7 @@ def m_metro_stair(c):
         p.box("Concrete", -4.6 + k * .44, -4.6 + (k + 1) * .44, -.95, .95, max(0, z - 1.0), z, 0)
         p.box("Steel", -4.6 + (k + 1) * .44 - .06, -4.6 + (k + 1) * .44 + .01, -.95, .95, z - .04, z + .012, 0)
     for s in (-1, 1):
-        p.prism("Porcelain", [(-4.6, 0), (4.2, 0), (4.2, 1.0), (-4.6, 7.4)], *sorted((s * .95, s * 1.1)), "y")
+        p.prism("Flag", [(-4.6, 0), (4.2, 0), (4.2, 1.0), (-4.6, 7.4)], *sorted((s * .95, s * 1.1)), "y")
         p.tube("Brass", [(-4.6, s * .88, 7.25), (4.1, s * .88, 1.05)], .045, 6)
     p.done()
 
@@ -442,3 +442,100 @@ def m_wire_pole(c):
     p.tube("ElSteel", [(0, 0, 7.1), (0, 2.6, 6.65)], .03, 5)
     p.tube("Porcelain", [(0, 4.5, 6.6), (0, 4.5, 6.38)], .06, 6)
     p.done()
+
+
+def m_motor_controls(c):
+    """Where the motorman stands, after photographs of the cabs of Chicago interurban and elevated cars at the Illinois Railway Museum: the
+    controller, a black drum with a crank on its top, to the left; the brake valve on its pipe to the right; the gauges between them, and the
+    cord of the gong or the whistle. The tops of the two are turned towards us. Same scale and origins as the other controls: see console.gd."""
+    from __main__ import gauge, turned
+
+    def sector(x, z, r0, r1, a, y):
+        pts = [(x + r * math.sin(t), z + r * math.cos(t)) for r, ts in ((r1, span(-a, a, .05)), (r0, span(-a, a, .05)[::-1])) for t in ts]
+        p.prism("CabPlate", pts, y, y + .24, "y", .03)
+        p.tube("CabBrass", [(x + r1 * math.sin(t), y, z + r1 * math.cos(t)) for t in span(-a, a, .05)], .09, 8)
+        for t in (-a + .04, a - .04):
+            turned(p, "CabSteel", x + (r0 + .22) * math.sin(t), y, z + (r0 + .22) * math.cos(t), [(.14, 0), (.14, .06), (.08, .1), (0, .1)], 14)
+
+    p = Part(c, "Backplate")
+    p.prism("CabBlack", [(-23.2, -3), (-23.2, 3.9), (-22.6, 4.5), (22.8, 4.5), (23.4, 3.9), (23.4, -3)], 0, .5, "y", .08)
+    p.prism("CabWood", [(-23.4, 4.4), (-23.4, 5.0), (23.6, 5.0), (23.6, 4.4)], -.5, .6, "y", .12)          # the window sill
+    p.rivets("CabBlack", [(x, 0, 3.95) for x in span(-22.3, 22.5, .9)] + [(x, 0, -2.55) for x in span(-22.3, 22.5, .9)], (0, -1, 0), .12)
+    # the controller: its case, and the cap on the top of it
+    X, Z = -16.6, 3.3
+    p.prism("Black", [(X - 4.3, -3), (X - 4.3, 3.0), (X + 4.3, 3.0), (X + 4.3, -3)], -.9, 0, "y", .35)
+    for s in (-1, 1):
+        p.cyl("Steel", (X + s * 3.7, -.98, -1.9), .2, .2, "y", seg=6, bevel=.03)
+    turned(p, "Black", X, -.3, Z, [(4.45, 0), (4.45, .55), (4.2, .85), (2.5, 1.0), (2.3, 1.25), (0, 1.25)], 64)
+    for k in range(6):
+        a = TAU * (k + .5) / 6
+        turned(p, "CabSteel", X + 3.7 * math.sin(a), -1.1, Z + 3.7 * math.cos(a), [(.26, 0), (.26, .2), (0, .22)], 6)
+    turned(p, "CabBrass", X, -1.5, Z, [(1.25, 0), (1.25, .15), (1.0, .25), (0, .25)], 40)
+    sector(X, Z, 4.75, 6.75, 1.2, -.75)
+    for k in range(4):                                       # a stop for each notch
+        a = -.9 + .6 * k
+        p.tube("CabBrass", [(X + r * math.sin(a), -.78, Z + r * math.cos(a)) for r in (4.7, 5.15)], .09, 8)
+    # the cord: an eye in the ceiling, and a bracket
+    p.cyl("CabBrass", (-8.2, -.5, 12.9), .3, .5, seg=16, bevel=.05)
+    # the door buttons, on a steel plate
+    p.box("CabSteel", -6.0, -.4, -.18, 0, -1.2, 3.6, .08)
+    for x in (-4.7, -1.7):
+        turned(p, "CabBrass", x, -.14, 1.1, [(1.1, 0), (1.1, .2), (.95, .3), (.88, .2), (0, .2)], 36)
+    for x in (-5.65, -.75):
+        for z in (-.85, 3.25):
+            turned(p, "CabSteel", x, -.18, z, [(.14, 0), (.14, .05), (0, .07)], 10)
+    # the gauges on their pipes
+    for x, z, r in ((4.0, 7.7, 2.45), (10.3, 7.9, 2.75)):
+        gauge(p, x, z, r)
+        p.cyl("CabBrass", (x, .1, z - r - .5), .34, 1.2, seg=6, bevel=.05)
+    p.tube("CabCopper", [(4.0, .1, 4.5), (4.0, -.2, 3.3), (4.0, -.2, 2.7), (3.5, -.2, 2.4), (2.2, -.2, 2.4), (1.7, -.2, 1.9), (1.7, -.2, -3)], .17, 12)
+    # the brake valve: a brass body on its pipes
+    X, Z = 18.4, 2.6
+    for x in (-1.0, 0, 1.0):
+        p.tube("CabCopper", [(X + x, -.25, 1.8), (X + x, -.25, -3)], .32 if x else .42, 14)
+    p.box("CabSteel", X - 1.7, X + 1.7, -.65, 0, -1.5, -1.1, .05)
+    turned(p, "CabBrass", X, 0, Z, [(2.35, 0), (2.45, .15), (2.45, .6), (2.1, .8), (1.3, .95), (1.1, 1.0), (1.1, 1.2), (0, 1.2)], 56)
+    for i in range(6):
+        a = TAU * (i + .5) / 6
+        p.cyl("CabSteel", (X + 2.0 * math.sin(a), -.85, Z + 2.0 * math.cos(a)), .19, .24, "y", seg=6, bevel=.02)
+    sector(X, Z, 4.75, 6.3, 1.0, -.75)
+    for a in (-.7, 0, .7):
+        p.tube("CabBrass", [(X + r * math.sin(a), -.78, Z + r * math.cos(a)) for r in (4.7, 5.1)], .09, 8)
+    for s in (-.94, .94):                                    # the arms that hold the plate
+        p.tube("CabSteel", [(X + r * math.sin(s), -.35, Z + r * math.cos(s)) for r in (2.2, 4.9)], .16, 10)
+    for x, z, w in ((-16.6, -1.9, 2.5), (-8.2, -1.9, 1.5), (-4.7, -1.9, 1.15), (-1.7, -1.9, 1.15), (-3.2, 2.9, 1.5), (18.4, -1.9, 1.5)):
+        y = -.9 if x == -16.6 else -.8 if x == 18.4 else -.18 if z > 0 else 0
+        p.box("CabPlate", x - w, x + w, y - .14, y, z - .45, z + .45, .05)
+    p.box("CabBrass", 7.9 - 4.2, 7.9 + 4.2, -.3, 0, -.75, 2.05, .1)
+    p.box("PlateRed", 7.9 - 3.95, 7.9 + 3.95, -.34, 0, -.5, 1.8, .03)
+    p.done()
+
+    q = Part(c, "Regulator", (-16.6, -1.85, 3.3))            # the crank, with its upright handle seen from above
+    q.lathe("CabBrass", (0, 0, 0), [(0, -.35), (.55, -.35), (.8, -.2), (.85, .2), (0, .2)], "y", 32)
+    q.cyl("CabSteel", (0, -.42, 0), .32, .2, "y", seg=6, bevel=.03)
+    q.prism("CabBrass", [(-.55, 0), (.55, 0), (.36, 3.4), (-.36, 3.4)], -.16, .16, "y", .07)
+    q.prism("CabBrass", [(-.3, -.5), (.3, -.5), (.22, -1.5), (-.22, -1.5)], -.14, .14, "y", .05)
+    q.prism("White", [(-.2, 3.7), (.2, 3.7), (0, 4.75)], .45, .55, "y")                       # points to the notch
+    q.lathe("CabWood", (0, 0, 3.2), [(0, -1.5), (.45, -1.45), (.72, -1.2), (.78, -.8), (.55, -.35), (.5, -.1), (0, -.1)], "y", 32)
+    q.done()
+    q = Part(c, "Brake", (18.4, -1.5, 2.6))
+    q.lathe("CabBrass", (0, 0, 0), [(0, -.4), (.55, -.4), (.72, -.25), (.72, .3), (0, .3)], "y", 28)
+    q.prism("CabBrass", [(-.36, .3), (.36, .3), (.24, 2.3), (-.24, 2.3)], -.16, .16, "y", .06)
+    q.lathe("CabWood", (0, 0, 2.1), [(.24, 0), (.38, .12), (.5, .8), (.52, 1.4), (.42, 2.1), (.2, 2.35), (0, 2.4)], "z", 28, 60)
+    q.cyl("CabSteel", (0, -.42, 0), .26, .18, "y", seg=6, bevel=.03)
+    q.done()
+    q = Part(c, "Whistle", (-8.2, -.5, 4.6))
+    q.tube("CabWood", [(0, 0, 8.3), (.05, 0, 5.0), (0, 0, 1.6)], .09, 8)
+    q.lathe("CabWood", (0, 0, 0), [(0, -.35), (.3, -.32), (.48, -.05), (.42, .3), (.3, .9), (.46, 1.35), (.36, 1.7), (.12, 1.85), (0, 1.86)], "z", 24, 60)
+    q.done()
+    q = Part(c, "Start", (-4.7, -.4, 1.1))                   # opens the doors: a pale button that stands out
+    turned(q, "White", 0, .2, 0, [(.72, 0), (.72, .55), (.6, .7), (0, .78)], 32)
+    q.done()
+    q = Part(c, "Stop", (-1.7, -.4, 1.1))                    # and shuts them: dark, flat and square
+    q.box("Groove", -.66, .66, -.6, .2, -.66, .66, .1)
+    q.done()
+    for name, x, z, r in (("NeedleSteam", 4.0, 7.7, 2.45), ("NeedleSpeed", 10.3, 7.9, 2.75)):
+        q = Part(c, name, (x, -.68, z))
+        q.prism("Groove", [(-.1, -r * .28), (.1, -r * .28), (.075, r * .5), (.02, r * .78), (-.02, r * .78), (-.075, r * .5)], -.025, .025, "y")
+        q.cyl("CabBrass", (0, -.05, 0), .2, .12, "y", seg=20, bevel=.03)
+        q.done()
