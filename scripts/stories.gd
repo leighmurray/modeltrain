@@ -15,6 +15,10 @@ const CAST := {
 	"garage": [Vector3(0, 2.0, 3.5), 4.2], "forge": [Vector3(0, 1.8, 2.0), 4.0], "school": [Vector3(0, 3.0, 1.0), 5.0], "cinema": [Vector3(0, 4.2, 4.0), 5.0], "windmill": [Vector3(0, 8.0, 0), 6.0],
 	"fire_station": [Vector3(0, 2.8, 3.0), 4.6], "tractor": [Vector3(0.2, 1.1, 0), 1.9], "steam_roller": [Vector3(0, 1.6, 0), 2.7], "horse_and_cart": [Vector3(-0.8, 1.1, 0), 2.6],
 	"footbridge": [Vector3(0, 6.8, 5.4), 4.5], "coal_stage": [Vector3(0, 2.6, -2.0), 4.2],
+	"coaster": [Vector3(0, 4.0, 0), 13.0], "peacock_theatre": [Vector3(0, 2.8, 2), 6.0], "garden_palace": [Vector3(0, 4.0, 0), 10.0], "garden_fountain": [Vector3(0, 1.5, 0), 4.2], "pagoda": [Vector3(0, 6.0, 0), 6.5], "dragon_boat": [Vector3(0, 0.7, 0), 2.0],
+	"gallopers": [Vector3(0, 4.0, 0), 8.5], "helter_skelter": [Vector3(0, 7.0, 0), 5.5], "big_wheel": [Vector3(0, 7.9, 0), 7.2], "chair_o_planes": [Vector3(0, 4.5, 0), 6.0], "swing_boats": [Vector3(0, 2.6, 0), 4.5],
+	"dodgems": [Vector3(0, 2.0, 0), 8.0], "coconut_shy": [Vector3(0, 1.6, 0.6), 3.2], "hoopla": [Vector3(0, 2.0, 0), 2.9], "shooting_gallery": [Vector3(0, 1.7, 0), 3.2], "striker": [Vector3(0, 4.0, 0), 3.6], "punch_and_judy": [Vector3(0, 2.0, 0.8), 2.6],
+	"fair_organ": [Vector3(0, 3.0, 0), 4.0], "showmans_engine": [Vector3(0, 2.6, 0), 3.4],
 	"caban": [Vector3(0, 2.2, 0), 3.6], "crusher": [Vector3(-2, 8.0, -5.0), 9.0],
 	"terminus": [Vector3(0, 14.0, 4.5), 9.0], "bandstand": [Vector3(0, 2.2, 0), 3.4], "phone_box": [Vector3(0, 1.3, 0), 1.3], "scarecrow": [Vector3(0, 1.3, 0), 1.5],
 }

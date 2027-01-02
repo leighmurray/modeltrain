@@ -8198,9 +8198,10 @@ def m_timber_wagon(c):
 def build():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sys.path.insert(0, HERE)
+    import fair
     import places  # what is in the catalogue besides; they use what is above
     import things
-    for name, fn in list(globals().items()) + list(vars(things).items()) + list(vars(places).items()):
+    for name, fn in list(globals().items()) + list(vars(things).items()) + list(vars(places).items()) + list(vars(fair).items()):
         if name.startswith("m_"):
             col = bpy.data.collections.new(name[2:])
             bpy.context.scene.collection.children.link(col)

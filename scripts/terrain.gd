@@ -100,9 +100,14 @@ func fit(m: ShaderMaterial) -> void:
 			if not b + Vector2i.UP in boards:
 				wood.y -= 20.0
 	m.set_shader_parameter("wood", wood)
+	var lawn := Vector4.ZERO
+	for b in deep:
+		if b in boards and deep[b].size() > 2 and deep[b][2] == "fair":
+			lawn = Vector4(rect(b).position.x, rect(b).position.y, rect(b).end.x, rect(b).end.y)
+	m.set_shader_parameter("lawn", lawn)
 	m.set_shader_parameter("pools", where.size())
-	where.resize(9)
-	level.resize(9)
+	where.resize(16)
+	level.resize(16)
 	m.set_shader_parameter("pool_at", where)
 	m.set_shader_parameter("pool_y", level)
 
@@ -143,7 +148,7 @@ func sea_level(b: Vector2i, y: float) -> void:
 	for o in deep:
 		if o in boards:
 			level.append(sea(o))
-	level.resize(9)
+	level.resize(16)
 	for m in fitted:
 		m.set_shader_parameter("pool_y", level)
 
@@ -267,6 +272,9 @@ func change(all: Array, fresh := Vector2i(99, 99), style := "") -> void:
 func _shape_table(b: Vector2i, style: String) -> void:
 	if style == "coast":
 		Coast.shape(self, b)
+		return
+	if style == "fair":
+		preload("res://scripts/fair.gd").shape(self, b)
 		return
 	if style == "forest":
 		Forest.shape(self, b)

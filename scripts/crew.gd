@@ -1004,7 +1004,9 @@ func _bound(e, t, s: Dictionary) -> Array:
 				if far == INF:
 					continue
 				var who: int = game.jobs.head(game.scenery.items[id])
-				var worth: float = minf(clock - called.get(who, -240.0), 600.0) + 12.0 * riders.get(who, 0) - far * 0.06
+				var worth: float = minf(clock - called.get(who, -240.0), 1800.0) + 12.0 * riders.get(who, 0) - far * 0.06
+				if game.land.table_at(Vector2(game.scenery.items[id].x, game.scenery.items[id].z)) == game.Fair.PLACE:
+					worth += 240.0               # everybody likes an outing to the gardens
 				if (signf(e.reverser) * e.face > 0.0) != front:
 					worth -= 400.0                # only if there is no other way
 				if others.any(func(o): return _same(o, id)):
@@ -1013,7 +1015,7 @@ func _bound(e, t, s: Dictionary) -> Array:
 					could[id] = [worth, id, front]
 		to = control.bound_for(t, could.values())
 		s.bound = to
-		s.bound_by = clock + 300.0
+		s.bound_by = clock + 480.0
 	return stops[to] if to >= 0 else []
 
 

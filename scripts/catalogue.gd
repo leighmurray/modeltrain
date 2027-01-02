@@ -22,6 +22,7 @@ const DRAWERS := {
 	"Harbour": ["quay_wall", "pier", "lighthouse", "harbour_crane", "net_loft", "fish_market", "puffer", "fishing_boat", "rowing_boat", "buoy", "angler", "crates", "barrels", "lobster_pots", "castle", "refuge_box", "withy", "seal"],
 	"Mountain": ["chalet", "alpine_church", "mountain_hut", "hay_barn", "cable_station", "summit_cross", "rocks"],
 	"Forest": ["sawmill", "burner", "bunkhouse", "cookhouse", "faller", "bear", "log_pile", "plank_stack", "stump", "tree6", "tree2", "deer", "fox"],
+	"Fair": ["garden_gate", "garden_palace", "garden_fountain", "pagoda", "peacock_theatre", "coaster", "dragon_boat", "parterre", "garden_lamp", "lantern_string", "gallopers", "helter_skelter", "big_wheel", "chair_o_planes", "swing_boats", "dodgems", "fair_organ", "coconut_shy", "hoopla", "shooting_gallery", "striker", "punch_and_judy", "toffee_stall", "showmans_engine", "living_wagon", "fair_arch", "fairy_lights", "marquee", "bunting", "tea_table", "balloon"],
 	"Airfield": ["hangar", "watch_office", "windsock", "landing_circle", "signals_square", "bowser", "workshop", "marquee", "tea_table", "bunting", "rapide", "tiger_moth", "autogiro", "balloon"],
 }
 # other words that somebody might look for a thing by
@@ -30,6 +31,8 @@ const WORDS := {
 	"inn": "pub hotel", "church": "chapel", "phone_box": "kiosk red", "post_box": "letter mail", "platform_lamp": "light", "puffer": "ship boat", "hangar": "aeroplane shed", "rapide": "aeroplane plane", "tiger_moth": "aeroplane plane",
 	"autogiro": "helicopter", "broken_lorry": "truck", "lorry": "truck", "car": "automobile", "bicycle": "bike", "figure0": "man person worker", "figure1": "man person passenger", "figure2": "woman person", "telegraph": "wire post",
 	"colliery": "mine pit coal", "mill": "water wheel", "hoarding": "poster advert sign", "bench": "seat", "burner": "chimney", "angler": "fisherman fishing", "wedding": "bride church", "marquee": "fair show", "rocks": "stones boulders",
+	"garden_gate": "entrance arch dome tivoli", "garden_palace": "moorish hotel restaurant tivoli", "garden_fountain": "water jets tivoli", "pagoda": "chinese tower tivoli", "peacock_theatre": "pantomime stage tivoli", "coaster": "roller coaster mountain ride tivoli", "dragon_boat": "lake rowing tivoli", "parterre": "tulips flowers garden", "garden_lamp": "street light", "lantern_string": "paper lanterns lights",
+	"gallopers": "carousel merry go round roundabout horses ride", "helter_skelter": "slide tower ride", "big_wheel": "ferris wheel ride", "chair_o_planes": "chairoplanes swings ride carousel", "swing_boats": "ride", "dodgems": "bumper cars ride", "fair_organ": "music band", "coconut_shy": "stall game", "hoopla": "stall game rings", "shooting_gallery": "rifles ducks stall game", "striker": "high striker hammer bell game", "punch_and_judy": "puppets show", "toffee_stall": "sweets food stall", "showmans_engine": "traction engine steam dynamo", "living_wagon": "caravan showman", "fair_arch": "entrance gate", "fairy_lights": "lamps bulbs string",
 	"horse": "shire pony animal", "pig": "sow animal", "goat": "animal", "deer": "stag buck animal", "dog": "collie animal", "fox": "animal", "hens": "chickens poultry birds animal", "ducks": "ducklings birds animal", "henhouse": "chickens coop", "haystack": "hay straw stack", "dutch_barn": "hay shed", "greenhouse": "glasshouse tomatoes", "allotment": "vegetables shed plot", "beehives": "bees honey", "trough": "horse water", "apple_tree": "fruit orchard", "flower_bed": "flowers border garden", "reeds": "rushes pond", "garden_pond": "water lilies", "swing": "playground", "dog_walker": "man person", "children": "kids boy girl person", "farmer": "man person", "gardener": "man person digging", "gas_lamp": "light street lamp", "village_pump": "water well", "signpost": "fingerpost sign", "bungalow": "house home", "semi": "semi detached house home", "garage": "petrol pumps filling station", "forge": "blacksmith smithy", "school": "bell children", "market_cross": "monument memorial", "cinema": "cinema theatre film regal", "market_stall": "fruit greengrocer shop", "windmill": "flour mill", "fire_station": "fire engine", "gypsy_caravan": "wagon travellers", "steam_roller": "traction engine road", "horse_and_cart": "wagon farm", "footbridge": "bridge crossing", "loading_gauge": "gauge", "lineside_hut": "shed cabin gang", "luggage_trolley": "suitcases barrow", "coach_body": "carriage home", "coal_stage": "coaling", "hedge": "bush", "drystone_wall": "stone", "field_gate": "farm",
 }
 
@@ -115,12 +118,13 @@ func setup(g, b) -> void:
 	body.add_child(drawers)
 	for name in ["Favourites", "Lately"] + DRAWERS.keys():
 		var p: Button = game._plate(drawers, name, func(): open(name), 113)
-		p.custom_minimum_size.y = 38
+		p.clip_text = true
+		p.custom_minimum_size.y = 33
 		p.add_theme_font_size_override("font_size", 16)
 		for state in ["normal", "hover", "pressed"]:
 			var box: StyleBoxTexture = p.get_theme_stylebox(state).duplicate()
 			box.set_texture_margin_all(13)
-			box.set_content_margin_all(5)
+			box.set_content_margin_all(3)
 			p.add_theme_stylebox_override(state, box)
 		plates[name] = p
 	scroll = ScrollContainer.new()

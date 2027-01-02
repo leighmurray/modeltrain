@@ -81,6 +81,14 @@ The loggers have a railway of their own: a geared engine brings the logs down fr
 pond, and a man with a pole sends them up to the saw. Crews carry the sawn timber to the colliery, the merchant and the goods shed. Click the men
 with the long saw, and stand back; try the mill, the cookhouse and whoever is in the bushes as well. **Tables > Forest** joins it on to Elderwick.
 
+## The gardens
+
+West of Elderwick, where the village road runs out to a domed stone gate, are Merrymead Gardens, a pleasure garden in the manner of the one in Copenhagen.
+From the station an avenue leads up to a fountain and a white palace of arches. Dragon boats go about on the lake under a pagoda, an old wooden switchback climbs in and out
+of its mountain, and there are gallopers, a big wheel and more among the trees. People stroll the paths from one thing to the next. Click the theatre, and its curtain, a
+peacock's tail, folds down for a show; the palace, the fountain, the gong, the organ and all the rides do something too. It is at its best after dark. Dodgems and
+fairground stalls are in the catalogue, under Fair. **Tables > Gardens** joins it all on to Elderwick.
+
 ## Looking after the line
 
 Trains wear the track, some places sooner than others, and worn track rocks what goes over it. In time a gang turns out with a hand

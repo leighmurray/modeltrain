@@ -276,7 +276,233 @@ def projector(rng):
     save("projector", out * np.clip(t / .5, 0, 1) * np.clip((8.0 - t) / 1.0, 0, 1), -27)
 
 
+# --- the fair ----------------------------------------------------------------------------
+
+BAR = .93                       # seconds to a bar of the waltz; fairground.gd's bandmaster beats the same
+WALTZ = [                       # a tune of our own, a bar at a time: (note, beats), notes counted in semitones from middle C
+    [(16, 2), (19, 1)], [(24, 2), (23, 1)], [(21, 1), (19, 1), (16, 1)], [(19, 3)],
+    [(17, 2), (21, 1)], [(26, 2), (24, 1)], [(23, 1), (21, 1), (17, 1)], [(19, 3)],
+    [(16, 2), (19, 1)], [(24, 2), (26, 1)], [(28, 1), (26, 1), (24, 1)], [(21, 3)],
+    [(17, 1), (21, 1), (24, 1)], [(28, 1), (26, 1), (19, 1)], [(24, 2), (19, 1)], [(24, 2), (None, 1)]]
+CHORDS = ["C", "C", "a", "C", "d", "d", "G", "G", "C", "C", "a", "F", "F", "G", "C", "C"]
+TRIADS = {"C": (-12, (4, 7, 12)), "a": (-15, (4, 9, 12)), "d": (-10, (2, 5, 9)), "G": (-17, (2, 7, 11)), "F": (-19, (5, 9, 12))}
+
+
+def pipe(semi, secs, rng, reed=0.0, loud=1.0):
+    """One organ pipe: a chiff as the wind gets into it, a few harmonics, a little unsteady; or a reed, which has many."""
+    n = int((secs + .09) * SR)
+    t = np.arange(n) / SR
+    f = 261.63 * 2 ** (semi / 12) * (1 + .0012 * rng.normal())
+    ph = 2 * np.pi * f * t + .05 * np.sin(2 * np.pi * 6.1 * t)
+    tones = [(1, 1.0), (2, .34), (3, .22), (4, .1), (5, .05)] if not reed else [(k, 1 / k ** (1.25 - .5 * reed)) for k in range(1, 12)]
+    x = sum(a * np.sin(k * ph + k) for k, a in tones if f * k < 15000)
+    hiss = noise(n, f * 1.5, min(f * 5, 15000), rng)
+    x += hiss / hiss.std() * (.05 + .5 * np.exp(-t / .016))
+    return loud * x * np.clip(t / .022, 0, 1) * np.clip((secs + .09 - t) / .09, 0, 1) ** 1.5
+
+
+def fair_organ(rng):
+    n = int((16 * BAR + 1.0) * SR)
+    out = np.zeros(n)
+    beat = BAR / 3
+    for b, (tune, chord) in enumerate(zip(WALTZ, CHORDS)):
+        at = b * BAR
+        for semi, beats in tune:
+            if semi is not None:
+                long = beats * beat * .93
+                for up, loud in ((0, .9), (.06, .7), (12, .4)):      # two ranks a little apart, which beat, and a piccolo
+                    put(out, pipe(semi + up, long, rng, 0, loud), at)
+                put(out, pipe(semi - 12, long, rng, .7, .16), at)      # a trumpet underneath
+                put(out, ring(int(.9 * SR), [(261.63 * 2 ** ((semi + 24) / 12), .25, .5), (261.63 * 2 ** ((semi + 24) / 12) * 2.76, .07, .25)], [(4000, 9000, .002, .1)], rng), at)
+                if beats == 3:                                        # and where it rests, the small pipes run up and down
+                    run = [0, 4, 7, 12, 7, 4] if chord in "CFG" else [0, 3, 7, 12, 7, 3]
+                    root = TRIADS[chord][0] + 36
+                    for k, r in enumerate(run):
+                        put(out, pipe(root + r, beat * .42, rng, 0, .32), at + (k + 1) * beat * .46)
+            at += beats * beat
+        bass, triad = TRIADS[chord]
+        put(out, pipe(bass - (0 if b % 2 == 0 else 5), beat * .8, rng, .35, 1.0), b * BAR)
+        put(out, ring(int(.4 * SR), [(62, .09, 2.2), (98, .05, 1.0)], [(60, 500, .02, .5)], rng) * 1.3, b * BAR)
+        for k in (1, 2):
+            for s in triad:
+                put(out, pipe(s, beat * .5, rng, .15, .33), b * BAR + k * beat)
+            snare = noise(int(.11 * SR), 900, 7500, rng)
+            put(out, snare / snare.std() * np.exp(-np.arange(len(snare)) / SR / .03) * .28, b * BAR + k * beat)
+        if b % 4 == 0:
+            put(out, ring(int(1.2 * SR), [(3100, .3, .15), (4570, .25, .15), (6230, .2, .15), (8100, .15, .1)], [(3000, 12000, .22, .55)], rng), b * BAR)
+    late = np.concatenate([np.zeros(int(.021 * SR)), out])[:n]          # off the wooden front and the grass
+    save("fair_organ", out + .25 * late, -19)
+
+
+def fairground(rng):
+    secs = 9.0
+    n = int(secs * SR)
+    t = np.arange(n) / SR
+    fade = np.clip(t / .8, 0, 1) * np.clip((secs - t) / .9, 0, 1)
+    # chairs going round: the wind comes and goes as each side passes, and the motor sings under it
+    air, low = noise(n, 250, 1800, rng), noise(n, 60, 240, rng)
+    hum = sum(np.sin(2 * np.pi * 73 * k * t + k) / k for k in range(1, 7))
+    save("whirl", (air / air.std() * (.35 + .65 * np.sin(np.pi * 1.5 * t) ** 2) + .5 * low / low.std() + .16 * hum) * fade, -25)
+    # dodgems: mains hum off the plates, wheels rumbling, and the brushes spitting on the net
+    hum = sum(a * np.sin(2 * np.pi * 50 * k * t + k) for k, a in ((1, .3), (2, 1), (3, .2), (4, .6), (6, .35), (8, .2), (12, .1)))
+    out = .35 * hum + low / low.std() * .6
+    for k in range(70):
+        m = int(rng.uniform(.01, .06) * SR)
+        spit = noise(m, 2500, 11000, rng)
+        put(out, spit / spit.std() * np.exp(-np.arange(m) / SR / .012) * rng.uniform(.2, .9), rng.uniform(.2, secs - .3))
+    save("dodgem_hum", out * fade, -25)
+    # the dynamo spinning up, with the engine's beat behind it
+    f = 210 + 170 * np.clip(t / 2.2, 0, 1) - 120 * np.clip((t - 7.6) / 1.4, 0, 1)
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    out = .5 * (np.sin(ph) + .5 * np.sin(2 * ph) + .35 * np.sin(3.01 * ph) + .2 * np.sin(6 * ph))
+    at = .1
+    while at < secs - .4:
+        m = int(.16 * SR)
+        puff = noise(m, 120, 1400, rng)
+        put(out, puff / puff.std() * np.sin(np.pi * np.arange(m) / m) ** 2 * .9, at)
+        put(out, ring(int(.08 * SR), [(310, .012, .5), (760, .006, .3)], [(400, 2500, .004, .2)], rng), at + .08)
+        at += .36 - .16 * min(at / 2.2, 1)
+    save("dynamo", out * fade, -24)
+    # down the slide on a mat: cloth over planks, quicker and quicker, with a knock at every joint
+    n = int(5.3 * SR)
+    t = np.arange(n) / SR
+    rub = noise(n, 350, 3200, rng)
+    out = rub / rub.std() * (.25 + .15 * t) * np.clip(t / .3, 0, 1) * np.clip((5.25 - t) / .25, 0, 1)
+    at = .3
+    while at < 5:
+        put(out, ring(int(.07 * SR), [(180, .018, .8), (390, .01, .5)], [(200, 1500, .006, .4)], rng), at)
+        at += .42 - .055 * at
+    save("slide", out, -25)
+    save("air_rifle", ring(int(.45 * SR), [(210, .018, 1.2), (480, .012, .8)], [(700, 9000, .009, 2.2)], rng) + np.concatenate([np.zeros(int(.07 * SR)), ring(int(.38 * SR), [(2750, .09, .5), (4410, .05, .4), (6900, .03, .2)], [(2000, 9000, .002, .5)], rng)]), -22)
+    out = np.zeros(int(.9 * SR))                                        # a wooden ring rattles down on its edge
+    at, gap = .01, .13
+    while gap > .014:
+        put(out, ring(int(.06 * SR), [(1150, .012, .8), (1980, .008, .6)], [(900, 5000, .003, .5)], rng) * (.3 + 4 * gap), at)
+        at += gap
+        gap *= .78
+    save("hoop", out, -24)
+    # Mr Punch: a reed in the roof of the mouth, squawking in something like words
+    out = np.zeros(int(2.1 * SR))
+    at = .02
+    for long, a, b in ((.16, 520, 640), (.13, 640, 560), (.3, 560, 820), (.12, 700, 600), (.12, 620, 700), (.4, 820, 480)):
+        m = int(long * SR)
+        u = np.arange(m) / m
+        ph = 2 * np.pi * np.cumsum(a + (b - a) * u + 14 * np.sin(u * long * 2 * np.pi * 28)) / SR
+        buzz = sum(np.sin(k * ph) * (1 / k ** .45) * np.exp(-((k * (a + b) / 2 - 2300) / 1500) ** 2) for k in range(1, 12))
+        put(out, (buzz + .25 * np.sin(ph)) * np.sin(np.pi * u) ** .35, at)
+        at += long + .05
+    save("swazzle", out, -24)
+
+
+def gardens(rng):
+    def out_of(secs):
+        return np.zeros(int(secs * SR))
+    # the switchback: pawls clicking up the chain, and then iron wheels on iron and everybody shrieking
+    out = out_of(30)
+    n = len(out)
+    t = np.arange(n) / SR
+    at = .4
+    while at < 12.3:
+        put(out, ring(int(.09 * SR), [(640, .012, .8), (1490, .009, .6), (2900, .005, .4)], [(900, 6000, .004, .7)], rng) * .5, at)
+        at += .115
+    roar = noise(n, 70, 900, rng)
+    speed = np.interp(t, [0, 12.2, 13.2, 14.6, 16, 18, 19.5, 21, 23, 25, 27, 28.5, 30], [.12, .12, .5, 1, .55, .8, .5, .9, .7, .9, .5, .15, 0])
+    out += roar / roar.std() * speed * (.7 + .3 * np.sin(2 * np.pi * 9 * t) ** 2)
+    for start in (12.9, 13.2, 16.9, 20.2, 23.4):
+        for v in range(4):
+            m = int(rng.uniform(.8, 1.4) * SR)
+            u = np.arange(m) / m
+            f = rng.uniform(780, 1250) * (1 + .16 * np.sin(np.pi * u) - .12 * u) * (1 + .012 * np.sin(2 * np.pi * 6 * u * m / SR))
+            ph = 2 * np.pi * np.cumsum(f) / SR
+            put(out, (np.sin(ph) + .5 * np.sin(2 * ph) + .25 * np.sin(3 * ph) + .1 * noise(m, 1500, 5000, rng)) * np.sin(np.pi * u) ** .6 * .22, start + rng.uniform(0, .35))
+    save("coaster", out, -23)
+    # the theatre: a polka of our own for flute, strings and a triangle
+    beat = .48
+    out = out_of(25)
+    tune = [(12, 1), (16, 1), (19, 1), (16, 1), (17, 1), (14, 1), (12, 2), (11, 1), (14, 1), (19, 1), (17, 1), (16, 1), (14, 1), (12, 2)]
+    tune2 = [(19, 1), (24, 1), (23, 1), (21, 1), (21, 1), (19, 1), (17, 2), (17, 1), (21, 1), (19, 1), (16, 1), (14, 1), (11, 1), (12, 2)]
+    roots = [0, 0, 5, 0, -5, -5, 0, 0]
+    at = 1.0
+    for part in (tune, tune2, tune):
+        when = at
+        for semi, half in part:
+            long = half * beat
+            put(out, pipe(semi + 12, long * .8, rng, 0, .7), when)
+            m = int(long * .85 * SR)                                  # the fiddles, an octave below
+            tt = np.arange(m) / SR
+            f = 261.63 * 2 ** (semi / 12)
+            bow = sum(np.sin(2 * np.pi * f * k * tt * (1 + d) + 4 * d * 500 * np.sin(2 * np.pi * 5.5 * tt) * .01) / k for k in range(1, 9) for d in (0, .002, -.002))
+            put(out, .16 * bow * np.clip(tt / .05, 0, 1) * np.clip((m / SR - tt) / .06, 0, 1), when)
+            when += long
+        for b in range(8):
+            for k in range(2):
+                s = at + (b * 2 + k) * beat
+                put(out, ring(int(.5 * SR), [(65.41 * 2 ** ((roots[b] + 12 * 0) / 12) * 2, .16, 1.2), (65.41 * 2 ** (roots[b] / 12) * 4, .1, .5)], [(100, 900, .01, .3)], rng), s)
+                for c_ in (4, 7):
+                    put(out, pipe(roots[b] + c_, beat * .2, rng, .3, .28), s + beat / 2)
+            put(out, ring(int(.9 * SR), [(4200, .35, .1), (6350, .3, .1), (8900, .2, .06)], [], rng), at + b * 2 * beat)
+        at += 16 * beat
+    save("theatre", out[:int((at + .8) * SR)], -22)
+    # people clapping
+    out = out_of(4.5)
+    for k in range(620):
+        at = rng.beta(1.3, 2.0) * 4.2
+        m = int(.03 * SR)
+        c_ = rng.uniform(900, 2200)
+        clap = noise(m, c_ * .6, c_ * 1.9, rng)
+        put(out, clap / clap.std() * np.exp(-np.arange(m) / SR / rng.uniform(.004, .009)) * rng.uniform(.15, 1) ** 1.5, at)
+    save("applause", out, -25)
+    # a fanfare on a cornet
+    out = out_of(6.2)
+    at = .05
+    for semi, long in ((7, .2), (7, .2), (7, .2), (12, .62), (7, .2), (12, .2), (16, .75), (12, .22), (16, .22), (19, 1.7)):
+        m = int((long + .1) * SR)
+        tt = np.arange(m) / SR
+        f = 261.63 * 2 ** (semi / 12)
+        env = np.clip(tt / .035, 0, 1) * np.clip((long + .08 - tt) / .09, 0, 1)
+        ph = 2 * np.pi * np.cumsum(f * (1 - .03 * np.exp(-tt / .015)) * (1 + .004 * np.sin(2 * np.pi * 5.2 * tt) * np.clip(tt - .3, 0, 1))) / SR
+        bright = .55 + .45 * np.exp(-tt / .12)
+        put(out, env * sum(np.sin(k * ph) * np.exp(-((k * f - 1250) / 1500) ** 2) * bright ** (k * .35) for k in range(1, 13)), at)
+        at += long + .035
+    late = np.concatenate([np.zeros(int(.09 * SR)), out])[:len(out)]
+    save("fanfare", out + .2 * late, -21)
+    # jets of water falling back in a pool
+    out = out_of(10.5)
+    t = np.arange(len(out)) / SR
+    a, b = noise(len(out), 1200, 9000, rng), noise(len(out), 300, 1400, rng)
+    swell = .55 + .45 * np.sin(2.6 * t)
+    out = (a / a.std() * swell + .8 * b / b.std() * (1.1 - .5 * swell)) * .5
+    for k in range(260):
+        f = rng.uniform(500, 1900)
+        m = int(rng.uniform(.02, .06) * SR)
+        u = np.arange(m) / m
+        put(out, np.sin(2 * np.pi * np.cumsum(f * (1 + .5 * u)) / SR) * np.exp(-4 * u) * rng.uniform(.3, 1.6), rng.uniform(0, 10.2))
+    save("fountain", out * np.clip(t / .5, 0, 1) * np.clip((10.5 - t) / 1.4, 0, 1), -27)
+    n = int(6 * SR)
+    t = np.arange(n) / SR
+    modes = [(92, 2.6, 1.0), (147, 2.1, .8), (211, 1.7, .8), (268, 1.4, .6), (391, 1.0, .6), (527, .8, .5), (713, .6, .4), (1020, .45, .3), (1490, .3, .2)]
+    g = sum(a * np.sin(2 * np.pi * f * (1 + .01 * np.exp(-t / .4)) * t + k) * np.exp(-t / d) * np.clip(t / (.004 + .00012 * f), 0, 1) for k, (f, d, a) in enumerate(modes))
+    wash = noise(n, 800, 5000, rng)
+    save("gong", g + .25 * wash / wash.std() * np.clip(t / .12, 0, 1) * np.exp(-t / .7), -22)
+    out = out_of(8.5)                                      # oars: in, pull, and the drips off the blades
+    for k in range(5):
+        m = int(.75 * SR)
+        u = np.arange(m) / m
+        pull = noise(m, 250, 2200, rng)
+        put(out, pull / pull.std() * np.sin(np.pi * u ** .6) ** 2 * .8, .1 + 1.6 * k)
+        put(out, ring(int(.12 * SR), [(240, .03, .8), (510, .015, .5)], [(200, 1800, .01, .3)], rng), 1.0 + 1.6 * k)
+        for d in range(7):
+            f = rng.uniform(900, 2400)
+            m = int(.035 * SR)
+            u = np.arange(m) / m
+            put(out, np.sin(2 * np.pi * np.cumsum(f * (1 + .6 * u)) / SR) * np.exp(-5 * u) * .5, 1.05 + 1.6 * k + rng.uniform(0, .5))
+    save("oars", out, -27)
+
+
 if __name__ == "__main__":
+    gardens(np.random.default_rng(62))
+    fair_organ(np.random.default_rng(60))
+    fairground(np.random.default_rng(61))
     for k in range(3):
         anvil(np.random.default_rng(40 + k), k)
     creak(np.random.default_rng(43))

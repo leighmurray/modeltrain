@@ -29,6 +29,8 @@ const Mountain = preload("res://scripts/mountain.gd")
 const Alpine = preload("res://scripts/alpine.gd")
 const Coast = preload("res://scripts/coast.gd")
 const Tide = preload("res://scripts/tide.gd")
+const Fair = preload("res://scripts/fair.gd")
+const Fairfolk = preload("res://scripts/fairfolk.gd")
 const Forest = preload("res://scripts/forest.gd")
 const Loggers = preload("res://scripts/loggers.gd")
 const Loading = preload("res://scripts/loading.gd")
@@ -37,7 +39,7 @@ const Quarrymen = preload("res://scripts/quarrymen.gd")
 const Airfield = preload("res://scripts/airfield.gd")
 const Flying = preload("res://scripts/flying.gd")
 const City = preload("res://scripts/city.gd")
-const Stories = preload("res://scripts/stories.gd")
+const Stories = preload("res://scripts/fairground.gd")
 const Settings = preload("res://scripts/settings.gd")
 const Upkeep = preload("res://scripts/upkeep.gd")
 const Grinding = preload("res://scripts/grinding.gd")
@@ -92,6 +94,7 @@ var alpine: Alpine
 var flying: Flying
 var quarrymen: Quarrymen
 var loggers: Loggers
+var fairfolk: Fairfolk
 var loading: Loading
 var tide: Tide
 var help_button: Button
@@ -236,6 +239,9 @@ func _ready() -> void:
 	loading = Loading.new()
 	add_child(loading)
 	loading.setup(self)
+	fairfolk = Fairfolk.new()
+	add_child(fairfolk)
+	fairfolk.setup(self)
 	loggers = Loggers.new()
 	add_child(loggers)
 	loggers.setup(self)
@@ -478,6 +484,24 @@ func add_airfield() -> void:
 	changed()
 
 
+## The pleasure gardens, west of Elderwick.
+func add_fair() -> void:
+	var why := Fair.why_not(self)
+	if why != "":
+		say(why)
+		sounds.touch("refuse")
+		return
+	land.hush = true
+	Fair.build(self)
+	Water.bring_cranes(self)
+	scenery.clear_trees()
+	crew.signals.plant([Fair.PLACE])
+	_show_all()
+	say("The gardens have been joined on")
+	sounds.touch("hammer")
+	changed()
+
+
 ## The forest, north of Elderwick.
 func add_forest() -> void:
 	var why := Forest.why_not(self)
@@ -587,6 +611,7 @@ func _lay_out(which: String) -> void:
 	flying.reset()
 	quarrymen.reset()
 	loggers.reset()
+	fairfolk.reset()
 	tide.reset()
 	land.hush = true
 	var own := which != "bare"
@@ -651,6 +676,7 @@ func _lay_out(which: String) -> void:
 			Quarry.build(self)
 			Forest.build(self)
 			Coast.build(self)
+			Fair.build(self)
 		Water.bring_cranes(self)
 		scenery.clear_trees()
 		crew.signals.plant(land.boards.filter(func(b): return b != Vector2i.ZERO))
@@ -786,6 +812,7 @@ func from_dict(d: Dictionary) -> void:
 	flying.reset()
 	quarrymen.reset()
 	loggers.reset()
+	fairfolk.reset()
 	life.hour = d.get("hour", 9.0)
 	tilt_shift = d.get("tilt_shift", true)
 	motion = d.get("motion", 1 if d.get("stop_motion", true) else 0)
@@ -1494,6 +1521,7 @@ func _props(delta: float) -> void:
 	tide.run(delta)
 	quarrymen.run(delta)
 	loggers.run(delta)
+	fairfolk.run(delta)
 	people.run(delta)
 	guards.run(delta)
 	jobs.run(delta)

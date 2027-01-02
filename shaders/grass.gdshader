@@ -13,9 +13,10 @@ uniform float lift = 0.0;
 uniform vec2 origin = vec2(-122.0, -61.0);
 const float STEP = 0.75;
 uniform ivec2 size = ivec2(326, 170);
+uniform vec4 lawn = vec4(0.0);      // the table where a trace of gravel in the mask stands for mown grass
 uniform int pools = 0;              // tables cut low, and the level of the water on each
-uniform vec4 pool_at[9];
-uniform float pool_y[9];
+uniform vec4 pool_at[16];
+uniform float pool_y[16];
 #include "res://shaders/clouds.gdshaderinc"
 varying float up;
 varying vec3 shade;
@@ -46,6 +47,10 @@ void vertex() {
 	up = clamp(VERTEX.y, 0.0, 1.0);
 	who = fract(luck * 91.7);
 	VERTEX.y *= 1.0 - 0.42 * season_snow;       // weighed down
+	vec2 stands = MODEL_MATRIX[3].xz;
+	if (stands.x > lawn.x && stands.y > lawn.y && stands.x < lawn.z && stands.y < lawn.w) {
+		VERTEX.y *= mix(1.0, 0.26, smoothstep(0.03, 0.08, mask.b));
+	}
 	NORMAL = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), 0.6));
 	if (grows < luck * 0.98 + 0.01) {
 		VERTEX = vec3(0.0, -400.0, 0.0);

@@ -16,7 +16,7 @@ func ok(good: bool, what: String) -> void:
 
 const Train = preload("res://scripts/train.gd")
 const Tunnels = preload("res://scripts/tunnels.gd")
-const TABLES := 9            # on the whole railway
+const TABLES := 10           # on the whole railway
 const TRAINS := 8             # four at work, and four standing by in the depot
 const TrackPlan = preload("res://scripts/track.gd")
 const DT := 1.0 / 60.0
@@ -1270,6 +1270,8 @@ func _initialize() -> void:
 		await _airfield(m)
 	if half.is_empty() or half.has("forest"):
 		await _forest(m)
+	if half.is_empty() or half.has("fair"):
+		await _fair(m)
 	if half.is_empty() or half.has("quarry"):
 		await _quarry(m)
 		_mills(m)
@@ -1678,7 +1680,7 @@ func _stories(m) -> void:
 	for id in s.acts:
 		if not by.has(s.acts[id].kind):
 			by[s.acts[id].kind] = id
-	var due: Array = s.CAST.keys().filter(func(k): return not k in ["summit_cross", "alpine_church", "mountain_hut", "terminus", "bandstand", "rapide", "tiger_moth", "castle", "refuge_box", "seal", "balloon", "workshop", "autogiro", "caban", "crusher", "sawmill", "cookhouse", "faller", "bear"] + VILLAGE)      # those are on other tables
+	var due: Array = s.CAST.keys().filter(func(k): return not k in ["summit_cross", "alpine_church", "mountain_hut", "terminus", "bandstand", "rapide", "tiger_moth", "castle", "refuge_box", "seal", "balloon", "workshop", "autogiro", "caban", "crusher", "sawmill", "cookhouse", "faller", "bear"] + VILLAGE + RIDES + STALLS)      # those are on other tables
 	ok(due.all(func(k): return by.has(k)), "all %d little scenes are out on the layout" % due.size())
 	var caught := []
 	for k in 2:
@@ -2436,6 +2438,113 @@ func _forest(m) -> void:
 	m.from_dict(saved)
 	l._look()
 	ok(m.scenery.of("sawmill").size() == 1 and l.train != null, "and is there again when the layout is loaded")
+
+
+## The fair: its line and station, the rides and stalls, and the people who go round them.
+const RIDES := ["garden_palace", "garden_fountain", "peacock_theatre", "pagoda", "coaster", "dragon_boat", "gallopers", "helter_skelter", "big_wheel", "chair_o_planes", "swing_boats", "punch_and_judy", "fair_organ"]
+const STALLS := ["dodgems", "coconut_shy", "hoopla", "shooting_gallery", "striker", "showmans_engine"]      # and these are only in the catalogue
+
+func _fair(m) -> void:
+	m.start_again("harbour")
+	var F = m.Fair
+	await _level_clear(m)
+	ok(F.PLACE in m.land.boards and RIDES.all(func(k): return not m.scenery.of(k).is_empty()), "the gardens are on the railway, with all %d things to see" % RIDES.size())
+	var a: Array = m.plan.nearest(Vector2(-250, F.SOUTH), 0.5)
+	var b: Array = m.plan.nearest(Vector2(-250, -F.SOUTH), 0.5)
+	ok(not a.is_empty() and not b.is_empty() and m.scenery.items.values().any(func(i): return i.kind == "halt" and absf(i.x + 250.0) < 1.0), "their line goes right round them, with a station on it")
+	var inside := {}
+	var pts: PackedVector2Array = F.line()
+	for i in range(0, pts.size(), 2):
+		var id: int = m.scenery.under(pts[i], 1.5)
+		if id >= 0 and m.scenery.items[id].kind != "turntable":      # a round pit, whose corners are not there
+			inside[m.scenery.items[id].kind] = true
+	ok(inside.is_empty(), "nothing stands on the rails %s" % [inside.keys()])
+	var sunk: Array = m.scenery.items.values().filter(func(i): return m.land.table_at(Vector2(i.x, i.z)) == F.PLACE and i.kind != "dragon_boat" and absf(m.scenery.place(i).origin.y - m.land.at(i.x, i.z)) > 0.6).map(func(i): return i.kind)
+	ok(sunk.is_empty(), "and nothing is buried, or up in the air %s" % [sunk])
+	# everything does its turn, and is finished in a while
+	var s = m.stories
+	for k in STALLS:
+		m.scenery.add(k, -60.0 + 20.0 * STALLS.find(k), 0.0, 0.0)
+	s.run(DT)
+	var ids := {}
+	for k in RIDES + STALLS:
+		ids[k] = m.scenery.of(k)[0].id
+		s.click(ids[k])
+	var began: bool = ids.values().all(func(id): return s.acts[id].t >= 0.0)
+	var out := 0
+	var apart := 9.0
+	var dry := 0
+	var laps := 0
+	var was_out := 0.0
+	for i in 15 * 90:
+		s.run(1.0 / 15.0)
+		m.fairfolk.run(1.0 / 15.0)
+		for c in s.acts[ids.dodgems].cars:
+			out += int(absf(c.at.x) > 7.6 or absf(c.at.y) > 4.45)
+			for d in s.acts[ids.dodgems].cars:
+				if c != d:
+					apart = minf(apart, c.at.distance_to(d.at))
+		for boat in m.scenery.of("dragon_boat"):
+			var at: Vector2 = s.acts[boat.id].at
+			dry += int(m.land.at(at.x, at.y) > m.land.water(F.PLACE) - 0.3)
+		var x: float = s.acts[ids.coaster].out
+		laps += int(x < was_out - 50.0)
+		was_out = x
+	ok(began and ids.values().all(func(id): return s.acts[id].t < 0.0), "each of them does its turn when clicked, and is over in a minute and a half")
+	ok(out == 0 and apart > 0.9, "the dodgems keep to their floor, and bump without going through each other (%.1f cm)" % apart)
+	ok(dry == 0, "the dragon boats keep to the lake")
+	ok(laps >= 1, "and the switchback goes round and comes home (%d)" % laps)
+	for k in STALLS:
+		m.scenery.remove(ids[k])
+	# people walk between the stalls, never through them
+	var through := {}
+	var walked := 0
+	var was: Array = m.fairfolk.folk.map(func(p): return p.at)
+	for i in 15 * 120:
+		m.fairfolk.run(1.0 / 15.0)
+		if i % 15 == 0:
+			for p in m.fairfolk.folk:
+				var id: int = m.scenery.under(p.at, 0.0)
+				if id >= 0 and m.scenery.KINDS[m.scenery.items[id].kind].has("round") and p.at.distance_to(Vector2(m.scenery.items[id].x, m.scenery.items[id].z)) > m.scenery.KINDS[m.scenery.items[id].kind].box[0]:
+					continue                    # past the corner of its box, but outside the thing itself
+				if id >= 0 and m.scenery.items[id].kind in RIDES + ["toffee_stall", "bandstand"]:
+					through[m.scenery.items[id].kind] = through.get(m.scenery.items[id].kind, 0) + 1
+	for k in was.size():
+		walked += int(was[k].distance_to(m.fairfolk.folk[k].at) > 3.0)
+	ok(was.size() > 60 and walked > 30, "%d people are in the gardens, and %d of them have gone to see something else" % [was.size(), walked])
+	ok(through.is_empty(), "walking round things and not through them %s" % [through])
+	# and trains go there
+	m.start_again("harbour")
+	for e in m.engines:
+		e.crew = e.duty == ""
+	var there := {}
+	for i in 60 * 900:
+		m.crew.run(DT)
+		m.railway.step(DT)
+		m._pose_all()
+		if i % 4 == 0:
+			m._props(DT * 4)
+		if i % 60 == 0:
+			for t in m.railway.trains:
+				var p: Vector3 = t.place(t.length / 2)
+				if m.land.table_at(Vector2(p.x, p.z)) == F.PLACE and absf(t.speed) < 0.05 and absf(p.x + 250.0) < 25.0 and p.z > 40.0:
+					there[t] = i / 60
+			if not there.is_empty():
+				break
+	ok(not there.is_empty() and not m.railway.is_wrecked(), "a train calls at the gardens %s" % [there.values()])
+	# by itself, on to the first table
+	m.start_again("bare")
+	var boards: int = m.land.boards.size()
+	m.add_fair()
+	ok(m.land.boards.size() == boards, "where there is no line to join, no gardens are laid out")
+	m.start_again("elderwick")
+	m.add_fair()
+	m.add_fair()
+	ok(m.land.boards.size() == 2 and m.scenery.of("gallopers").size() == 1, "but it joins on to Elderwick by itself, once")
+	m.from_dict(m.to_dict())
+	m.stories.run(DT)
+	m.fairfolk.run(DT)
+	ok(m.scenery.of("gallopers").size() == 1 and m.fairfolk.folk.size() > 60, "and is there again when the layout is loaded")
 
 
 ## The great station: four platforms that are all one place, and five trains that can find their way to it.

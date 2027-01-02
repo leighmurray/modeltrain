@@ -48,6 +48,10 @@ before opening a game window on the player's own computer.
   `narrow.gd` (any little railway that runs by itself: a loop, stops, and what is done at each). "quarry" in `land.deep` gives the blue-grey granite.
 - The forest: `forest.gd` (land, line, mill, camp, the trees; "forest" in `land.deep` gives the dark mossy banks), `loggers.gd` (the geared engine, the
   spar and its cables, the pond, the slide, the saw). Its railway is `narrow.gd` too, which can climb, swing its trucks and stand on trestles.
+- The pleasure gardens: `fair.gd` (land, lake, line, `paths`, what stands where), `fairground.gd` (the rides, theatre, boats and stalls: it extends `stories.gd`, and is what
+  `main.gd` uses as `Stories`), `fairfolk.gd` (the crowd, drawn in five goes, who walk by `paths`). Models in `tools/fair.py`; horses, cars and chairs are one mesh
+  each, drawn many at once. The switchback's rails go through the same points in `tools/fair.py` (`COASTER`) and `fairground.gd` (`SWITCHBACK`). The tunes are our own, in
+  `tools/clatter.py`; the bandmaster's beat must match its `BAR`. A trace of gravel in the land's mask (30) is a mown lawn: see `grass.gdshader`.
 - Where passenger trains go: `_bound` in `crew.gd` picks the station longest without a train; `roads_to` finds the way. `_ways` must see
   every line within reach, or the crews never leave the first table. Measure with the whole of `_props` running.
 - Clouds: `clouds.gd` (shells of fibre over the lumps in `cloud0` to `cloud2`); every out-of-doors shader reads their shadows from
@@ -97,10 +101,10 @@ before opening a game window on the player's own computer.
 
 # Checks
 
-GitHub runs all nineteen parts on every push, and only publishes if they pass. So before pushing, run once just the parts that cover what was
+GitHub runs all twenty parts on every push, and only publishes if they pass. So before pushing, run once just the parts that cover what was
 changed, side by side, then push, see how GitHub gets on, and mend at once anything it finds.
 
-    MODELTRAIN_TEST=1 godot --headless --path . --fixed-fps 60 -s tests/check.gd -- first    (then second, third, crews, harbour, tools, city, mountain, airfield, coast, works, water, signals, traffic, junctions, callout, busy, quarry, forest)
+    MODELTRAIN_TEST=1 godot --headless --path . --fixed-fps 60 -s tests/check.gd -- first    (then second, third, crews, harbour, tools, city, mountain, airfield, coast, works, water, signals, traffic, junctions, callout, busy, quarry, forest, fair)
 
 Look at pictures of anything visual before calling it done, in the browser renderer (`--rendering-method gl_compatibility`).
 

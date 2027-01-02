@@ -64,7 +64,7 @@ const TABLE := {
 	"Fleece": ["a99d84", 1.0, 0.0, {}],
 	"CowRed": ["5a2714", 0.85, 0.0, {}],
 	"CowWhite": ["c9bfab", 0.85, 0.0, {}],
-	"Horn": ["b39a70", 0.6, 0.0, {}], "HedgeDark": ["0d1508", 1.0, 0.0, {}], "HorseBay": ["43200f", 0.7, 0.0, {}], "HorseGrey": ["8d8a84", 0.8, 0.0, {}], "AwningGreen": ["2f4a2c", 0.95, 0.0, {"grime": 0.4}], "Fawn": ["7d5230", 0.9, 0.0, {}], "FoxRed": ["8a3a12", 0.95, 0.0, {}], "PigPink": ["c29a88", 0.8, 0.0, {"grime": 0.3}],
+	"Horn": ["b39a70", 0.6, 0.0, {}], "Rock": ["8d8578", 0.95, 0.0, {"map": "rock", "tile": 9.0, "grime": 0.3}], "Sandstone": ["8a5a33", 0.85, 0.0, {"grime": 0.35}], "FairGold": ["b8862f", 0.35, 0.55, {"grime": 0.15}], "FairCream": ["e4d6a8", 0.5, 0.0, {"clearcoat": 0.3, "grime": 0.2}], "FairGreen": ["1f4a33", 0.4, 0.0, {"clearcoat": 0.35, "grime": 0.2}], "FairMaroon": ["4f1018", 0.32, 0.0, {"clearcoat": 0.5, "grime": 0.15}], "Mirror": ["cfd6da", 0.08, 1.0, {}], "PlankPale": ["c9b085", 0.75, 0.0, {"map": "wood", "tile": 5.0, "grime": 0.2}], "TrackPlate": ["7d8284", 0.35, 0.7, {"grime": 0.3, "scratches": 0.4}], "Canvas": ["b3a684", 0.95, 0.0, {"grime": 0.2}], "Teddy": ["9a6a35", 1.0, 0.0, {}], "Coconut": ["4d3019", 1.0, 0.0, {"grime": 0.3}], "Toffee": ["8a1f10", 0.15, 0.0, {"clearcoat": 0.6}], "Planks": ["8a7150", 0.8, 0.0, {"map": "wood", "tile": 5.0, "grime": 0.35}], "HedgeDark": ["0d1508", 1.0, 0.0, {}], "HorseBay": ["43200f", 0.7, 0.0, {}], "HorseGrey": ["8d8a84", 0.8, 0.0, {}], "AwningGreen": ["2f4a2c", 0.95, 0.0, {"grime": 0.4}], "Fawn": ["7d5230", 0.9, 0.0, {}], "FoxRed": ["8a3a12", 0.95, 0.0, {}], "PigPink": ["c29a88", 0.8, 0.0, {"grime": 0.3}],
 	"Creosote": ["3d2a1c", 0.9, 0.0, {"map": "wood", "tile": 5.0, "grime": 0.3}], "Cabbage": ["5f8448", 0.8, 0.0, {}], "FlowerBlue": ["4a63b8", 0.9, 0.0, {}], "PondWater": ["182420", 0.06, 0.0, {}],
 	"Udder": ["cf9d88", 0.7, 0.0, {}],
 	"SlateBlue": ["59636f", 0.8, 0.0, {}],
@@ -94,6 +94,7 @@ const TABLE := {
 	"Candle": ["f2a545", 0.9, 0.0, {"glow": Color("ff9a3c"), "night": 1.5}],
 	"Interior": ["14110e", 0.9, 0.0, {"glow": Color("ffb765"), "night": 1.6}],
 	"Lamp": ["f3e6c4", 0.3, 0.0, {"glow": Color("ffc67d"), "night": 7.0}],
+	"LampSoft": ["4b5158", 0.15, 0.0, {"glow": Color("ffb45e"), "night": 1.5}],
 	"LampRed": ["6e0f0a", 0.2, 0.0, {"glow": Color("ff2a12"), "night": 5.0}],
 }
 

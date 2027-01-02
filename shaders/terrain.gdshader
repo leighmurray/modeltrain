@@ -17,8 +17,8 @@ uniform vec2 origin = vec2(-122.0, -61.0);
 const float STEP = 0.75;
 uniform ivec2 size = ivec2(326, 170);
 uniform int pools = 0;              // tables cut low, and the level of the water on each
-uniform vec4 pool_at[9];
-uniform float pool_y[9];
+uniform vec4 pool_at[16];
+uniform float pool_y[16];
 uniform vec4 sands = vec4(0.0);      // the table with a tide
 uniform vec4 alps = vec4(0.0);       // the mountain table: darker rock, and snow on the heights all year
 uniform vec4 wood = vec4(0.0);       // the forest: dark earth and roots where it is steep, and moss over the stones

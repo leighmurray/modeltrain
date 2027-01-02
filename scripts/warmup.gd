@@ -92,7 +92,7 @@ func _gather() -> void:
 	var spent := 0
 	props = Node3D.new()
 	game.add_child(props)
-	var kinds := Vehicle.KINDS.keys() + Scenery.KINDS.keys() + ["figure3", "point_lever", "figure1", "figure2", "sitting1", "sitting2", "sitting3", "railwayman", "arm", "flag", "gate", "crossing", "buffer_stop", "rod", "fish", "boot", "bride", "groom", "vicar", "gull", "pigeon", "dove", "band", "serpent", "crate", "crane_jib", "mill_wheel", "hat", "shovel", "hand_trolley", "sack_truck", "wheelbarrow", "slow_board", "sleeper_stack", "water_arm", "cable_car", "snow_slip", "quarry_engine", "skip", "incline_wagon", "steam_shovel", "log_engine", "log_car", "log", "spar", "donkey", "boulder", "alphorn"]
+	var kinds := Vehicle.KINDS.keys() + Scenery.KINDS.keys() + ["figure3", "point_lever", "figure1", "figure2", "sitting1", "sitting2", "sitting3", "railwayman", "arm", "flag", "gate", "crossing", "buffer_stop", "rod", "fish", "boot", "bride", "groom", "vicar", "gull", "pigeon", "dove", "band", "serpent", "crate", "crane_jib", "mill_wheel", "hat", "shovel", "hand_trolley", "sack_truck", "wheelbarrow", "slow_board", "sleeper_stack", "water_arm", "cable_car", "snow_slip", "quarry_engine", "skip", "incline_wagon", "steam_shovel", "log_engine", "log_car", "log", "spar", "donkey", "boulder", "alphorn", "pupil0", "pupil1", "sack", "slider", "coaster_car", "galloper0", "wheel_car0", "chair0", "dodgem0"]
 	kinds = kinds.filter(func(k): return ResourceLoader.exists(game.MODELS + k + ".glb"))
 	for n in kinds.size():
 		var t := Time.get_ticks_msec()
