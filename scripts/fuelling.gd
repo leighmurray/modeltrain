@@ -3,6 +3,7 @@ extends Node3D
 ## there while the pump runs, then hangs it up again. `water.gd` says which engines need it, and the crews ask there.
 
 const FILL := 16.0            # seconds to fill from empty
+const REACH := 6.0            # how far along the line from it a filler may be
 const WALK := 1.7             # centimetres a second
 const ARM := 7.0              # how far from the line it may stand
 const HOOK := Vector3(1.7, 1.38, -0.4)      # where the hose hangs, and where it comes out of the pump
@@ -57,9 +58,8 @@ func busy(e) -> bool:
 func fill(e) -> void:
 	if e.water > 0.985 or e.regulator > 0.02 or e.crew and e.water > 0.9:
 		return
-	var p: Vector3 = e.body.global_position
 	for tap in taps:
-		if Vector2(p.x - tap.at.x, p.z - tap.at.z).length() > 3.4 or absf(p.y - game.plan.rail_top - tap.at.y) > 2.0:
+		if game.supply._short_of(e, tap) > REACH:
 			continue
 		if acts.has(tap.item):
 			if acts[tap.item].engine != null or acts[tap.item].out > 0.1:

@@ -500,6 +500,7 @@ func _set_down(cars: Array, moved: Array, pace: float) -> Array:
 ## more to be added behind. The front stands by the way out. Null if there is none.
 func find_siding(cars: Array, near: Vector2, more := 30.0):
 	var g = game.crew.signals
+	g.measure()                  # the track may have changed since it last looked
 	var probe = Train.new(plan, cars, plan.alive()[0], 1, 0.0, false)
 	var best = null
 	var least := INF
@@ -545,11 +546,11 @@ func add(t, more: Array, front := false) -> bool:
 	var ok: bool = t.settle() and not t.segs.any(func(s): return plan.edges[s[0]].has("bridge"))
 	if ok:
 		var mine: PackedVector3Array = t.spots()
+		var others := PackedVector3Array()
 		for o in trains:
 			if o != t:
-				for q in o.spots():
-					for p in mine:
-						ok = ok and p.distance_squared_to(q) > 49.0
+				others.append_array(o.spots())
+		ok = not _fouls(mine, others)
 	if not ok:
 		t.cars = was
 		t.segs = segs
@@ -558,6 +559,19 @@ func add(t, more: Array, front := false) -> bool:
 		for v in more:
 			v.train = null
 	return ok
+
+
+## Whether a train standing at these points would be in the way of others: 7 cm are wanted end to end, but one standing on the
+## next road along is not in the way.
+func _fouls(mine: PackedVector3Array, others: PackedVector3Array) -> bool:
+	for k in mine.size():
+		var p := mine[k]
+		var along := mine[mini(k + 1, mine.size() - 1)] - mine[maxi(k - 1, 0)]
+		var h := Vector2(along.x, along.z).normalized()
+		for q in others:
+			if p.distance_squared_to(q) < 49.0 and absf(h.cross(Vector2(q.x - p.x, q.z - p.z))) < 4.2:
+				return true
+	return false
 
 
 ## Take one out of a train that is standing still; what was behind it closes up.
@@ -572,7 +586,7 @@ func take_out(v) -> void:
 
 
 ## Somewhere clear for these vehicles to stand, near a place; null if there is none.
-func find_room(cars: Array, near: Vector2):
+func find_room(cars: Array, near: Vector2, more := 0.0):
 	var best = null
 	var best_cost := INF
 	var taken := PackedVector3Array()
@@ -584,22 +598,16 @@ func find_room(cars: Array, near: Vector2):
 		var l: float = plan.edges[edge].len
 		var probe = Train.new(plan, cars, edge, 1, l, false)
 		var need: float = probe.length
-		var at := need + 2.0
+		var at := need + 2.0 + more
 		while at < l - 2.0:
 			probe.segs = [[edge, 1]]
 			probe.offset = at - need
 			var cost := INF
 			var pts: PackedVector3Array = probe.spots()
-			var clear := true
-			for p in pts:
-				for q in taken:
-					if p.distance_squared_to(q) < 49.0:
-						clear = false
-						break
-				if not clear:
-					break
-			if clear:
-				var mid: Vector3 = pts[pts.size() / 2]
+			for x in range(5, int(more), 5):        # and clear behind it, for what is to come
+				pts.append(probe.place(need + x))
+			if not _fouls(pts, taken):
+				var mid: Vector3 = probe.place(need / 2.0)
 				cost = Vector2(mid.x, mid.z).distance_to(near) + 300.0 * absf(probe.slope())
 				if [pts[0], pts[-1], mid].any(func(q): return game.hidden(Vector2(q.x, q.z))):
 					cost += 400.0      # not where nobody can see it

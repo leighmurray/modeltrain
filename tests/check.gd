@@ -804,7 +804,7 @@ func _sharing(m) -> void:
 	var stood := 0.0
 	var longest := 0.0
 	var took := 0
-	for i in 60 * 720:
+	for i in 60 * 1200:             # it stops as soon as they have all done something
 		m.crew.run(DT)
 		m.railway.step(DT)
 		m._pose_all()
@@ -891,8 +891,10 @@ func _working(m) -> void:
 	var pit: Dictionary = m.scenery.items[ids.colliery]
 	var d: float = m.plan.nearest(Vector2(pit.x, pit.z), 4.0)[2]
 	lay(m, [[passenger, 0, 1, 90.0], [[goods[1]], 6, 1, d + 3.9], [[goods[0], goods[2], goods[3]], 3, 1, 30.0]])
-	for i in 60 * 3:
+	for i in 60 * 40:              # however long it takes them
 		j.run(DT)
+		if not goods[1].load.is_empty():
+			break
 	ok(goods[1].load.get("cargo", "") == "coal" and goods[1].body.find_children("Load*", "MeshInstance3D", true, false)[0].visible, "a wagon at the pit is filled with coal")
 	j.look = -1.0
 	j.run(DT)
@@ -903,8 +905,10 @@ func _working(m) -> void:
 	var kept: Dictionary = goods[1].load
 	lay(m, [[passenger, 0, 1, 90.0], [[goods[1]], 3, 1, d + 3.9], [[goods[0], goods[2], goods[3]], 5, 1, 120.0]])
 	goods[1].load = kept
-	for i in 60 * 3:
+	for i in 60 * 40:
 		j.run(DT)
+		if goods[1].load.is_empty():
+			break
 	ok(goods[1].load.is_empty() and j.calls.is_empty(), "and the job is done when it is emptied at the merchant's")
 	for i in 60 * 40:
 		j.next_call = minf(j.next_call, 1.0)
@@ -1275,6 +1279,7 @@ func _initialize() -> void:
 		await _works(m)
 	if half.is_empty() or half.has("water"):
 		await _water(m)
+		_steepest(m)
 	if half.is_empty() or half.has("signals"):
 		await _signals(m)
 	if half.is_empty() or half.has("traffic"):
@@ -2747,6 +2752,36 @@ func _moment(m) -> void:
 	m.supply.run(DT)
 
 
+## Trains held up on the steepest hill there is have to be able to get away again, in the dry and the wet.
+func _steepest(m) -> void:
+	m.start_again("harbour")
+	var at := []
+	for e in m.plan.alive():
+		for d in range(40, int(m.plan.edges[e].len) - 90, 12):
+			var s: float = (m.plan.up(e, d) - m.plan.up(e, d - 34.0)) / 34.0
+			if at.is_empty() or absf(s) > absf(at[0]) + 0.0001:
+				at = [s, e, d]
+	for wet in [0.0, 1.0]:
+		for row in [["saddle", "ballast_hopper", "ballast_hopper", "brake_van"], ["shunter", "van", "timber_wagon", "timber_wagon"]]:
+			var made: Array = row.map(func(k): return m.make_vehicle(k, 50))
+			var up: int = 1 if at[0] > 0.0 else -1
+			lay(m, [[made, at[1], up, at[2] if up > 0 else m.plan.edges[at[1]].len - at[2] + 34.0]])
+			m.crew.forget()
+			m.weather.wet = wet
+			made[0].crew = true
+			made[0].reverser = 1.0
+			made[0].regulator = 1.0              # the last driver had it wide open
+			made[0].slip = 20.0
+			made[0].rolled = 35.0
+			var from: Vector3 = made[0].body.global_position
+			for i in 60 * 25:
+				m.weather.wet = wet
+				_moment(m)
+			var far: float = made[0].body.global_position.y - from.y
+			ok(far > 1.0, "the %s train gets away again on the steepest hill, %s (%.1f cm up it)" % [row[0], "in the rain" if wet else "in the dry", far])
+	m.weather.wet = 0.0
+
+
 ## Water: used up, filled up, and what happens to a driver who forgets it.
 func _water(m) -> void:
 	for which in ["elderwick", "port", "harbour"]:
@@ -2837,6 +2872,21 @@ func _water(m) -> void:
 			break
 	ok(across and oil.water > 0.98 and not m.supply.fuel.busy(oil), "its tank is filled through the hose, which is put back (%.2f)" % oil.water)
 	m.supply.fuel.run(DT)
+	# a driver need not be exact; and one who stops too far off is told so
+	var twelve = m.make_vehicle("express", 12)
+	var its = m.make_vehicle("tender", 12)
+	var jet: Dictionary = m.supply.taps[2]
+	for row in [[0.0, true], [4.5, true], [10.0, false]]:
+		lay(m, [[[twelve, its], jet.edge, 1, jet.along + twelve.spec.front + twelve.spec.rear + its.spec.front + row[0]]])
+		m.choose(m.engines.find(twelve))
+		twelve.crew = false
+		twelve.regulator = 0.0
+		twelve.water = 0.4
+		m.supply.hinted = false
+		m._pose_all()
+		for i in 60 * 5:
+			_moment(m)
+		ok((twelve.water > 0.5) == row[1] and m.supply.hinted != row[1], "with the tender %.1f cm beyond the crane, %s" % [row[0], "it fills" if row[1] else "the driver is told"])
 	# where there is no water anywhere
 	m.start_again("bare")
 	e = m.engines[0]

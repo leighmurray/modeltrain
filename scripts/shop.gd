@@ -224,6 +224,8 @@ func _here() -> Vector2:
 func lower(made: Array, label: String, crewed: bool, near := Vector2.INF) -> bool:
 	var t = game.railway.find_siding(made, _here()) if near == Vector2.INF else game.railway.find_room(made, near)
 	if t == null:
+		t = game.railway.find_room(made, _here(), 30.0) if near == Vector2.INF else null
+	if t == null:
 		t = game.railway.find_siding(made, _here(), 0.0)
 	if t == null:
 		t = game.railway.find_room(made, _here())

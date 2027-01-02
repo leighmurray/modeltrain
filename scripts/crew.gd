@@ -1308,13 +1308,24 @@ func _drive(e, t, delta: float, think: bool) -> void:
 		s.set = 0.0
 		return
 	e.brake = 0.0
+	# Wheels that spin hardly pull at all. Shut off until they bite, and then open up again with a lighter hand.
+	var most: float = minf(0.7 * game.upkeep.grip(e), s.get("bite", 1.0))
+	s.bite = minf(1.0, s.get("bite", 1.0) + delta * 0.008)
+	if e.slip > 0.0:
+		if s.get("spun", 0.0) <= 0.0:
+			s.bite = maxf(minf(e.regulator, most) * 0.9, clampf(climb, 0.0, 9.0) * t.mass() / e.spec.pull * 1.08 + 0.03)
+		s.spun = 0.4
+		s.set = 0.0
+		e.regulator = move_toward(e.regulator, 0.0, delta * 3.0)
+		return
+	s.spun = s.get("spun", 0.0) - delta
 	var change := clampf((pace - v) * 0.30, -0.5, 1.2)
 	var push: float = (0.15 + 0.004 * v * v + climb + change) * t.mass() / (e.spec.pull * maxf(1.0 - v / t.TOP_SPEED, 0.2))
-	var want := clampf(push / pow(absf(e.reverser), 0.6), 0.0, 0.7 * game.upkeep.grip(e))
+	var want := clampf(push / pow(absf(e.reverser), 0.6), 0.0, most)
 	if closing and v > pace * 0.85 and climb < 0.1:   # shut off and roll in, but never on a hill, or it would roll back
 		want = 0.0
 	if v < minf(1.5, pace * 0.85):                    # getting away takes a good pull, however little is needed after
-		want = clampf(maxf(want, 0.16 + t.mass() / 700.0 + maxf(climb, 0.0) * t.mass() / e.spec.pull * 1.25), 0.0, 0.7 * game.upkeep.grip(e))
+		want = clampf(maxf(want, 0.16 + t.mass() / 700.0 + maxf(climb, 0.0) * t.mass() / e.spec.pull * 1.25), 0.0, most)
 	if absf(want - s.get("set", 0.0)) > 0.05 or want == 0.0:
 		s.set = want
 	e.regulator = move_toward(e.regulator, s.set, delta * (0.5 if s.set == 0.0 or v < 2.0 or climb > 0.1 else 0.16))

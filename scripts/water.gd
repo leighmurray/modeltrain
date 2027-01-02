@@ -18,6 +18,7 @@ var fuel: Fuelling
 var arms := {}                # item -> { "node", "out", "for", "stream", "rest" }
 var look := 0.0
 var warned := 0
+var hinted := false          # the driver has been told, at this stop, why nothing is happening
 var help := {}                # the rescue: { "engine", "stage", "time", "front" }
 var going := []               # engines being lifted away again
 
@@ -204,9 +205,12 @@ func run(delta: float) -> void:
 		arms[id].for = null
 	for t in game.railway.trains:
 		if absf(t.speed) > 0.05 or t.held:
+			if absf(t.speed) > 0.5 and game.engine() in t.cars:
+				hinted = false
 			continue
 		for e in t.engines():
 			_fill(t, e, delta)
+	_hint()
 	for id in arms:
 		_swing(arms[id], delta)
 	fuel.run(delta)
@@ -226,9 +230,8 @@ func _fill(t, e, delta: float) -> void:
 	if e.water > 0.985 or e.regulator > 0.02:
 		return
 	var tank = tank_of(e)
-	var p: Vector3 = tank.body.global_position
 	for tap in taps:
-		if not arms.has(tap.item) or arms[tap.item].for != null or Vector2(p.x - tap.at.x, p.z - tap.at.z).length() > 3.4 or absf(p.y - game.plan.rail_top - tap.at.y) > 2.0:
+		if not arms.has(tap.item) or arms[tap.item].for != null or _short_of(tank, tap) > REACH:
 			continue
 		if e.crew and e.water > 0.9 and arms[tap.item].out < 0.1:
 			continue                  # not worth stopping for
@@ -243,6 +246,43 @@ func _fill(t, e, delta: float) -> void:
 				if e == game.engine() and not e.crew:
 					game.say("Full of water")
 		return
+
+
+const REACH := 4.0            # how far from it the lid, or the middle of the tank, may be
+
+
+## How far along the line a tank is from a tap, by its lid or its middle, whichever is nearer.
+func _short_of(tank, tap: Dictionary) -> float:
+	var p: Vector3 = tank.body.global_position
+	if absf(p.y - game.plan.rail_top - tap.at.y) > 2.0:
+		return INF
+	var q: Vector3 = tank.body.to_global(Vector3(tank.spec.get("filler", Vector3.ZERO).x, 0, 0))
+	return minf(Vector2(p.x - tap.at.x, p.z - tap.at.z).length(), Vector2(q.x - tap.at.x, q.z - tap.at.z).length())
+
+
+## You have stopped close to a tower or a pump, and nothing is happening: say why.
+func _hint() -> void:
+	var e = game.engine()
+	if hinted or e.crew or e.wrecked or e.train == null or e.train.held or absf(e.train.speed) > 0.05 or e.water > 0.9:
+		return
+	var tank = tank_of(e)
+	var best := 14.0
+	var at = null
+	for tap in (fuel.taps if e.is_diesel else taps):
+		var d := _short_of(tank, tap)
+		if d < best:
+			best = d
+			at = tap.at
+	if at == null:
+		return
+	var it: String = "fuel" if e.is_diesel else "water"
+	if best > (Fuelling.REACH if e.is_diesel else REACH):
+		hinted = true
+		var ahead: bool = e.body.to_local(at).x > e.body.to_local(tank.body.to_global(Vector3(tank.spec.get("filler", Vector3.ZERO).x, 0, 0))).x
+		game.say("To take %s, draw %s a little, until the %s is beside it" % [it, "forward" if ahead else "back", "tender" if tank != e else "engine"])
+	elif e.regulator > 0.02:
+		hinted = true
+		game.say("To take %s, shut the %s" % [it, "throttle" if e.is_diesel else "regulator"])
 
 
 ## The lid of its tank: on the nearer side, if it has one each side.

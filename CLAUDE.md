@@ -66,7 +66,8 @@ before opening a game window on the player's own computer.
   The signals also know who will come back the way it went in (`returns`, `setting_back`: shunting, or the end of a line), and let nobody follow.
 - Signals: `signals.gd` works out the blocks and junctions from the plan, and gives trains the road; `crew.gd` asks it. Posts only show
   what it has decided.
-- Water, filling up and rescues: `water.gd` (`supply` in `main.gd`); `filler` in `vehicle.gd` is where each tank has its lid.
+- Water, filling up and rescues: `water.gd` (`supply` in `main.gd`); `filler` in `vehicle.gd` is where each tank has its lid;
+  `_hint` tells whoever is driving why nothing is running.
 - Diesels: oil from `fuelling.gd` (`fuel` in `water.gd`; `water` in an engine is how full it is of either), and a desk of their own in `console.gd`
   (`desk_controls`; `_sit` changes places). Where there is no pump on the layout they never run out.
 - Filling and emptying wagons: `loading.gd` (chutes, barrows and shovels, sack trucks, planks on shoulders, the milk hose); `jobs.gd` says when. What is
@@ -78,7 +79,7 @@ before opening a game window on the player's own computer.
 - Wear, the gang, the plough and the crane: `upkeep.gd`. Trains that come made up: `SETS` in `vehicle.gd`.
 - What a train is doing, in words: `orders` in `crew.gd`, shown beside the pointer when it is on a train, and on the right-click card.
 - Making up a train: `shop.gd`. Wagons go on behind the train being made up (`target`, `add` in `railway.gd`), which stands on the quietest siding there is
-  (`find_siding`), never just anywhere.
+  (`find_siding`), never just anywhere. `_fouls` says whether trains are in each other's way.
 - Putting things away: `tidy.gd` (right-click or Delete, and "Bring back").
 - Options: `settings.gd`. What belongs to the computer (picture, sound, keys) is in `user://settings.cfg`, not in the layout. Sounds go to
   one of three buses: Trains, World or Hands.
