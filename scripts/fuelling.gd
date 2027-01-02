@@ -173,7 +173,7 @@ func _work(a: Dictionary, delta: float) -> void:
 	var k := smoothstep(0.0, 1.0, a.out)
 	var s := start.lerp(stand, k)
 	var ground := clampf(game.land.at(a.root.to_global(s).x, a.root.to_global(s).z) - a.root.position.y, -0.8, 0.3)
-	s.y = ground + absf(sin(k * far * 3.0)) * 0.05
+	s.y = ground
 	man.position = s
 	var go := stand - start
 	var way := atan2(-go.z, go.x) + (PI if a.back else 0.0)

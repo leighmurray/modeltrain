@@ -178,7 +178,7 @@ func _walk(g: Dictionary, from: Vector3, to: Vector3, delta: float) -> void:
 	if game.people.hold(g.coach, 3 if here.x > 0.0 else 0, game.people._side(g.coach, g.spot)) < 0.7:
 		g.time = 0.0       # until the door is open
 		return
-	g.node.position = from.lerp(to, clampf(g.time / WALK, 0.0, 1.0)) + Vector3.UP * absf(sin(g.time * 9.0)) * 0.05
+	g.node.position = from.lerp(to, clampf(g.time / WALK, 0.0, 1.0))
 	var go := to - from
 	_face(g, atan2(-go.z, go.x), delta)
 

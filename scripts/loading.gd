@@ -404,13 +404,12 @@ func _trips(a: Dictionary, m: Dictionary, g: int) -> void:
 	var row := _along(a, s)
 	var q: Vector2 = row[0]
 	var face: Vector2 = row[1]
-	var step: float = absf(sin(s * 2.6)) * 0.05
 	if a.how == "pair":
 		var spots := []
 		for d in [1.8, -1.8]:
 			var r := _along(a, maxf(s + d, 0.0))
 			var c: Vector2 = r[0] + (r[1] * (s + d) if s + d < 0.0 else Vector2.ZERO)
-			spots.append(Vector3(c.x, _floor(a, c) + step, c.y))
+			spots.append(Vector3(c.x, _floor(a, c), c.y))
 		var way := Vector2(spots[0].x - spots[1].x, spots[0].z - spots[1].z).normalized()
 		for k in 2:
 			var n: Node3D = [m, m.mate][k].node
@@ -432,7 +431,7 @@ func _trips(a: Dictionary, m: Dictionary, g: int) -> void:
 	m.arm.rotation.z = 1.0 if a.how == "truck" else 0.42
 	var gap := 0.62 if a.how == "truck" else 1.12
 	m.node.position = Vector3(q.x - dir.x * gap, 0, q.y - dir.y * gap)
-	m.node.position.y = _floor(a, Vector2(m.node.position.x, m.node.position.z)) + step
+	m.node.position.y = _floor(a, Vector2(m.node.position.x, m.node.position.z))
 	m.node.rotation.y = _heading(dir)
 	var y := _floor(a, q)
 	var stood: bool = rest > 0.0 and rest < 1.0
@@ -495,7 +494,7 @@ func _dig(a: Dictionary, m: Dictionary, delta: float) -> void:
 	var s := clampf(minf(t / a.walk, (climb + a.walk - maxf(away, 0.0)) / a.walk if away > climb else 1.0), 0.0, 1.0)
 	var row := _along(a, s * (a.long - 0.3))
 	var foot := Vector3(row[0].x + 0.9 * side * s, 0, row[0].y)
-	foot.y = _floor(a, row[0]) + absf(sin(s * a.long * 2.6)) * 0.05
+	foot.y = _floor(a, row[0])
 	var up := clampf((t - a.walk) / climb, 0.0, 1.0) * (1.0 - clampf(away / climb, 0.0, 1.0))
 	m.node.position = foot.lerp(post, up) + Vector3.UP * sin(up * PI) * 1.2 * (1.0 if a.out else 0.0)
 	var toil := 1.0 if up >= 1.0 and a.t < a.T - 0.2 else 0.0
@@ -529,7 +528,7 @@ func _hose(a: Dictionary, v) -> void:
 	var s: float = clampf(a.t / a.walk, 0.0, 1.0) * a.long if home < 0.0 else clampf(1.0 - home / a.walk, 0.0, 1.0) * a.long
 	var row := _along(a, s)
 	m.node.visible = a.t < a.over - 0.2
-	var foot := Vector3(row[0].x, _floor(a, row[0]) + absf(sin(s * 2.6)) * 0.05, row[0].y)
+	var foot := Vector3(row[0].x, _floor(a, row[0]), row[0].y)
 	var perch: Vector3 = a.w * Vector3(0, 2.05, a.side * 1.42)
 	if a.has("left"):
 		up = 0.0

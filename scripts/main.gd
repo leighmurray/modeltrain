@@ -31,6 +31,7 @@ const Coast = preload("res://scripts/coast.gd")
 const Tide = preload("res://scripts/tide.gd")
 const Fair = preload("res://scripts/fair.gd")
 const Fairfolk = preload("res://scripts/fairfolk.gd")
+const Gait = preload("res://scripts/gait.gd")
 const Forest = preload("res://scripts/forest.gd")
 const Loggers = preload("res://scripts/loggers.gd")
 const Loading = preload("res://scripts/loading.gd")
@@ -95,6 +96,7 @@ var flying: Flying
 var quarrymen: Quarrymen
 var loggers: Loggers
 var fairfolk: Fairfolk
+var gait: Gait
 var loading: Loading
 var tide: Tide
 var help_button: Button
@@ -242,6 +244,9 @@ func _ready() -> void:
 	fairfolk = Fairfolk.new()
 	add_child(fairfolk)
 	fairfolk.setup(self)
+	gait = Gait.new()
+	add_child(gait)
+	gait.setup(self)
 	loggers = Loggers.new()
 	add_child(loggers)
 	loggers.setup(self)
@@ -1525,6 +1530,7 @@ func _props(delta: float) -> void:
 	people.run(delta)
 	guards.run(delta)
 	jobs.run(delta)
+	gait.run(delta)               # last, when everybody is where they are going to be
 
 
 ## The trains always glide along. With everything in stop-motion their wheels and rods are only moved now

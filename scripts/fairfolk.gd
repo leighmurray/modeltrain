@@ -2,6 +2,7 @@ extends Node3D
 ## People in the gardens: they stand and watch something for a while, and then stroll along the paths to something else.
 
 const Fair = preload("res://scripts/fair.gd")
+const Gait = preload("res://scripts/gait.gd")
 const LOOKS := ["figure1", "figure2", "figure0", "pupil0", "pupil1"]
 const EACH := [26, 26, 14, 15, 15]
 
@@ -88,8 +89,10 @@ func run(delta: float) -> void:
 		for j in m.multimesh.instance_count:
 			_stroll(folk[k], delta)
 			var p: Dictionary = folk[k]
-			var y: float = game.land.at(p.at.x, p.at.y) + (0.045 * absf(sin(p.step)) if p.going else 0.0)
-			m.multimesh.set_instance_transform(j, Transform3D(Basis(Vector3.UP, -p.face) * Basis(Vector3.RIGHT, 0.05 * sin(p.step) if p.going else 0.0), Vector3(p.at.x, y, p.at.y)))
+			var y: float = game.land.at(p.at.x, p.at.y)
+			m.multimesh.set_instance_transform(j, Transform3D(Basis(Vector3.UP, -p.face), Vector3(p.at.x, y, p.at.y)))
+			p.wide = move_toward(p.wide, Gait.width(p.pace, p.leg) if p.going else 0.0, delta * 3.5)
+			m.multimesh.set_instance_custom_data(j, Color(p.step, p.wide, 0, 0))
 			k += 1
 
 
@@ -98,14 +101,17 @@ func _gather() -> void:
 		var n := MultiMeshInstance3D.new()
 		n.multimesh = MultiMesh.new()
 		n.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		n.multimesh.use_custom_data = true
+		n.multimesh.use_colors = true             # the browser would paint them black otherwise
 		n.multimesh.mesh = game._mesh_of(LOOKS[l])
 		n.multimesh.instance_count = EACH[l]
 		n.custom_aabb = AABB(Vector3(-366, -2, -61), Vector3(244, 12, 127))
 		add_child(n)
 		draw.append(n)
 		for j in EACH[l]:
+			n.multimesh.set_instance_color(j, Color.WHITE)
 			var s: Array = spots.pick_random()
-			folk.append({"at": s[0] + Vector2(randf_range(-0.4, 0.4), randf_range(-0.3, 0.3)), "to": [], "see": s[1], "face": randf() * TAU, "step": randf() * 6.0, "wait": randf_range(1.0, 25.0), "going": false, "pace": randf_range(1.0, 1.5) * (1.25 if l > 2 else 1.0)})
+			folk.append({"at": s[0] + Vector2(randf_range(-0.4, 0.4), randf_range(-0.3, 0.3)), "to": [], "see": s[1], "face": randf() * TAU, "step": randf() * 6.0, "wait": randf_range(1.0, 25.0), "going": false, "wide": 0.0, "leg": 0.58 if l > 2 else 0.86, "pace": randf_range(1.0, 1.5) * (1.25 if l > 2 else 1.0)})
 
 
 func _stroll(p: Dictionary, delta: float) -> void:
@@ -130,4 +136,4 @@ func _stroll(p: Dictionary, delta: float) -> void:
 		return
 	p.face = lerp_angle(p.face, go.angle(), minf(1.0, delta * 6.0))
 	p.at += go.normalized() * minf(go.length(), p.pace * delta)
-	p.step += delta * p.pace * 6.0
+	p.step = fposmod(p.step + Gait.stride(delta * p.pace, p.wide, p.leg), TAU)

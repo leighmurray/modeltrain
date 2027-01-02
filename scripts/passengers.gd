@@ -198,9 +198,8 @@ func _walk(p: Dictionary, delta: float) -> void:
 		p.step = to
 		return
 	var on: Vector3 = go.normalized() * stride
-	p.wait += delta
 	p.node.position += on
-	p.node.position.y = move_toward(p.node.position.y, goal.y + absf(sin(p.wait * 9.0)) * 0.05, delta * 1.2)
+	p.node.position.y = move_toward(p.node.position.y, goal.y, delta * 1.2)
 	p.node.rotation.y = lerp_angle(p.node.rotation.y, atan2(-go.z, go.x), 1.0 - exp(-delta * 12.0))
 
 

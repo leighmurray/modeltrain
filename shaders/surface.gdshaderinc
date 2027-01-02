@@ -83,7 +83,43 @@ float swept(vec3 p) {
 	return p.y < m.g * 40.0 - 12.0 + 1.25 ? m.r : 0.0;
 }
 
+#ifdef WALKS
+// How a figure walks. Every corner knows which limb it is of and the height that is hung from, in UV2.y; how far it is
+// through a pair of steps and how wide they are comes from gait.gd, for each figure by itself or for each of a crowd.
+instance uniform vec2 gait = vec2(0.0);
+
+vec3 swing(vec3 v, vec2 on, vec2 pivot) {
+	v.xy -= pivot;
+	return vec3(v.x * on.x - v.y * on.y + pivot.x, v.x * on.y + v.y * on.x + pivot.y, v.z);
+}
+#endif
+
 void vertex() {
+#ifdef WALKS
+	float limb = 1.0 - UV2.y;
+	vec2 step_ = gait + INSTANCE_CUSTOM.xy;
+	bool laden = step_.y < 0.0;                           // something is in their hands: only the legs go
+	step_.y = abs(step_.y);
+	if (limb > 1.0 && step_.y > 0.001) {
+		float which = floor(limb / 10.0);
+		float hung = limb - which * 10.0 - 2.0;
+		float go = sin(step_.x) * step_.y;
+		float a = which < 1.5 ? go : which < 2.5 ? -go : laden ? 0.0 : which < 3.5 ? -go * 0.8 : which < 4.5 ? go * 0.8 : 0.0;
+		vec2 on = vec2(cos(a), sin(a));
+		VERTEX = swing(VERTEX, on, vec2(0.0, hung));
+		NORMAL = swing(NORMAL, on, vec2(0.0));
+		// An arm that is a model of its own goes with the shoulder that it is hung on.
+		vec3 loose = which > 2.5 && hung < 0.005 ? vec3(0.0, 1.42, 0.2) : vec3(0.0);
+		VERTEX += loose;
+		if (!laden) {
+			float hips = which > 2.5 && which < 4.5 ? (hung < 0.005 ? 1.42 : hung) * 0.61 : hung;
+			VERTEX.y -= hips * (1.0 - cos(go));           // the hips come down as the feet go apart
+			float roll = 0.10 * step_.y * cos(step_.x);       // and it waddles a little
+			VERTEX.yz = vec2(VERTEX.y * cos(roll) - VERTEX.z * sin(roll), VERTEX.y * sin(roll) + VERTEX.z * cos(roll));
+		}
+		VERTEX -= loose;
+	}
+#endif
 #ifdef MIXED
 	int row = int(UV2.x + 0.5);
 	s0 = texelFetch(slots, ivec2(0, row), 0);

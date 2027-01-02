@@ -8,7 +8,7 @@ from mathutils import Matrix, Vector
 
 from __main__ import PI, TAU, Part, both, flesh, planks, span
 from places import spoked
-from things import person
+from people import arm, head, person, seated
 
 GAY = ["PillarRed", "BoatBlue", "FairGold", "AwningGreen"]
 
@@ -73,24 +73,6 @@ def boards(p, n, r, z0, z1, words, face="PaperCream", edge="PillarRed", cap=.4, 
                 for x in span(-w, w, .42)[:-1]:
                     bulb(p, (x, -r - .13, z0 - .02)), bulb(p, (x, -r - .13, z1 + .03))
         turned(p, TAU * (k + .5) / n, one)
-
-
-def seated(p, at, coat, legs, hair, k=1.0, reach=(.34, .1), astride=0.0, hat=None, down=True):
-    """Somebody sitting, facing +X, with the seat at `at`."""
-    x, y, z = at
-    for s in (-1, 1):
-        w = .085 * k + astride
-        knee = (x + .36 * k * (1 - astride), y + s * w * 1.25, z - .02 - astride * .6)
-        p.tube(legs, [(x, y + s * .07 * k, z + .08 * k), knee, (x + .34 * k * (1 - astride), y + s * w * 1.25, z - .42 * k - astride * .3)] if down else [(x, y + s * .07 * k, z + .08 * k), knee, (x + .74 * k, y + s * w, z + .02)], .07 * k, 7)
-        p.ball("Black", (x + (.38 * k * (1 - astride) if down else .78 * k), y + s * w * 1.2, z - .44 * k - astride * .3 if down else z + .06), .07 * k, (1.5, .9, .7) if down else (.8, .9, 1.4), 1)
-        p.tube(coat, [(x - .02, y + s * .2 * k, z + .58 * k), (x + reach[0] * .5 * k, y + s * .24 * k, z + .38 * k + reach[1] * .4), (x + reach[0] * k, y + s * .1 * k, z + .42 * k + reach[1])], .05 * k, 6)
-        p.ball("Skin", (x + reach[0] * k, y + s * .1 * k, z + .42 * k + reach[1]), .05 * k, sub=1)
-    p.lathe(coat, (x, y, z), [(0, 0), (.16 * k, .01), (.16 * k, .3 * k)], "z", 10, 80)
-    p.ball(coat, (x, y, z + .43 * k), .2 * k, (.75, 1, 1.35), 1)
-    q = 1.0 if k >= 1 else 1.16
-    p.ball("Skin", (x + .02, y, z + .86 * k), .103 * k * q, (1, .88, 1.15), 1), p.ball(hair, (x - .015, y, z + .9 * k), .108 * k * q, (1, .95, 1), 1)
-    if hat:
-        p.lathe(hat, (x, y, z + .93 * k), [(.19 * k, 0), (.19 * k, .015), (.11 * k, .03), (.1 * k, .11 * k), (0, .12 * k)], "z", 12)
 
 
 def flag(p, x, y, z, mat, h=.9):

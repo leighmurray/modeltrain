@@ -10,6 +10,7 @@ import json
 import math
 import os
 import random
+import re
 import sys
 
 import bpy  # first: it makes the other Blender modules importable
@@ -34,8 +35,13 @@ class Part:
         self.bm = bmesh.new()
         self.uv = self.bm.loops.layers.uv.new("UVMap")
         self.mats = []
+        self.cast = False  # one of the people: see people.py
+        self.mark = 0      # and the limb that is being made
 
     def take(self, t, mat, smooth=True, fix=False, sharp=38):
+        if self.cast:
+            from people import PAINTS
+            mat = PAINTS.get(mat, mat)
         if mat not in self.mats:
             self.mats.append(mat)
             self.mesh.materials.append(bpy.data.materials.get(mat) or bpy.data.materials.new(mat))
@@ -49,9 +55,15 @@ class Part:
             e.smooth = len(e.link_faces) == 2 and e.calc_face_angle(4) < lim
         me = bpy.data.meshes.new("tmp")
         t.to_mesh(me)
+        n = len(self.bm.faces)
         self.bm.from_mesh(me)
         bpy.data.meshes.remove(me)
         t.free()
+        if self.mark:
+            limb = self.bm.faces.layers.int.get("limb") or self.bm.faces.layers.int.new("limb")
+            self.bm.faces.ensure_lookup_table()
+            for i in range(n, len(self.bm.faces)):
+                self.bm.faces[i][limb] = self.mark
 
     def box(self, mat, x0, x1, y0, y1, z0, z1, bevel=.012, rot=None, seg=2):
         t = bmesh.new()
@@ -1265,31 +1277,17 @@ def m_bush(c):
     p.done()
 
 
-def figure(c, coat, legs, hat, pose, case=False, skirt=False, arms=2):
-    p = Part(c, "Figure")
-    if skirt:
-        p.lathe(coat, (0, 0, .12), [(0, 0), (.27, .0), (.25, .3), (.17, .75), (.15, .95)], "z", 16, 80)
-        for y in (-.07, .07):
-            p.cyl("Black", (.02, y, .07), .05, .16, seg=8)
-    else:
-        for y, a in ((-.085, pose), (.085, -pose)):
-            p.tube(legs, [(0, y, .92), (a * .45, y, .5), (a * .75 - .03, y, .07)], .075, 8)
-            p.ball("Black", (a * .75 + .04, y, .05), .075, (1.6, .9, .7), 1)
-        p.lathe(coat, (0, 0, .6), [(0, 0), (.17, 0), (.16, .3), (.15, .4)], "z", 14, 80)
-    p.ball(coat, (0, 0, 1.18), .2, (.75, 1.05, 1.5))
-    for y, a in ((-.23, -pose), (.23, pose))[2 - arms:]:
-        p.tube(coat, [(0, y * .85, 1.42), (a * .3 - .02, y * 1.12, 1.15), (a * .6 + .08, y * 1.08, .9)], .055, 8)
-        p.ball("Skin", (a * .6 + .09, y * 1.08, .86), .05, sub=1)
-    p.cyl("Skin", (0, 0, 1.5), .055, .14, seg=8)
-    p.ball("Skin", (.01, 0, 1.64), .105, (1, .85, 1.15))
-    if hat == "cap":
-        p.lathe("Black", (-.01, 0, 1.69), [(.11, 0), (.125, .05), (.11, .08), (0, .09)], "z", 14)
-        p.box("Black", .06, .19, -.08, .08, 1.685, 1.7, .005)
-    else:
-        p.lathe(hat, (0, 0, 1.69), [(.19, 0), (.19, .015), (.11, .025), (.105, .12), (.07, .14), (0, .14)], "z", 16)
-    if case:
-        p.box("Leather", -.18, .28, .22, .33, .52, .82, .02)
-    p.done()
+def figure(c, coat, legs, hat, pose, case=False, skirt=False, arms=True, hair="Leather", skin="Skin"):
+    from people import person
+
+    def carry(p):                         # a suitcase, or a handbag
+        if case:
+            p.box("Leather", -.2, .3, .18, .31, .4, .74, .02), p.box("CoatTan", -.206, -.15, .175, .315, .395, .445, .01), p.box("CoatTan", .25, .306, .175, .315, .395, .445, .01)
+            p.tube("Leather", [(-.05, .245, .74), (-.02, .245, .81), (.12, .245, .81), (.15, .245, .74)], .015, 5)
+        else:
+            p.box("BoatBlue", -.06, .17, .215, .29, .56, .74, .02), p.tube("BoatBlue", [(-.03, .25, .74), (.02, .25, .82), (.09, .25, .82), (.14, .25, .74)], .012, 5)
+            p.box("Brass", .03, .08, .205, .3, .72, .75, .004)
+    person(c, "Figure", (0, 0, 0), coat, legs, hat, skirt=skirt, arms=arms, hair=hair, skin=skin, carry=carry if case or skirt else None).done()
 
 
 def m_figure0(c):
@@ -1301,10 +1299,11 @@ def m_railwayman(c):  # his right arm is a model of its own, so that it can be r
 
 
 def m_arm(c):  # hangs down from the shoulder at the origin
+    from people import ARM_L, arm, hang
     p = Part(c, "Arm")
-    p.ball("CoatNavy", (0, 0, 0), .075, sub=2)
-    p.tube("CoatNavy", [(0, 0, 0), (.012, 0, -.27), (0, 0, -.52)], .056, 10)
-    p.ball("Skin", (0, 0, -.56), .052, sub=2)
+    p.cast = True
+    hang(p, ARM_L, 0)
+    arm(p, "CoatNavy", (0, 0, 0), (0, 0, -.55))
     p.done()
 
 
@@ -1322,26 +1321,17 @@ def m_figure1(c):
 
 
 def m_figure2(c):
-    figure(c, "CoatRed", "CoatGrey", "CoatNavy", .05, False, True)
+    figure(c, "CoatRed", "CoatGrey", "CoatNavy", .05, False, True, hair="Straw")
 
 
 def m_figure3(c):
-    figure(c, "CoatGrey", "CoatGrey", "CoatGrey", .0, True)
+    figure(c, "FairGreen", "CoatGrey", "CoatGrey", .0, True, skin="CastWalnut", hair="Black")
 
 
-def sitting(c, coat, legs, hat, skirt=False):  # the origin is where they sit
+def sitting(c, coat, legs, hat, skirt=False, hair="Leather", skin="Skin"):  # the origin is where they sit
+    from people import seated
     p = Part(c, "Figure")
-    for y in (-.085, .085):
-        p.tube(coat if skirt else legs, [(-.02, y, .07), (.38, y * 1.1, .09), (.43, y * 1.1, .03), (.42, y * 1.1, -.42)], .1 if skirt else .076, 8)
-        p.ball("Black", (.47, y * 1.1, -.47), .07, (1.6, .9, .7), 1)
-    p.lathe(coat, (0, 0, 0), [(0, 0), (.17, .0), (.165, .2), (.15, .3)], "z", 14, 80)
-    p.ball(coat, (0, 0, .37), .2, (.75, 1.05, 1.45))
-    for y in (-.23, .23):
-        p.tube(coat, [(0, y * .85, .56), (.05, y * 1.1, .3), (.27, y * .55, .22)], .055, 8)
-        p.ball("Skin", (.3, y * .5, .21), .05, sub=1)
-    p.cyl("Skin", (0, 0, .64), .055, .14, seg=8)
-    p.ball("Skin", (.01, 0, .78), .105, (1, .85, 1.15))
-    p.lathe(hat, (0, 0, .83), [(.19, 0), (.19, .015), (.11, .025), (.105, .12), (.07, .14), (0, .14)], "z", 16)
+    seated(p, (0, 0, 0), coat, "White" if skirt else legs, hair, 1.0, (.3, -.2), 0, hat, skin=skin, skirt=skirt)
     p.done()
 
 
@@ -1350,11 +1340,11 @@ def m_sitting1(c):
 
 
 def m_sitting2(c):
-    sitting(c, "CoatRed", "CoatGrey", "CoatNavy", True)
+    sitting(c, "CoatRed", "CoatGrey", "CoatNavy", True, "Straw")
 
 
 def m_sitting3(c):
-    sitting(c, "CoatGrey", "CoatGrey", "CoatGrey")
+    sitting(c, "FairGreen", "CoatGrey", "CoatGrey", False, "Black", "CastWalnut")
 
 
 def m_fence(c):  # 4 cm bay of post-and-rail along X
@@ -5180,17 +5170,14 @@ def m_boot(c):
 
 
 def m_bride(c):
-    p = Part(c, "Figure")
-    p.lathe("Porcelain", (0, 0, .02), [(0, 0), (.48, 0), (.38, .3), (.22, .75), (.15, 1.0)], "z", 20, 80)
-    p.ball("Porcelain", (0, 0, 1.18), .19, (.75, 1.0, 1.45))
-    for y in (-.2, .2):
-        p.tube("Porcelain", [(0, y, 1.4), (.1, y * 1.2, 1.15), (.24, y * .4, 1.05)], .05, 8)
+    from people import arm, person
+    p = person(c, "Figure", (0, 0, 0), "White", "White", None, skirt="long", arms=False, hair="Straw")
+    p.lathe("White", (0, 0, .02), [(0, 0), (.42, 0), (.43, .04), (.34, .3), (.24, .7), (.19, .9)], "z", 24, 60)
+    for s in (-1, 1):
+        arm(p, "White", (0, s * .185, 1.385), (.3, s * .06, 1.06), 1, "Skin", (.1, s * .27, 1.14))
     for i in range(7):
-        p.ball("FlowerPink" if i % 2 else "Limewash", (.3 + .05 * math.cos(i), .07 * math.sin(i * 2.1), 1.08 + .05 * math.cos(i * 1.7)), .06, sub=1)
-    p.cyl("Skin", (0, 0, 1.5), .05, .14, seg=8)
-    p.ball("Skin", (.01, 0, 1.63), .1, (1, .85, 1.15))
-    p.ball("Leather", (-.03, 0, 1.68), .105, (1, 1, 1))
-    p.prism("Porcelain", [(-.14, 1.75), (-.02, 1.8), (-.1, 1.4), (-.34, .5), (-.44, .5), (-.26, 1.3)], -.16, .16, "y")
+        p.ball("FlowerPink" if i % 2 else "Limewash", (.36 + .05 * math.cos(i), .07 * math.sin(i * 2.1), 1.12 + .05 * math.cos(i * 1.7)), .055, sub=1)
+    p.prism("Porcelain", [(-.13, 1.78), (.0, 1.82), (-.17, 1.6), (-.36, .5), (-.46, .5), (-.24, 1.5)], -.19, .19, "y")
     p.done()
 
 
@@ -5216,16 +5203,12 @@ def m_groom(c):
 
 
 def m_vicar(c):
-    p = Part(c, "Figure")
-    p.lathe("Black", (0, 0, .04), [(0, 0), (.3, 0), (.24, .5), (.17, 1.0)], "z", 16, 80)
-    p.lathe("Porcelain", (0, 0, .55), [(.265, 0), (.21, .5), (.19, .85)], "z", 16, 80)
-    p.ball("Porcelain", (0, 0, 1.2), .2, (.75, 1.05, 1.4))
-    for y in (-.22, .22):
-        p.tube("Porcelain", [(0, y * .9, 1.42), (.1, y * 1.1, 1.15), (.26, y * .4, 1.08)], .07, 8)
-    p.box("Leather", .22, .36, -.13, .13, 1.06, 1.1, .01)
-    p.cyl("Skin", (0, 0, 1.5), .055, .14, seg=8)
-    p.ball("Skin", (.01, 0, 1.64), .105, (1, .85, 1.15))
-    p.ball("LampBody", (-.03, 0, 1.68), .1, (.9, 1.05, .8))
+    from people import Loft, arm, person
+    p = person(c, "Figure", (0, 0, 0), "Black", "Black", None, skirt="long", arms=False, hair="GullGrey")
+    Loft(p, "White", [(.5, 0, .235, .255), (.53, 0, .235, .255), (.9, .004, .18, .21), (1.25, .016, .155, .2), (1.38, .008, .132, .2), (1.45, 0, .1, .16)], (0, 0, 0), 1, 16)
+    for s in (-1, 1):
+        arm(p, "White", (0, s * .185, 1.385), (.28, s * .09, 1.06), 1.1, "Skin", (.1, s * .27, 1.14))
+    p.box("Leather", .26, .4, -.14, .14, 1.08, 1.12, .01)
     p.done()
 
 
@@ -8202,7 +8185,7 @@ def build():
     import places  # what is in the catalogue besides; they use what is above
     import things
     for name, fn in list(globals().items()) + list(vars(things).items()) + list(vars(places).items()) + list(vars(fair).items()):
-        if name.startswith("m_"):
+        if name.startswith("m_") and re.fullmatch(os.environ.get("ONLY", ".*"), name[2:]):  # ONLY: just these models, to look at
             col = bpy.data.collections.new(name[2:])
             bpy.context.scene.collection.children.link(col)
             fn(col)
@@ -8229,12 +8212,15 @@ def fold(o, slots):
             slots.append(n)
     kept = [i for i in range(len(names)) if i not in plain]
     index = [p.material_index for p in me.polygons]
+    limb = me.attributes.get("limb")  # which limb each face is of, and how high it is hung: ten for each, and 2 to keep clear of the edge
+    swing = [v.value // 1000 * 10 + 2 + v.value % 1000 / 100 if v.value else 0 for v in limb.data] if limb else [0] * len(me.polygons)
     for p, i in zip(me.polygons, index):
         if i in plain:
             for k in p.loop_indices:
-                layer.data[k].uv = (slots.index(names[i]), 0)
+                layer.data[k].uv = (slots.index(names[i]), swing[p.index])
     me.materials.clear()
-    me.materials.append(bpy.data.materials.get("Mix") or bpy.data.materials.new("Mix"))
+    mix = "Folk" if any(swing) else "Mix"  # those who can walk
+    me.materials.append(bpy.data.materials.get(mix) or bpy.data.materials.new(mix))
     for i in kept:
         me.materials.append(was.materials[i])
     for p, i in zip(me.polygons, index):
@@ -8279,5 +8265,6 @@ if __name__ == "__main__":
     if "export" not in sys.argv:
         build()
         stone_list()
-        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "models.blend"), compress=True)
+        if "ONLY" not in os.environ:
+            bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "models.blend"), compress=True)
     export()

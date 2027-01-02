@@ -4,6 +4,7 @@ extends RefCounted
 const TEX := "res://assets/textures/"
 const SURFACE := preload("res://shaders/surface.gdshader")
 const MIXED := preload("res://shaders/mixed.gdshader")
+const FOLK := preload("res://shaders/folk.gdshader")          # the same, for people, whose arms and legs swing: see gait.gd
 const LAYERS := ["wood", "brick", "stone", "slate", "coal", "ground"]      # as stacked in textures/layers_*.webp
 const FOLIAGE := preload("res://shaders/foliage.gdshader")
 
@@ -68,6 +69,23 @@ const TABLE := {
 	"Creosote": ["3d2a1c", 0.9, 0.0, {"map": "wood", "tile": 5.0, "grime": 0.3}], "Cabbage": ["5f8448", 0.8, 0.0, {}], "FlowerBlue": ["4a63b8", 0.9, 0.0, {}], "PondWater": ["182420", 0.06, 0.0, {}],
 	"Udder": ["cf9d88", 0.7, 0.0, {}],
 	"SlateBlue": ["59636f", 0.8, 0.0, {}],
+	# the people: cast in lead, in thick, clean, shiny paint
+	"CastSkin": ["c08058", 0.34, 0.0, {"clearcoat": 0.55, "grime": 0.0}],
+	"CastWalnut": ["46281a", 0.34, 0.0, {"clearcoat": 0.55, "grime": 0.0}],
+	"CastNavy": ["0c1a38", 0.34, 0.0, {"clearcoat": 0.55, "grime": 0.0}],
+	"CastTan": ["7d5526", 0.34, 0.0, {"clearcoat": 0.55, "grime": 0.0}],
+	"CastGrey": ["474b52", 0.34, 0.0, {"clearcoat": 0.55, "grime": 0.0}],
+	"CastRed": ["6e1016", 0.34, 0.0, {"clearcoat": 0.55, "grime": 0.0}],
+	"CastBrown": ["33190e", 0.34, 0.0, {"clearcoat": 0.55, "grime": 0.0}],
+	"CastBlack": ["0d0e10", 0.34, 0.0, {"clearcoat": 0.55, "grime": 0.0}],
+	"CastWhite": ["d2c9b2", 0.34, 0.0, {"clearcoat": 0.55, "grime": 0.0}],
+	"CastStraw": ["94621a", 0.34, 0.0, {"clearcoat": 0.55, "grime": 0.0}],
+	"CastBlue": ["17407a", 0.34, 0.0, {"clearcoat": 0.55, "grime": 0.0}],
+	"CastPink": ["b5606f", 0.34, 0.0, {"clearcoat": 0.55, "grime": 0.0}],
+	"CastYellow": ["b57f12", 0.34, 0.0, {"clearcoat": 0.55, "grime": 0.0}],
+	"CastGreen": ["153a24", 0.34, 0.0, {"clearcoat": 0.55, "grime": 0.0}],
+	"CastScarlet": ["8c130e", 0.34, 0.0, {"clearcoat": 0.55, "grime": 0.0}],
+	"CastSilver": ["7d8085", 0.34, 0.0, {"clearcoat": 0.55, "grime": 0.0}],
 	"Skin": ["b98463", 0.7, 0.0, {}], "CoatNavy": ["1b2438", 0.9, 0.0, {}], "CoatTan": ["8a6d47", 0.9, 0.0, {}],
 	"CoatGrey": ["3f4044", 0.9, 0.0, {}], "CoatRed": ["7e2326", 0.9, 0.0, {}], "FlagGreen": ["2f9a58", 0.85, 0.0, {}],
 	"CabBlack": ["2b2d2f", 0.42, 0.0, {"grime": 0.2, "scratches": 0.35, "clearcoat": 0.2}],
@@ -186,16 +204,17 @@ func _surface(name: String, row: Array, colour: String) -> ShaderMaterial:
 var slots: Array = JSON.parse_string(FileAccess.get_file_as_string("res://assets/models/slots.json"))
 var slot_map: ImageTexture
 var mixes := {}             # livery -> material
+var folk: Array = []        # people just dressed, for gait.gd to take on
 
 
-func mix(liveries := {}) -> Material:
-	var key := str(liveries)
+func mix(liveries := {}, walks := false) -> Material:
+	var key := str(liveries) + ("walks" if walks else "")
 	if mixes.has(key):
 		return mixes[key]
 	if slot_map == null:
 		slot_map = _table()
 	var m := ShaderMaterial.new()
-	m.shader = MIXED
+	m.shader = FOLK if walks else MIXED
 	m.set_shader_parameter("slots", slot_map)
 	m.set_shader_parameter("noise_map", noise)
 	m.set_shader_parameter("tunnel", tunnel)
@@ -236,7 +255,7 @@ func _table() -> ImageTexture:
 
 
 static func _dry(name: String) -> bool:
-	return name in DRY or name.begins_with("Cab") or name.begins_with("Coat")
+	return name in DRY or name.begins_with("Cab") or name.begins_with("Cast") or name.begins_with("Coat")
 
 
 ## Replace the plain imported materials below `root`; `liveries` maps a name to a colour.
@@ -247,7 +266,9 @@ func dress(root: Node, liveries := {}) -> void:
 			if src and src.resource_name == "":      # painted already, with a mesh that is shared
 				continue
 			var name: String = src.resource_name if src else "Black"
-			mi.set_surface_override_material(i, mix(liveries) if name == "Mix" else get_material(name, liveries.get(name, "")))
+			mi.set_surface_override_material(i, mix(liveries, name == "Folk") if name in ["Mix", "Folk"] else get_material(name, liveries.get(name, "")))
+			if name == "Folk":
+				folk.append(mi)
 			if name in ["Glass", "CanopyGlass", "ShedGlass"] and mi.mesh.get_surface_count() == 1:
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
@@ -257,7 +278,7 @@ func dress_mesh(mesh: Mesh) -> Mesh:
 		var name := mesh.surface_get_material(i).resource_name
 		if name == "":                # it has been dressed already, for somebody else
 			continue
-		mesh.surface_set_material(i, mix() if name == "Mix" else get_material(name))
+		mesh.surface_set_material(i, mix({}, name == "Folk") if name in ["Mix", "Folk"] else get_material(name))
 	return mesh
 
 

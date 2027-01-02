@@ -317,8 +317,8 @@ func _run_sawmill(a: Dictionary, _delta: float) -> void:
 	var back := t > 4.5
 	for k in 2:
 		var man: Node3D = a.men[k]
-		man.position = Vector3(5.5 + 1.9 * k + 7.15 * far, 1.3 + (0.05 * absf(sin(a.time * 7.0 + k)) if walking else 0.0), 4.75)
-		man.rotation = Vector3(0, PI if back and a.t >= 0.0 else 0.0, 0.05 * sin(a.time * 7.0 + k) if walking else 0.02 * sin(a.time * 0.8 + k * 2.0))
+		man.position = Vector3(5.5 + 1.9 * k + 7.15 * far, 1.3, 4.75)
+		man.rotation = Vector3(0, PI if back and a.t >= 0.0 else 0.0, 0.0 if walking else 0.02 * sin(a.time * 0.8 + k * 2.0))
 	a.held.visible = carrying
 	var down := smoothstep(4.0, 4.5, t) if putting else 1.0 - smoothstep(4.5, 5.0, t)
 	a.held.position = Vector3(6.45 + 7.15 * far, 2.82, 4.95).lerp(Vector3(13.6, 2.7, 5.5), down)
@@ -1629,7 +1629,7 @@ func _run_footbridge(a: Dictionary, _delta: float) -> void:
 		var l: float = WAY[k].distance_to(WAY[k + 1])
 		if gone <= l:
 			var h: Vector3 = WAY[k + 1] - WAY[k]
-			a.man.position = WAY[k] + h * gone / l + Vector3.UP * 0.05 * absf(sin(a.t * 6.0))
+			a.man.position = WAY[k] + h * gone / l
 			a.man.rotation.y = atan2(-h.z, h.x)
 			return
 		gone -= l

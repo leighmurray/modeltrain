@@ -7,6 +7,7 @@ import bmesh
 from mathutils import Matrix, Vector
 
 from __main__ import PI, TAU, Part, both, board_wall, boards_, chimney, door, flesh, planks, road_wheel, sash, sheet_roof, sheeting, shell, slates, span, tree
+from people import LEG_L, arm, body, head, leg, person, seated  # noqa: F401, and for fair.py and places.py
 
 
 def stone(p, mat, x0, x1, y0, y1, z0, z1, r, j=.03):
@@ -745,37 +746,6 @@ def m_garden_pond(c):
 
 # --- people ---------------------------------------------------------------------
 
-def person(c, name, at, coat, legs, hat, parent=None, skirt=False, k=1.0, pose=.1, hair="Leather", arms=True):
-    """Somebody standing, facing +X. k makes a child of them."""
-    p = Part(c, name, at, parent)
-    z = lambda h: h * k
-    if skirt:
-        p.lathe(coat, (0, 0, z(.45 if k < 1 else .2)), [(0, 0), (.25 * k, 0), (.2 * k, .25 * k), (.14 * k, .6 * k), (.13 * k, .75 * k)], "z", 14, 80)
-    for y, a in ((-.085 * k, pose), (.085 * k, -pose)):
-        p.tube("Skin" if k < 1 else legs, [(0, y, z(.92)), (a * .45 * k, y, z(.5)), (a * .75 * k - .03 * k, y, z(.07))], .068 * k, 8)
-        if k < 1:
-            p.tube("White", [(a * .6 * k - .02 * k, y, z(.3)), (a * .75 * k - .03 * k, y, z(.07))], .07 * k, 7)
-            if not skirt:
-                p.tube(legs, [(0, y, z(.95)), (a * .4 * k, y, z(.55))], .09 * k, 8)
-        p.ball("Black", (a * .75 * k + .04 * k, y, z(.05)), .072 * k, (1.6, .9, .7), 1)
-    p.lathe(coat, (0, 0, z(.72)), [(0, 0), (.16 * k, 0), (.155 * k, .2 * k), (.15 * k, .3 * k)], "z", 14, 80)
-    p.ball(coat, (0, 0, z(1.18)), .2 * k, (.72, 1.0, 1.45))
-    if arms:
-        for y, a in ((-.23 * k, -pose), (.23 * k, pose)):
-            p.tube(coat, [(0, y * .85, z(1.42)), ((a * .3 - .02) * k, y * 1.12, z(1.15)), ((a * .6 + .08) * k, y * 1.08, z(.9))], .053 * k, 8)
-            p.ball("Skin", ((a * .6 + .09) * k, y * 1.08, z(.86)), .05 * k, sub=1)
-    q = 1.0 if k >= 1 else 1.18
-    p.cyl("Skin", (0, 0, z(1.5)), .05 * k, .14 * k, seg=8)
-    p.ball("Skin", (.01 * k, 0, z(1.64)), .103 * k * q, (1, .86, 1.15))
-    p.ball(hair, (-.02 * k, 0, z(1.68)), .108 * k * q, (1, .92, 1.0))
-    if hat == "cap":
-        p.lathe("CoatGrey", (-.01 * k, 0, z(1.71)), [(.125 * k * q, 0), (.15 * k * q, .03 * k), (.1 * k * q, .08 * k), (0, .09 * k)], "z", 14)
-        p.box("CoatGrey", .06 * k, .2 * k, -.08 * k, .08 * k, z(1.715), z(1.735), .005)
-    elif hat:
-        p.lathe(hat, (0, 0, z(1.71)), [(.2 * k * q, 0), (.2 * k * q, .015), (.115 * k * q, .03), (.105 * k * q, .11 * k), (.07 * k, .13 * k), (0, .13 * k)], "z", 16)
-    return p
-
-
 def m_dog_walker(c):
     """Out for a walk. The dog is a part of its own, and so is the stick that is thrown for it."""
     person(c, "Walker", (0, 0, 0), "CoatTan", "CoatGrey", "Leather", pose=.16).done()
@@ -804,8 +774,7 @@ def m_farmer(c):
     p = person(c, "Figure", (0, 0, 0), "CoatTan", "Leather", "Straw", pose=.05, arms=False)
     p.box("Leather", .1, .16, -.1, .1, .98, 1.35, .02)
     for s in (-1, 1):
-        p.tube("White", [(0, s * .19, 1.42), (.16, s * .26, 1.2), (.33, s * .05, 1.22 + .08 * s)], .053, 8)
-        p.ball("Skin", (.35, s * .03, 1.22 + .08 * s), .05, sub=1)
+        arm(p, "White", (0, s * .2, 1.38), (.35, s * .03, 1.22 + .08 * s), 1, "Skin", (.16, s * .27, 1.16))
     p.tube("Wood", [(.36, 0, .28), (.35, 0, 1.55)], .02, 6)
     for s in (-1, 0, 1):
         p.tube("Steel", [(.36, 0, .3), (.36, s * .08, .24), (.37, s * .09, .0)], .01, 4)
@@ -815,20 +784,17 @@ def m_farmer(c):
 def m_gardener(c):
     """Digging, with a barrow beside. The upper half leans on a part of its own, at the hips."""
     p = Part(c, "Legs")
-    for y, a in ((-.1, .2), (.1, -.16)):
-        p.tube("Leather", [(0, y, .92), (a * .5 + .03, y, .5), (a, y, .07)], .076, 8)
-        p.ball("Black", (a + .05, y, .05), .075, (1.6, .9, .7), 1)
+    p.cast = True
+    leg(p, "Leather", (.14, -.1, 0), 1, .86), leg(p, "Leather", (-.1, .1, 0), 1, .86)
+    p.lathe("Leather", (.02, 0, .66), [(0, 0), (.2, .02), (.2, .2), (.1, .28), (0, .28)], "z", 16, 60)
     p.ball("SealDark", (.75, 0, -.02), .5, (1, .9, .3), 2, .1, 3)
     p.done()
     u = Part(c, "Digger", (0, 0, .9), p.obj)
-    u.tube("CoatNavy", [(0, 0, -.05), (.1, 0, .3), (.18, 0, .52)], .165, 10)
-    u.ball("CoatNavy", (.16, 0, .46), .19, (.9, 1.05, 1))
-    u.ball("Skin", (.3, 0, .73), .105, (1, .86, 1.15))
-    u.ball("GullGrey", (.265, 0, .76), .108, (1, .92, 1))
-    u.lathe("CoatGrey", (.29, 0, .79), [(.13, 0), (.155, .03), (.1, .08), (0, .09)], "z", 14)
+    u.cast = True
+    u.tube("CoatNavy", [(0, 0, -.05), (.08, 0, .25), (.17, 0, .5)], .19, 14), u.ball("CoatNavy", (.18, 0, .5), .19, (.95, 1.02, .8))
+    head(u, (.3, 0, .73), 1, "GullGrey", "cap")
     for s in (-1, 1):
-        u.tube("White", [(.15, s * .19, .52), (.38, s * .2, .3), (.56, s * .04, .22 + .12 * s)], .05, 8)
-        u.ball("Skin", (.57, s * .03, .22 + .12 * s), .048, sub=1)
+        arm(u, "White", (.15, s * .2, .5), (.57, s * .03, .22 + .12 * s), 1, "Skin", (.38, s * .24, .3))
     u.tube("Wood", [(.5, 0, .42), (.72, 0, -.55)], .02, 6)
     u.tube("Wood", [(.49, -.08, .43), (.49, .08, .43)], .02, 6)
     u.prism("Steel", [(-.09, 0), (.09, 0), (.085, -.3), (0, -.34), (-.085, -.3)], .0, .012, "x")

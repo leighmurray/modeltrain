@@ -2513,6 +2513,24 @@ func _fair(m) -> void:
 		walked += int(was[k].distance_to(m.fairfolk.folk[k].at) > 3.0)
 	ok(was.size() > 60 and walked > 30, "%d people are in the gardens, and %d of them have gone to see something else" % [was.size(), walked])
 	ok(through.is_empty(), "walking round things and not through them %s" % [through])
+	# legs and arms go when somebody does, and stop when they do; an arm with something in its hand keeps still
+	var walker := Node3D.new()
+	m.add_child(walker)
+	m._put("railwayman", Vector3.ZERO, 0.0, walker)
+	var arm: Node3D = m._put("arm", Vector3(0, 1.42, 0.2), 0.0, walker)
+	var legs: MeshInstance3D = walker.find_children("Figure*", "MeshInstance3D", true, false)[0]
+	var sleeve: MeshInstance3D = arm.find_children("Arm*", "MeshInstance3D", true, false)[0]
+	var seen := []
+	for laden in [0.0, 1.0]:
+		arm.rotation.z = laden
+		for i in 30:
+			walker.position.x += 0.2
+			m.gait.run(1.0 / 15.0)
+		seen.append([legs.get_instance_shader_parameter("gait").y, sleeve.get_instance_shader_parameter("gait").y])
+	for i in 15:
+		m.gait.run(1.0 / 15.0)
+	ok(seen[0][0] > 0.3 and seen[0][1] > 0.3 and seen[1][0] < -0.3 and seen[1][1] == 0.0 and absf(legs.get_instance_shader_parameter("gait").y) < 0.01, "people swing their arms and legs as they walk, keep a laden arm still, and stand when they stop %s" % [seen])
+	walker.free()
 	# and trains go there
 	m.start_again("harbour")
 	for e in m.engines:

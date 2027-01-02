@@ -58,6 +58,9 @@ before opening a game window on the player's own computer.
   `shaders/clouds.gdshaderinc`.
 - The room the tables stand in (attic, shed, spare room; `room` in `settings.gd`): `room.gd`, `shaders/room.gdshader`, `shaders/window.gdshader`. It is
   built to fit the tables, its walls go while the camera is behind them, and its light is reckoned in the shader. Its furniture is `room_*` in `tools/`.
+- What people look like: `tools/people.py` (everybody is made from it): cast figures in clean, shiny paint, after the porters sold for toy railways in the 1930s. The
+  player asked for that look, and for no chips or dirt. How they walk: `gait.gd` sees how far each has moved and tells `shaders/folk.gdshader` (WALKS in
+  `surface.gdshaderinc`), which swings the limbs marked by `hang`; never make anybody hop or sway by hand. `ONLY="figure.|arm"` builds just those models, to look at.
 - People and life: `jobs.gd`, `passengers.gd`, `guards.gd`, `life.gd`, `weather.gd`.
 - Props (people, traffic, boats, scenes) run through `_props` in `main.gd`, 15 times a second in stop-motion. The browser renderer
   has no depth of field, so `shaders/tiltshift.gdshader` does the lens.
