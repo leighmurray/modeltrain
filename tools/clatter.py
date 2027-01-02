@@ -397,25 +397,6 @@ def fairground(rng):
 def gardens(rng):
     def out_of(secs):
         return np.zeros(int(secs * SR))
-    # the switchback: pawls clicking up the chain, and then iron wheels on iron and everybody shrieking
-    out = out_of(30)
-    n = len(out)
-    t = np.arange(n) / SR
-    at = .4
-    while at < 12.3:
-        put(out, ring(int(.09 * SR), [(640, .012, .8), (1490, .009, .6), (2900, .005, .4)], [(900, 6000, .004, .7)], rng) * .5, at)
-        at += .115
-    roar = noise(n, 70, 900, rng)
-    speed = np.interp(t, [0, 12.2, 13.2, 14.6, 16, 18, 19.5, 21, 23, 25, 27, 28.5, 30], [.12, .12, .5, 1, .55, .8, .5, .9, .7, .9, .5, .15, 0])
-    out += roar / roar.std() * speed * (.7 + .3 * np.sin(2 * np.pi * 9 * t) ** 2)
-    for start in (12.9, 13.2, 16.9, 20.2, 23.4):
-        for v in range(4):
-            m = int(rng.uniform(.8, 1.4) * SR)
-            u = np.arange(m) / m
-            f = rng.uniform(780, 1250) * (1 + .16 * np.sin(np.pi * u) - .12 * u) * (1 + .012 * np.sin(2 * np.pi * 6 * u * m / SR))
-            ph = 2 * np.pi * np.cumsum(f) / SR
-            put(out, (np.sin(ph) + .5 * np.sin(2 * ph) + .25 * np.sin(3 * ph) + .1 * noise(m, 1500, 5000, rng)) * np.sin(np.pi * u) ** .6 * .22, start + rng.uniform(0, .35))
-    save("coaster", out, -23)
     # the theatre: a polka of our own for flute, strings and a triangle
     beat = .48
     out = out_of(25)
@@ -443,60 +424,6 @@ def gardens(rng):
             put(out, ring(int(.9 * SR), [(4200, .35, .1), (6350, .3, .1), (8900, .2, .06)], [], rng), at + b * 2 * beat)
         at += 16 * beat
     save("theatre", out[:int((at + .8) * SR)], -22)
-    # people clapping
-    out = out_of(4.5)
-    for k in range(620):
-        at = rng.beta(1.3, 2.0) * 4.2
-        m = int(.03 * SR)
-        c_ = rng.uniform(900, 2200)
-        clap = noise(m, c_ * .6, c_ * 1.9, rng)
-        put(out, clap / clap.std() * np.exp(-np.arange(m) / SR / rng.uniform(.004, .009)) * rng.uniform(.15, 1) ** 1.5, at)
-    save("applause", out, -25)
-    # a fanfare on a cornet
-    out = out_of(6.2)
-    at = .05
-    for semi, long in ((7, .2), (7, .2), (7, .2), (12, .62), (7, .2), (12, .2), (16, .75), (12, .22), (16, .22), (19, 1.7)):
-        m = int((long + .1) * SR)
-        tt = np.arange(m) / SR
-        f = 261.63 * 2 ** (semi / 12)
-        env = np.clip(tt / .035, 0, 1) * np.clip((long + .08 - tt) / .09, 0, 1)
-        ph = 2 * np.pi * np.cumsum(f * (1 - .03 * np.exp(-tt / .015)) * (1 + .004 * np.sin(2 * np.pi * 5.2 * tt) * np.clip(tt - .3, 0, 1))) / SR
-        bright = .55 + .45 * np.exp(-tt / .12)
-        put(out, env * sum(np.sin(k * ph) * np.exp(-((k * f - 1250) / 1500) ** 2) * bright ** (k * .35) for k in range(1, 13)), at)
-        at += long + .035
-    late = np.concatenate([np.zeros(int(.09 * SR)), out])[:len(out)]
-    save("fanfare", out + .2 * late, -21)
-    # jets of water falling back in a pool
-    out = out_of(10.5)
-    t = np.arange(len(out)) / SR
-    a, b = noise(len(out), 1200, 9000, rng), noise(len(out), 300, 1400, rng)
-    swell = .55 + .45 * np.sin(2.6 * t)
-    out = (a / a.std() * swell + .8 * b / b.std() * (1.1 - .5 * swell)) * .5
-    for k in range(260):
-        f = rng.uniform(500, 1900)
-        m = int(rng.uniform(.02, .06) * SR)
-        u = np.arange(m) / m
-        put(out, np.sin(2 * np.pi * np.cumsum(f * (1 + .5 * u)) / SR) * np.exp(-4 * u) * rng.uniform(.3, 1.6), rng.uniform(0, 10.2))
-    save("fountain", out * np.clip(t / .5, 0, 1) * np.clip((10.5 - t) / 1.4, 0, 1), -27)
-    n = int(6 * SR)
-    t = np.arange(n) / SR
-    modes = [(92, 2.6, 1.0), (147, 2.1, .8), (211, 1.7, .8), (268, 1.4, .6), (391, 1.0, .6), (527, .8, .5), (713, .6, .4), (1020, .45, .3), (1490, .3, .2)]
-    g = sum(a * np.sin(2 * np.pi * f * (1 + .01 * np.exp(-t / .4)) * t + k) * np.exp(-t / d) * np.clip(t / (.004 + .00012 * f), 0, 1) for k, (f, d, a) in enumerate(modes))
-    wash = noise(n, 800, 5000, rng)
-    save("gong", g + .25 * wash / wash.std() * np.clip(t / .12, 0, 1) * np.exp(-t / .7), -22)
-    out = out_of(8.5)                                      # oars: in, pull, and the drips off the blades
-    for k in range(5):
-        m = int(.75 * SR)
-        u = np.arange(m) / m
-        pull = noise(m, 250, 2200, rng)
-        put(out, pull / pull.std() * np.sin(np.pi * u ** .6) ** 2 * .8, .1 + 1.6 * k)
-        put(out, ring(int(.12 * SR), [(240, .03, .8), (510, .015, .5)], [(200, 1800, .01, .3)], rng), 1.0 + 1.6 * k)
-        for d in range(7):
-            f = rng.uniform(900, 2400)
-            m = int(.035 * SR)
-            u = np.arange(m) / m
-            put(out, np.sin(2 * np.pi * np.cumsum(f * (1 + .6 * u)) / SR) * np.exp(-5 * u) * .5, 1.05 + 1.6 * k + rng.uniform(0, .5))
-    save("oars", out, -27)
 
 
 if __name__ == "__main__":

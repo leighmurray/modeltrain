@@ -482,8 +482,11 @@ func rail(a: Dictionary, x: float) -> Transform3D:
 
 
 func _click_coaster(a: Dictionary) -> void:
-	a.rest = minf(a.rest, 0.3)
-	_sound(a, "coaster", 2.0, 1.0, Vector3(-4, 4, 0))
+	if a.rest > 0.0:
+		a.rest = 0.3
+		_sound(a, "coaster", 2.0, 1.0, Vector3(-4, 4, 0))
+	else:                                     # already on its way: they wave and shriek
+		_sound(a, "shrieks", 2.0, 1.0, rail(a, a.out - 3.0).origin)
 
 
 ## The brakeman lets it go; the chain takes it up; and after that it is all downhill, more or less.
@@ -508,7 +511,7 @@ func _run_coaster(a: Dictionary, delta: float) -> void:
 			a.rest = randf_range(9.0, 18.0)
 	for k in 4:
 		a.cars.set_instance_transform(k, rail(a, a.out - 1.95 * k))
-	_over(a, 31.0)
+	_over(a, 33.0)
 
 
 func _set_peacock_theatre(a: Dictionary) -> void:
@@ -577,15 +580,15 @@ func _click_garden_palace(a: Dictionary) -> void:
 ## Somebody comes out on the balcony and blows a fanfare, and the lamps run along the front.
 func _run_garden_palace(a: Dictionary, _delta: float) -> void:
 	var t: float = a.t
-	var out: float = smoothstep(0.0, 1.2, t) * (1.0 - smoothstep(7.4, 8.6, t)) if t >= 0.0 else 0.0
+	var out: float = smoothstep(0.0, 1.2, t) * (1.0 - smoothstep(5.8, 7.0, t)) if t >= 0.0 else 0.0
 	a.man.visible = out > 0.01
 	a.man.position = a.home + Vector3(0, 0, -1.0 * (1.0 - out))
-	a.man.rotation.z = 0.16 * smoothstep(1.3, 1.6, t) * (1.0 - smoothstep(6.6, 7.0, t))
+	a.man.rotation.z = 0.16 * smoothstep(1.3, 1.6, t) * (1.0 - smoothstep(5.0, 5.4, t))
 	for k in 3:
 		var e: float = 2.6 * maxf(0.0, sin(t * 3.0 - k * 1.1)) * out
 		a.glow[k].visible = e > 0.01
 		a.glow[k].light_energy = e
-	_over(a, 9.0)
+	_over(a, 7.5)
 
 
 func _set_garden_fountain(a: Dictionary) -> void:

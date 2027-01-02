@@ -50,8 +50,8 @@ before opening a game window on the player's own computer.
   spar and its cables, the pond, the slide, the saw). Its railway is `narrow.gd` too, which can climb, swing its trucks and stand on trestles.
 - The pleasure gardens: `fair.gd` (land, lake, line, `paths`, what stands where), `fairground.gd` (the rides, theatre, boats and stalls: it extends `stories.gd`, and is what
   `main.gd` uses as `Stories`), `fairfolk.gd` (the crowd, drawn in five goes, who walk by `paths`). Models in `tools/fair.py`; horses, cars and chairs are one mesh
-  each, drawn many at once. The switchback's rails go through the same points in `tools/fair.py` (`COASTER`) and `fairground.gd` (`SWITCHBACK`). The tunes are our own, in
-  `tools/clatter.py`; the bandmaster's beat must match its `BAR`. A trace of gravel in the land's mask (30) is a mown lawn: see `grass.gdshader`.
+  each, drawn many at once. The switchback's rails go through the same points in `tools/fair.py` (`COASTER`) and `fairground.gd` (`SWITCHBACK`). The switchback, fountain, gong, trumpet, rowing and applause are
+  recordings, cut by `tools/gardens.py` to fit what is seen; the tunes are our own, in `tools/clatter.py`; the bandmaster's beat must match its `BAR`. A trace of gravel in the land's mask (30) is a mown lawn: see `grass.gdshader`.
 - Where passenger trains go: `_bound` in `crew.gd` picks the station longest without a train; `roads_to` finds the way. `_ways` must see
   every line within reach, or the crews never leave the first table. Measure with the whole of `_props` running.
 - Clouds: `clouds.gd` (shells of fibre over the lumps in `cloud0` to `cloud2`); every out-of-doors shader reads their shadows from

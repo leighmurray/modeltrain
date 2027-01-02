@@ -185,4 +185,5 @@ The workshop lighting images come from the CC0 `@pmndrs/assets` package.
 Sound sources and licences are in `tools/recordings/CREDITS.md`. The steam in the drain cocks and safety valves is adapted from
 a [Work With Sounds](https://commons.wikimedia.org/wiki/File:WWS_PrussianpassengersteamlocomotiveP-8.ogg) recording, CC BY 4.0, and
 the sounds of the controls, tools, bells and whistle are adapted from seven more by the same project, listed there. The railcar's horn is
-[Train Diesel Double Horn from Class 142 with Reverb](https://freesound.org/s/316689/) by AMBIOSIS ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), with its held note lengthened. The typeface is Cabin (SIL Open Font License).
+[Train Diesel Double Horn from Class 142 with Reverb](https://freesound.org/s/316689/) by AMBIOSIS ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), with its held note lengthened. In the gardens, the shrieks on the switchback are
+from [Roller Coaster Screams](https://freesound.org/people/Marcy13/sounds/635383/) by Marcy13 and the jets from [fountain](https://freesound.org/people/laspaziale/sounds/92740/) by laspaziale (both CC BY 4.0), cut and mixed. The typeface is Cabin (SIL Open Font License).
