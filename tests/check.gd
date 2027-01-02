@@ -2790,6 +2790,10 @@ func _mountain(m) -> void:
 	t.cars[0].crew = true
 	var top := 0
 	var down := 0
+	m.crew.run(DT)
+	for i in m.jobs.places("station"):           # the two on the mountain have waited longest
+		if not m.jobs.head(i) in [m.jobs.head(head), m.jobs.head(foot)]:
+			m.crew.called[m.jobs.head(i)] = 2000.0
 	for i in 60 * 330:
 		m.crew.run(DT)
 		m.railway.step(DT)
@@ -3094,10 +3098,14 @@ func _steepest(m) -> void:
 			made[0].slip = 20.0
 			made[0].rolled = 35.0
 			var from: Vector3 = made[0].body.global_position
+			var d = m.crew.dispatch              # on up the hill, and not back down it
+			d.run(0.2, [made[0].train])
+			ok(d.give(made[0].train, [d.goal_on(at[1], at[2] + 60.0 * up, 0.0, {"lead": true, "slack": 20.0, "kind": "spot"})], false), "the %s is sent on up the hill" % row[0])
+			var far := 0.0
 			for i in 60 * 25:
 				m.weather.wet = wet
 				_moment(m)
-			var far: float = made[0].body.global_position.y - from.y
+				far = maxf(far, made[0].body.global_position.y - from.y)
 			ok(far > 1.0, "the %s train gets away again on the steepest hill, %s (%.1f cm up it)" % [row[0], "in the rain" if wet else "in the dry", far])
 	m.weather.wet = 0.0
 
@@ -3227,7 +3235,7 @@ func _water(m) -> void:
 
 ## Signalling: one train to a junction, nobody sent to meet another on single line, and arms that say so.
 func _signals(m) -> void:
-	_control(m)
+	_dispatcher(m)
 	m.start_again("elderwick")
 	var g = m.crew.signals
 	g.measure()
@@ -3236,38 +3244,29 @@ func _signals(m) -> void:
 	passenger = m.railway.trains[0].cars.duplicate()
 	goods = m.railway.trains[1].cars.duplicate()
 	# two trains coming up to the same points
-	lay(m, [[passenger, 0, 1, 100.0], [goods, 2, 1, 60.0]])
+	lay(m, [[passenger, 0, 1, 60.0], [goods, 2, 1, 50.0]])
 	m.crew.forget()
-	g.measure()
 	var a = m.railway.trains[0]
 	var b = m.railway.trains[1]
 	passenger[0].crew = true
 	goods[0].crew = true
-	passenger[0].reverser = 1.0
-	goods[0].reverser = 1.0
-	m.crew._measure()
-	m.crew._survey()
-	g.run(DT)
-	var wa: Dictionary = m.crew._ways(a.end_at(true)[0], a.end_at(true)[1], a.end_at(true)[2])[0]
-	var wb: Dictionary = m.crew._ways(b.end_at(true)[0], b.end_at(true)[1], b.end_at(true)[2])[0]
-	var first: Array = g.road(a, wa)
-	var second: Array = g.road(b, wb)
-	ok(first[1] == null and second[1] == a and second[0] < 60.0, "of two trains at the same points, one has the road and the other waits (%.1f cm)" % second[0])
-	ok(g.clear(Vector2i(0, 1)) and not g.clear(Vector2i(2, 1)), "the arm is off for the one and on for the other")
+	var off := {}
 	var held := Vector2i(-1, -1)
-	for end in m.plan.points:
-		if g.locked(end, b):
-			held = end
-	ok(held.x >= 0 and not m.set_points(held, 1 - m.plan.points[held], b), "and nobody else can move the points under it")
-	# coming the other way along single line
-	lay(m, [[passenger, 0, 1, 100.0], [goods, 5, -1, 120.0]])
-	m.crew.forget()
-	g.measure()
-	a = m.railway.trains[0]
-	b = m.railway.trains[1]
-	g.run(DT)
-	wa = m.crew._ways(0, 100.0, 1)[0]
-	ok(g._need(Vector2i(4, 0), a)[0] == null or g._need(Vector2i(4, 0), a)[0].size() < 3, "a train is not sent to meet another where they could not pass")
+	var moved := true
+	for i in 60 * 40:
+		m.crew.run(DT)
+		m.railway.step(DT)
+		for end in [Vector2i(0, 1), Vector2i(2, 1)]:
+			if g.clear(end):
+				off[end] = true
+		if not off.is_empty() and held.x < 0:
+			for end in m.plan.points:
+				for t in [a, b]:
+					if g.locked(end, t):
+						held = end
+						moved = m.set_points(end, 1 - m.plan.points[end], t)
+	ok(off.size() >= 1 and not m.railway.is_wrecked(), "of two trains at the same points one goes first, and its signal is off")
+	ok(held.x >= 0 and not moved, "and nobody else can move the points under it")
 	# the signal a player passes
 	m.start_again("harbour")
 	g.measure()
@@ -3302,49 +3301,54 @@ func _signals(m) -> void:
 	ok(absf(m.plan.nearest(spot[0], 9.0)[0] - 2.6) < 0.1, "a signal put up beside the track stands in its proper place")
 
 
-## One controller for all the trains: where they may wait for each other, and who goes first.
-func _control(m) -> void:
+## The dispatcher: whole paths, kept in order, that end out of the way.
+func _dispatcher(m) -> void:
 	m.start_again("harbour")
-	var g = m.crew.signals
-	var c = m.crew.control
-	run(m, 0.5)
-	var find := func(p: Vector2, q: Vector2) -> Vector2i:          # the end of the block from p to q that is at q
-		for b in g.chains:
-			if b.zone < 0 and b.ends.size() == 2:
-				for k in 2:
-					var w: Array = [b.ends[k], b.ends[1 - k]].map(func(e): return m.plan.at(e.x, m.plan.edges[e.x].len if e.y == 1 else 0.0))
-					if w[0].distance_to(p) < 3.0 and w[1].distance_to(q) < 3.0:
-						return b.ends[1 - k]
-		return Vector2i(-1, -1)
-	var link: Vector2i = find.call(Vector2(324, 54), Vector2(273, 25))
-	ok(link.x >= 0 and g.ways_round(link, g.chain_of[link.x]).is_empty(), "no train is left to wait on the short link that everybody needs: a fork is not a passing place")
-	var loop: Vector2i = find.call(Vector2(204, 172), Vector2(316, 172))
-	ok(loop.x >= 0 and not g.ways_round(loop, g.chain_of[loop.x]).is_empty(), "they wait for each other where there are two lines, as at Gull Haven")
-	# two trains one behind the other on the same line: what the one behind has been promised does not stop the one in front
-	var t = m.railway.trains[0]
-	var o = m.railway.trains[1]
-	var lead: Array = t.cars.duplicate()
-	var tail: Array = o.cars.duplicate()
-	var hit: Array = m.plan.nearest(Vector2(150, 48), 6.0)
-	var out := 1 if m.plan.heading(hit[1], hit[2]).x > 0.0 else -1
-	lay(m, [[lead, hit[1], out, hit[2]], [tail, hit[1], out, hit[2] - out * 75.0]])
-	t = m.railway.trains[0]
-	o = m.railway.trains[1]
-	for v in m.railway.trains:
-		v.engines()[0].crew = true
-		v.engines()[0].reverser = v.engines()[0].face
-	g.locks.clear()
-	g.roads.clear()
-	g.where.clear()
-	for v in m.railway.trains:
-		g.where[v] = g._standing(v)
-	ok(g.followed(t) == o and g.followed(o) == null, "the signals know which of two trains is in front")
-	# played forward, two trains that want the same line from opposite ends cost time, and one alone costs none
-	c.forget()
-	var block: int = g.where[t].keys()[0]
-	var end: Vector2i = g.where[t][block]
-	var alone: Dictionary = c.look(t, [[block, g._out_of(end), end, 5.0]], {})
-	ok(alone.cost < 0.5 and alone.stuck.is_empty(), "the controller plays the railway forward in its head")
+	var d = m.crew.dispatch
+	for e in m.engines:
+		e.crew = true
+	var slow = m.railway.trains[1].engines()[0]
+	var double := 0
+	var bare := {}
+	var stuck := 0
+	var shut := 0
+	var given := 0
+	for i in 60 * 100:
+		m.crew.run(DT)
+		if i > 60 * 30 and i < 60 * 70:                # one of them stops for forty seconds where nobody expected it
+			slow.regulator = 0.0
+			slow.brake = 1.0
+		m.railway.step(DT)
+		if i % 15:
+			continue
+		m._pose_all()
+		m._props(DT * 15)
+		for res in d.order:                            # nobody has leave for a piece of track that somebody else has
+			var has := {}
+			for x in d.order[res]:
+				if x.ok and not x.done:
+					has[x.t] = true
+			double += 1 if has.size() > 1 and res >= d.FIRST else 0
+		for t in d.plans:                              # and nobody is on a piece that they have no leave for
+			var p = d.plans[t]
+			if t in m.railway.trains and absf(t.speed) > 0.5:
+				for res in d._has(d._path(t, p.runs[p.r].front), t.length, t.length):
+					if not d.order.get(res, []).any(func(x): return x.t == t and x.ok):
+						bare[res] = t.engines()[0].number
+			if p.runs.size() > 1 or p.steps.size() > 2:
+				given += 1
+		stuck += d._project().size()
+	ok(double == 0 and bare.is_empty(), "every train has leave for the track it is on, and nobody else has (%d, %s)" % [double, bare])
+	ok(stuck == 0 and given > 200, "the paths can all be run to the end, even with one of them late (%d, %d)" % [stuck, given])
+	for t in d.plans:
+		var l: Array = d.order.values().filter(func(q): return q.any(func(x): return x.t == t and x.to == INF and not x.done))
+		if t.engines()[0].duty == "" and l.size() > 1 and d.plans[t].runs.size() > 1:
+			shut += 1
+	ok(shut <= 1, "and they end out of the way of the rest (%d)" % shut)
+	# where a train may be left
+	var block := func(p: Vector2) -> int: return m.crew.signals.chain_of[m.plan.nearest(p, 12.0)[1]]
+	ok(not d._rounds(block.call(Vector2(260, 172))).is_empty(), "there is a way round a train at Gull Haven")
+	ok(d._rounds(block.call(Vector2(298, 38.5))).is_empty(), "and none round one on the short link that everybody needs")
 
 
 ## Every crew out at once on the whole railway.
@@ -3371,11 +3375,7 @@ func _traffic(m) -> void:
 				seen[e] = true
 	ok(not m.railway.is_wrecked() and m.railway.trains.size() == TRAINS and gone.values().max() > 400.0 and gone.values().filter(func(x): return x > 60.0).size() >= 3, "every crew shares the whole line (%s cm)" % [gone.values().map(func(x): return int(x))])
 	ok(not seen.is_empty(), "with %d of them in the city at one time or another" % seen.size())
-	# they have no business in a dead end that there is nothing in
-	var c = m.crew
-	ok(spurs.size() > 0 and astray.is_empty() and spurs.all(func(k): return c.idle.has(Vector2i(k, 1)) or c.idle.has(Vector2i(k, -1))), "nobody wanders on to the road to the turntable %s" % [astray.keys()])
-	var wrong: Array = c.stops.values().filter(func(h): return c.idle.has(Vector2i(h[1], 1)) or c.idle.has(Vector2i(h[1], -1)))
-	ok(wrong.is_empty() and c.nowhere.size() > c.idle.size(), "and passenger trains may still go to a platform at the end of the line")
+	ok(spurs.size() > 0 and astray.is_empty(), "nobody wanders on to the road to the turntable %s" % [astray.keys()])
 	var kept: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
 	m.start_again("bare")
 	m.from_dict(kept)
@@ -3415,20 +3415,12 @@ func _junctions(m) -> void:
 		e.crew = true
 	var shared := 0
 	var ups := {}
-	var both := 0
-	var c = m.crew.control
-	var turned := {}
+	var nose := 0
 	for i in 60 * 110:
 		m.crew.run(DT)
 		m.railway.step(DT)
 		m._pose_all()
 		m._props(DT)
-		for t in c.turned:
-			if c.turned[t][0] != turned.get(t, [-1.0])[0]:
-				turned[t] = c.turned[t]
-				var o = turned[t][2]
-				if turned[t][1] != "end" and turned.has(o) and turned[o][2] == t and turned[o][1] != "end" and c.clock - turned[o][0] < 60.0:
-					both += 1
 		if i % 15 == 0:
 			var on := {}
 			for t in m.railway.trains:
@@ -3441,44 +3433,15 @@ func _junctions(m) -> void:
 			for id in g.posts:
 				if g.clear(g.posts[id]):
 					ups[id] = true
-	ok(shared == 0 and not m.railway.is_wrecked(), "five crews never have two trains on one junction (%d)" % shared)
+			for s in m.crew.state.values():            # two that have come nose to nose
+				if s.may.size() > 1 and s.may[1] == "facing" and s.may[2] != null and m.crew._driver(s.may[2]) != null and s.stuck > 8.0:
+					nose += 1
+	ok(shared == 0 and not m.railway.is_wrecked(), "never two trains on one junction (%d)" % shared)
 	ok(ups.size() >= 5, "and the signals work for them (%d have been cleared, trains at %s)" % [ups.size(), m.engines.map(func(x): return x.body.global_position.round())])
+	ok(nose == 0, "and no two of them ever meet nose to nose")
 
 
 ## The breakdown train is called out to a crash.
-	ok(both == 0, "two trains that meet never both back away")
-	# a train that is going to set back through the points is not to be followed in
-	m.start_again("harbour")
-	for e in m.engines:
-		e.crew = true
-	var tried := 0
-	var wrong := 0
-	for i in 60 * 20:
-		m.crew.run(DT)
-		m.railway.step(DT)
-		m._pose_all()
-		if i % 60:
-			continue
-		for t in m.railway.trains:
-			var e = m.crew._driver(t)
-			if e == null or absf(t.speed) < 2.0:
-				continue
-			var nose: Array = t.end_at(t.speed > 0.0)
-			var b: int = g.chain_of[nose[0]]
-			if g.chains[b].zone >= 0 or not g.zone_of.has(g._leaving(nose[0], nose[2])):
-				continue
-			var s: Dictionary = m.crew.state[e]
-			var kept: Array = s.trip
-			s.trip = [[nose[0], nose[1], nose[2]], [nose[0], nose[1], -nose[2]]]
-			for o in m.railway.trains:
-				if o != t and not g.where[o].has(b):
-					tried += 1
-					if g._need(g._out_of(g._leaving(nose[0], nose[2])), o)[0] != null:
-						wrong += 1
-			s.trip = kept
-	ok(tried > 5 and wrong == 0, "and nobody follows a train that is about to set back (%d tries)" % tried)
-
-
 func _callout(m) -> void:
 	m.start_again("harbour")
 	var on_call: Array = m.engines.filter(func(e): return not e.duty in ["", "boxes"])

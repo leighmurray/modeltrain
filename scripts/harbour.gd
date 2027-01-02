@@ -321,8 +321,8 @@ static func trains(game) -> void:
 	var behind := [["van", 22], ["van", 23], ["open_wagon", 13]]
 	if game.Forest.PLACE in game.land.boards:     # there is timber to fetch
 		behind = [["van", 22], ["timber_wagon", 61], ["timber_wagon", 62]]
-	for row in [[[["railcar", 12]], Vector2(300, 172)], [[["shunter", 4]] + behind, Vector2(276, 177.2)]]:
+	for row in [[[["railcar", 12]], Vector2(284, 172)], [[["shunter", 4]] + behind, Vector2(276, 177.2)]]:
 		var hit: Array = game.plan.nearest(row[1], 1.5, 1 << 30, -1, QUAY)
 		var way: int = 1 if game.plan.heading(hit[1], hit[2]).x > 0.0 else -1
-		game._add_train(row[0], hit[1], way, hit[2])
+		game._add_train(row[0], hit[1], way, hit[2] if way > 0 else game.plan.edges[hit[1]].len - hit[2])
 		game.railway.trains[-1].cars[0].crew = true

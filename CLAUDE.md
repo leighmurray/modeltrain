@@ -29,7 +29,7 @@ before opening a game window on the player's own computer.
 
 - `scripts/main.gd` ties everything together: light, layout, saving, camera, buttons, options.
 - Land and tables: `terrain.gd`, `boards.gd`. Track: `track.gd` (plan), `trackwork.gd` (rails, levers), `turntables.gd`.
-- Trains: `vehicle.gd` (every kind, and wheel slip), `train.gd`, `railway.gd` (coupling, crashes), `crew.gd` (crews: planning, passing, jobs).
+- Trains: `vehicle.gd` (every kind, and wheel slip), `train.gd`, `railway.gd` (coupling, crashes), `crew.gd` (crews: choosing work, driving), `dispatch.gd` (who goes where, and when).
 - Height: track edges have `up` (height of each point) and `span` (on a bridge). `bridges.gd` builds viaducts, trestles and girders.
 - `tunnels.gd` (span 2 in an edge; the land over them is `roof`, `crown` and `cut` in `terrain.gd`), `roads.gd` (lanes, kept in
   `scenery.road` and `scenery.roads`). The first tunnel, at Elderwick, is older and separate: `_first_depth` in `main.gd`.
@@ -39,7 +39,7 @@ before opening a game window on the player's own computer.
 - The harbour tables, town and trains: `harbour.gd`. The city and its terminus: `city.gd`; platforms that share a name are one station
   (`head` in `jobs.gd`). Little clickable scenes: `stories.gd`.
 - The mountain: `mountain.gd` (its line, land, village); `alpine.gd` moves the waterfall, cable cars and avalanches. A table marked "alpine" in
-  `land.deep` gets dark rock and lasting snow. Trains may shunt at the same time if their sidings are `APART` (in `crew.gd`).
+  `land.deep` gets dark rock and lasting snow.
 - The tidal coast: `coast.gd` (land, line, island); `tide.gd` moves the sea (`land.sea` is where it is now, `land.water` high water) and shuts the
   line while the bank is covered. Crews see it as `SEA` in `crew.gd`.
 - The airfield and the works depot: `airfield.gd` (`_fly_in` is the showground); the aeroplanes' routes and flying: `flying.gd`. Maintenance trains wait there on call
@@ -59,10 +59,9 @@ before opening a game window on the player's own computer.
   `main.gd` uses as `Stories`), `fairfolk.gd` (the crowd, drawn in five goes, who walk by `paths`). Models in `tools/fair.py`; horses, cars and chairs are one mesh
   each, drawn many at once. The switchback's rails go through the same points in `tools/fair.py` (`COASTER`) and `fairground.gd` (`SWITCHBACK`). The switchback, fountain, gong, trumpet, rowing and applause are
   recordings, cut by `tools/gardens.py` to fit what is seen; the tunes are our own, in `tools/clatter.py`; the bandmaster's beat must match its `BAR`. A trace of gravel in the land's mask (30) is a mown lawn: see `grass.gdshader`.
-- Where passenger trains go: `_bound` in `crew.gd` picks the station longest without a train; `roads_to` finds the way. `_ways` must see
-  every line within reach, or the crews never leave the first table. Measure with the whole of `_props` running.
-- Dead ends: crews keep out of track that leads only to buffers or a turntable (`nowhere` and `idle`, from `_dead_ends` in `crew.gd`) unless they are to call
-  there, or there is water or a wagon. They used to go in because it was clear, or to turn round, with their tails across the station points.
+- Where trains go: `_wants` in `crew.gd` lists what a train might do, the most pressing first (`_calls` puts first the station longest without a train). `_ways`
+  is only for what a crew can see ahead (`_met`). Measure with the whole of `_props` running.
+- Dead ends: a path may only end at buffers if there is something to do there, or nobody else rests there. The turntable road is closed to paths.
 - Clouds: `clouds.gd` (shells of fibre over the lumps in `cloud0` to `cloud2`); every out-of-doors shader reads their shadows from
   `shaders/clouds.gdshaderinc`.
 - The room the tables stand in (attic, shed, spare room; `room` in `settings.gd`): `room.gd`, `shaders/room.gdshader`, `shaders/window.gdshader`. It is
@@ -74,14 +73,12 @@ before opening a game window on the player's own computer.
 - Props (people, traffic, boats, scenes) run through `_props` in `main.gd`, 15 times a second in stop-motion. The browser renderer
   has no depth of field, so `shaders/tiltshift.gdshader` does the lens.
 - `darkroom.gd` lets you place the camera from the browser console in a debug build, for taking pictures.
-- The controller: `control.gd`. It plays the railway forward in its head (`look`) and settles which road each train takes, who waits for whom,
-  where passenger trains go and who backs out of a standoff; crews only drive. Trains may only wait for each other where there are two lines
-  between the same places (`ways_round` in `signals.gd`), never at a fork. `off` is there to measure without it: about 12-13% of the time
-  spent waiting with it, 17% before. A second line over the valley alone made that worse (21%).
-- Two trains that meet must not both back away: `sent_back` in `control.gd` lets one do it, and `turned` there says when and why each last turned.
-  The signals also know who will come back the way it went in (`returns`, `setting_back`: shunting, or the end of a line), and let nobody follow.
-- Signals: `signals.gd` works out the blocks and junctions from the plan, and gives trains the road; `crew.gd` asks it. Posts only show
-  what it has decided.
+- The dispatcher: `dispatch.gd`, from the published work on train and robot routing (prioritised planning over free time, and keeping the planned order).
+  Three rules, and every change must keep them: a path is only given if it can be run to the end together with all those given before (`_project`); each piece of
+  track keeps an order, and a train goes in when those before it have left (`order`, `authority`), so being late only makes others wait; and every path ends where
+  the train is out of the way (`_haven`). Crews ask with `give`, `better` and `make_way`, and never choose a way themselves. Trains not in the hands of a crew
+  are `walls` if they stand and `foreign` if they move.
+- Signals: `signals.gd` works out the blocks and junctions from the plan and puts up the posts, which only show what the dispatcher has decided (`cleared`).
 - Water, filling up and rescues: `water.gd` (`supply` in `main.gd`); `filler` in `vehicle.gd` is where each tank has its lid;
   `_hint` tells whoever is driving why nothing is running.
 - Diesels: oil from `fuelling.gd` (`fuel` in `water.gd`; `water` in an engine is how full it is of either), and a desk of their own in `console.gd`

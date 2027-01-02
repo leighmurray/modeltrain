@@ -509,7 +509,7 @@ func find_siding(cars: Array, near: Vector2, more := 30.0):
 		var shut: Array = ch.ends.filter(func(e): return plan.onward(e).x < 0)
 		if ch.zone >= 0 or shut.size() != 1 or ch.len < probe.length + more + 8.0 or ch.edges.any(func(e): return plan.edges[e].has("bridge")):
 			continue
-		if trains.any(func(t): return t.segs.any(func(s): return s[0] in ch.edges)) or not g._users(c, null).is_empty():
+		if trains.any(func(t): return t.segs.any(func(s): return s[0] in ch.edges)) or game.crew.dispatch.used(c):
 			continue
 		var out: Vector2i = ch.ends[0] if ch.ends[1] == shut[0] else ch.ends[1]
 		var cost := 0.3 * plan.end_pos(out).distance_to(near) - minf(ch.len, 160.0)
