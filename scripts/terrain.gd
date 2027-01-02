@@ -687,6 +687,17 @@ func pave(a: Vector2, b: Vector2, wide: float) -> void:
 			mask[k + 2] = maxi(mask[k + 2], int(235.0 * g))
 
 
+## The grass wears away where something stands and people go about: all of it (1) or so much of it.
+func wear(centre: Vector2, turn: float, box: Array, much: float) -> void:
+	var c := _cells(centre, Vector2(box[0], maxf(absf(box[1]), absf(box[2]))).length() + 2.0)
+	for j in range(c.position.y, c.end.y):
+		for i in range(c.position.x, c.end.x):
+			var q := (Vector2(X0 + i * STEP, Z0 + j * STEP) - centre).rotated(turn)
+			var out := Vector2(maxf(absf(q.x) - box[0], 0.0), maxf(maxf(box[1] - q.y, q.y - box[2]), 0.0)).length()
+			var k := (j * W + i) * 4
+			mask[k] = mini(mask[k], int(255.0 * (1.0 - much * (1.0 - smoothstep(0.1, 1.3, out)))))
+
+
 ## Dig a pit for a turntable, or fill it in again.
 func sink(centre: Vector2, on: bool) -> void:
 	var c := _cells(centre, 17.0)

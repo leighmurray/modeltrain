@@ -10,6 +10,11 @@ const CAST := {
 	"summit_cross": [Vector3(0, 1.6, 0), 3.2], "castle": [Vector3(0, 5.0, 0), 7.5], "refuge_box": [Vector3(0, 4.6, 0), 2.6], "seal": [Vector3(0, 0.4, 0), 1.5], "balloon": [Vector3(0, 9.0, 0), 6.0], "workshop": [Vector3(0, 1.4, 0), 4.5], "autogiro": [Vector3(0, 2.2, 0), 4.0], "rapide": [Vector3(0, 2.0, 0), 5.5], "tiger_moth": [Vector3(0, 1.8, 0), 4.0], "alpine_church": [Vector3(-1.5, 5.5, 0), 5.0], "mountain_hut": [Vector3(0, 2.4, 0), 3.6], "buoy": [Vector3(0, 0.8, 0), 1.5],
 	"faller": [Vector3(0, 2.0, 0), 3.4], "cookhouse": [Vector3(0, 2.2, 1.0), 4.0], "sawmill": [Vector3(-1, 5.0, 1.0), 9.0], "bear": [Vector3(0, 1.1, 0), 1.9],
 	"fuel_point": [Vector3(0, 1.6, -1.8), 3.2],
+	"field_gate": [Vector3(0, 0.8, 0), 1.9], "swing": [Vector3(0, 1.2, 0), 1.7], "children": [Vector3(0, 0.7, 0), 1.6], "dog_walker": [Vector3(0.3, 0.9, 0), 1.5],
+	"gardener": [Vector3(0.1, 0.9, 0), 1.4], "hens": [Vector3(0, 0.3, 0), 1.3], "henhouse": [Vector3(0, 1.1, 0.5), 2.2], "beehives": [Vector3(0, 0.8, 0), 1.9], "village_pump": [Vector3(0, 1.1, 0), 1.3],
+	"garage": [Vector3(0, 2.0, 3.5), 4.2], "forge": [Vector3(0, 1.8, 2.0), 4.0], "school": [Vector3(0, 3.0, 1.0), 5.0], "cinema": [Vector3(0, 4.2, 4.0), 5.0], "windmill": [Vector3(0, 8.0, 0), 6.0],
+	"fire_station": [Vector3(0, 2.8, 3.0), 4.6], "tractor": [Vector3(0.2, 1.1, 0), 1.9], "steam_roller": [Vector3(0, 1.6, 0), 2.7], "horse_and_cart": [Vector3(-0.8, 1.1, 0), 2.6],
+	"footbridge": [Vector3(0, 6.8, 5.4), 4.5], "coal_stage": [Vector3(0, 2.6, -2.0), 4.2],
 	"caban": [Vector3(0, 2.2, 0), 3.6], "crusher": [Vector3(-2, 8.0, -5.0), 9.0],
 	"terminus": [Vector3(0, 14.0, 4.5), 9.0], "bandstand": [Vector3(0, 2.2, 0), 3.4], "phone_box": [Vector3(0, 1.3, 0), 1.3], "scarecrow": [Vector3(0, 1.3, 0), 1.5],
 }
@@ -1016,3 +1021,629 @@ func _set_mill(a: Dictionary) -> void:
 
 func _run_mill(a: Dictionary, _delta: float) -> void:
 	a.wheel.rotation.z = a.time * 0.5
+
+
+# --- in the country ---------------------------------------------------------
+
+func _part(a: Dictionary, name: String) -> Node3D:
+	return a.node.find_child(name + "*", true, false)
+
+
+func _clink(a: Dictionary, ids: Array, db: float, pitch: float, at: Vector3) -> void:
+	_sound(a, ids[randi() % ids.size()], db, pitch * randf_range(0.96, 1.04), at)
+
+
+## How far along something is that goes there, stays a while and comes back: 0, up to 1, and 0 again.
+static func _there(t: float, go: float, stay: float, back: float) -> float:
+	return smoothstep(0.0, go, t) * (1.0 - smoothstep(go + stay, go + stay + back, t)) if t >= 0.0 else 0.0
+
+
+func _over(a: Dictionary, secs: float) -> void:
+	if a.t > secs:
+		a.t = -1.0
+
+
+func _set_field_gate(a: Dictionary) -> void:
+	a.gate = _part(a, "Gate")
+
+
+func _click_field_gate(a: Dictionary) -> void:
+	_sound(a, "creak", 0.0, 1.0, Vector3(-1.7, 1, 0))
+	_after(a, 5.0, func(): _sound(a, "creak", -2.0, 1.12, Vector3(-1.7, 1, 0)))
+	_after(a, 6.9, func(): _sound(a, "plank_0", -4.0, 1.5, Vector3(1.8, 1, 0)))
+
+
+func _run_field_gate(a: Dictionary, _delta: float) -> void:
+	a.gate.rotation.y = 1.45 * _there(a.t, 1.8, 3.0, 2.1)
+	_over(a, 7.2)
+
+
+func _set_swing(a: Dictionary) -> void:
+	a.seat = _part(a, "Seat")
+	a.high = 0.16
+
+
+func _click_swing(a: Dictionary) -> void:
+	for k in 8:
+		_after(a, 0.4 + k * 1.42, func(): _sound(a, "creak", -9.0, 1.5 + 0.1 * (k % 2), Vector3(0, 2.5, 0)))
+
+
+func _run_swing(a: Dictionary, delta: float) -> void:
+	a.high = move_toward(a.high, 0.85 if a.t >= 0.0 and a.t < 8.5 else 0.16, delta * 0.16)
+	a.seat.rotation.x = a.high * sin(a.time * TAU / 2.84)
+	_over(a, 13.0)
+
+
+func _set_children(a: Dictionary) -> void:
+	for k in ["Boy", "Girl", "Friend", "Ball", "Rope"]:
+		a[k] = _part(a, k)
+	a.girl = a.Girl.position
+	a.rope = a.Rope.position
+
+
+func _click_children(a: Dictionary) -> void:
+	_sound(a, "ball", 0.0, 0.8)
+	for k in 3:
+		_after(a, 2.1 + 0.5 * k, func(): _sound(a, "ball", -4.0 - 4.0 * k, 1.0 + 0.1 * k))
+
+
+## The boys kick the ball to and fro, and the girl skips.
+func _run_children(a: Dictionary, _delta: float) -> void:
+	var from := Vector3(-0.72, 0.11, -0.25)
+	var to := Vector3(-0.1, 0.11, 0.55)
+	var u := fposmod(a.time / 1.5, 2.0)
+	var w := clampf((u if u < 1.0 else u - 1.0) * 1.6, 0.0, 1.0)
+	var at: Vector3 = (from.lerp(to, w) if u < 1.0 else to.lerp(from, w)) + Vector3.UP * 0.25 * sin(w * PI)
+	if a.t >= 0.0:                            # one goes up, and up
+		var v: float = clampf(a.t / 2.1, 0.0, 1.0)
+		at = from.lerp(to, v) + Vector3.UP * 5.5 * 4.0 * v * (1.0 - v)
+		if a.t > 2.1:
+			at = to + Vector3.UP * 0.5 * absf(sin((a.t - 2.1) * TAU)) * clampf(3.6 - a.t, 0.0, 1.0)
+	a.Ball.position = at
+	a.Boy.rotation.z = 0.12 * maxf(0.0, sin(u * PI))
+	a.Friend.rotation.z = -0.12 * minf(0.0, sin(u * PI))
+	for k in [a.Boy, a.Friend]:
+		k.rotation.y = atan2(k.position.z - at.z, at.x - k.position.x)
+	var turn: float = a.time * TAU * 1.15
+	a.Rope.rotation.z = -turn
+	a.Girl.position = a.girl + Vector3.UP * maxf(0.0, cos(turn)) * 0.17
+	_over(a, 4.0)
+
+
+func _set_dog_walker(a: Dictionary) -> void:
+	a.walker = _part(a, "Walker")
+	a.dog = _part(a, "Dog")
+	a.stick = _part(a, "Stick")
+	a.home = a.dog.position
+	a.hand = a.stick.position
+
+
+func _click_dog_walker(a: Dictionary) -> void:
+	_sound(a, "card_0", -3.0, 1.5)
+	_after(a, 1.1, func(): _sound(a, "card_0", -8.0, 1.0, Vector3(7, 0, 1)))
+
+
+## The stick is thrown, and the dog fetches it.
+func _run_dog_walker(a: Dictionary, _delta: float) -> void:
+	var goal := Vector3(7.2, 0.0, 1.4)
+	var fly: float = clampf((a.t - 0.25) / 0.9, 0.0, 1.0)
+	var out: float = smoothstep(0.6, 2.9, a.t)
+	var back: float = smoothstep(3.5, 6.3, a.t)
+	var at: Vector3 = a.home.lerp(goal, out - back) if a.t >= 0.0 else a.home
+	var running: bool = a.t > 0.6 and a.t < 2.9 or a.t > 3.5 and a.t < 6.3
+	at.y = _level(a, at) + (0.14 * absf(sin(a.t * 11.0)) if running else 0.0)
+	a.dog.position = at
+	a.dog.rotation.y = -(goal - a.home).signed_angle_to(Vector3.RIGHT, Vector3.UP) + (PI if a.t > 3.3 and a.t < 6.5 else 0.0)
+	if a.t < 0.0:
+		a.dog.rotation.y = 0.25 * sin(a.time * 0.7)
+	a.dog.rotation.z = 0.16 * sin(a.t * 11.0) if running else 0.0
+	a.walker.rotation.z = -0.14 * sin(clampf(a.t / 0.5, 0.0, 1.0) * PI) if a.t >= 0.0 else 0.0
+	if a.t < 0.25 or a.t > 6.3:
+		a.stick.position = a.hand
+		a.stick.rotation = Vector3.ZERO
+	elif a.t < 3.2:
+		var end := goal + Vector3.UP * (_level(a, goal) + 0.05)
+		a.stick.position = a.hand.lerp(end, fly) + Vector3.UP * 2.6 * 4.0 * fly * (1.0 - fly)
+		a.stick.rotation = Vector3(0, 0, fly * 15.0)
+	else:                                     # in the dog's mouth
+		a.stick.position = at + Vector3(-0.55, 0.62, 0) * (1.0 if back < 1.0 else 0.0)
+		a.stick.rotation = Vector3(0, PI / 2.0, 0)
+	_over(a, 6.6)
+
+
+## How much higher the ground is at a place beside something than where that stands.
+func _level(a: Dictionary, at: Vector3) -> float:
+	var p: Vector3 = a.node.to_global(Vector3(at.x, 0, at.z))
+	return game.land.at(p.x, p.z) - a.node.global_position.y
+
+
+func _set_gardener(a: Dictionary) -> void:
+	a.top = _part(a, "Digger")
+
+
+func _click_gardener(a: Dictionary) -> void:
+	for k in 4:
+		_after(a, 0.4 + k * 1.6, func(): _clink(a, ["spade_0", "spade_1"], -6.0, 1.15, Vector3(0.7, 0, 0)))
+
+
+func _run_gardener(a: Dictionary, _delta: float) -> void:
+	var pace := 1.6 if a.t >= 0.0 else 4.2
+	var u: float = fposmod((a.t if a.t >= 0.0 else a.time) / pace, 1.0)
+	a.top.rotation.z = -0.12 * sin(u * PI) ** 2 + 0.42 * smoothstep(0.45, 0.7, u) * (1.0 - smoothstep(0.8, 1.0, u))
+	a.top.rotation.y = 0.5 * smoothstep(0.55, 0.75, u) * (1.0 - smoothstep(0.85, 1.0, u))
+	_over(a, 6.4)
+
+
+func _fowls(a: Dictionary, corn: Vector3) -> void:
+	a.corn = corn
+	a.birds = []
+	for n in a.node.find_children("Hen*", "MeshInstance3D", true, false):
+		a.birds.append([n, n.get_child(0), n.position, randf() * 7.0])
+
+
+func _set_hens(a: Dictionary) -> void:
+	_fowls(a, Vector3(0, 0, 0))
+
+
+func _click_hens(a: Dictionary) -> void:
+	_sound(a, "hens")
+
+
+## Hens peck about, a little here and a little there. When there is corn they all come running.
+func _run_hens(a: Dictionary, delta: float) -> void:
+	for k in a.birds.size():
+		var b: Array = a.birds[k]
+		var n: Node3D = b[0]
+		var goal: Vector3 = b[2] + Vector3(sin(floorf((a.time + b[3]) / 4.0) * 2.1 + k), 0, cos(floorf((a.time + b[3]) / 4.0) * 1.7 + k)) * 0.35
+		if a.t >= 0.0 and a.t < 5.5:
+			goal = a.corn + Vector3.RIGHT.rotated(Vector3.UP, TAU * k / a.birds.size() + 0.4) * 0.3
+		var go := goal - n.position
+		go.y = 0.0
+		if go.length() > 0.05:
+			var step: float = minf(go.length(), delta * (2.6 if a.t >= 0.0 else 0.35))
+			n.position += go.normalized() * step
+			n.rotation.y = lerp_angle(n.rotation.y, atan2(-go.z, go.x), minf(1.0, delta * 9.0))
+		n.position.y = _level(a, n.position) if a.kind == "hens" else 0.0
+		var peck: float = maxf(0.0, sin(a.time * (9.0 if a.t >= 0.0 else 3.1) + b[3] * 3.0))
+		b[1].rotation.z = -1.5 * peck if go.length() < 0.1 and (a.t >= 0.0 or sin(a.time * 0.6 + b[3]) > -0.2) else 0.0
+	_over(a, 7.0)
+
+
+func _set_henhouse(a: Dictionary) -> void:
+	_fowls(a, Vector3(0.1, 0, 1.8))
+
+
+func _click_henhouse(a: Dictionary) -> void:
+	_sound(a, "hens")
+
+
+func _run_henhouse(a: Dictionary, delta: float) -> void:
+	_run_hens(a, delta)
+
+
+func _set_beehives(a: Dictionary) -> void:
+	a.bees = []
+	for k in 26:
+		game._box(a.node, Vector3.ZERO, Vector3(0.028, 0.02, 0.02), "Black" if k % 2 else "FruitOrange")
+		a.bees.append(a.node.get_child(-1))
+		a.bees[k].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _click_beehives(a: Dictionary) -> void:
+	_sound(a, "bees")
+
+
+## A few come and go at the doors. Knock, and they all come out to see.
+func _run_beehives(a: Dictionary, _delta: float) -> void:
+	var out: float = _there(a.t, 1.0, 3.6, 2.2)
+	for k in a.bees.size():
+		var door := Vector3(-1.35 + 1.35 * (k % 3), 0.32, 0.45 if k % 3 != 1 else 0.6)
+		var u: float = a.time * (0.9 + 0.05 * k) + k * 1.7
+		var wide := 0.25 + 1.2 * out
+		var ring := Vector3(sin(u * 2.3) * wide, 0.5 + 0.35 * sin(u * 3.1) + 1.1 * out * (0.5 + 0.5 * sin(u)), 0.45 + cos(u * 1.9) * wide * 0.8)
+		var busy: float = out if k > 5 else maxf(out, 0.5 - 0.5 * cos(u * 0.8))
+		a.bees[k].visible = busy > 0.04
+		a.bees[k].position = door + ring * busy
+	_over(a, 7.0)
+
+
+# --- in the village -----------------------------------------------------------
+
+func _set_village_pump(a: Dictionary) -> void:
+	a.handle = _part(a, "Handle")
+	a.woman = game._put("figure2", Vector3(1.2, 0.0, -0.15), PI, a.node)
+	game._box(a.node, Vector3.ZERO, Vector3(0.07, 1.0, 0.07), "White")
+	a.water = a.node.get_child(-1)
+	a.water.visible = false
+
+
+func _click_village_pump(a: Dictionary) -> void:
+	for k in 5:
+		_after(a, 0.1 + k * 1.3, func(): _sound(a, "pump_stroke", 0.0, randf_range(0.95, 1.05), Vector3(0, 1, 0)))
+
+
+func _run_village_pump(a: Dictionary, _delta: float) -> void:
+	var on: bool = a.t >= 0.0 and a.t < 6.6
+	var u: float = fposmod(a.t / 1.3, 1.0) if on else 0.0
+	a.handle.rotation.z = 0.95 * sin(u * PI)
+	a.woman.rotation.x = 0.0
+	a.woman.rotation.z = -0.10 * sin(u * PI)
+	a.water.visible = on and u > 0.3 and u < 0.95
+	_stretch(a.water, Vector3(0, 1.12, 0.33), 0.74)
+	_over(a, 7.0)
+
+
+func _set_garage(a: Dictionary) -> void:
+	a.man = _part(a, "Man")
+	a.petrol = [_part(a, "Petrol0"), _part(a, "Petrol1")]
+
+
+func _click_garage(a: Dictionary) -> void:
+	for k in 4:
+		_after(a, 1.4 + k * 1.1, func(): _sound(a, "barrow", -6.0, 1.7, Vector3(1.1, 1.2, 5.6)))
+		_after(a, 6.2 + k * 1.3, func(): _sound(a, "fire_bell", -10.0, 1.9, Vector3(1.1, 2.0, 5.6)))
+
+
+## He goes to the pump, winds the petrol up into the globe, and lets it out again a gallon at a time.
+func _run_garage(a: Dictionary, _delta: float) -> void:
+	var to: float = _there(a.t, 1.2, 10.4, 1.2)
+	a.man.position.x = -0.2 + 0.72 * to
+	a.man.rotation.y = 0.0 if a.t < 11.6 else PI
+	a.man.rotation.x = 0.0
+	a.man.rotation.z = (-0.09 * sin(a.t * 6.0) if a.t > 1.3 and a.t < 5.8 else 0.02 * sin(a.time))
+	var full := 1.0
+	if a.t >= 0.0:
+		full = lerpf(0.12, 1.0, smoothstep(1.3, 5.8, a.t)) if a.t < 6.0 else 1.0
+		for k in 4:
+			full -= 0.22 * smoothstep(6.2 + k * 1.3, 7.1 + k * 1.3, a.t)
+		full = lerpf(full, 1.0, smoothstep(12.0, 13.2, a.t))
+	a.petrol[1].scale.y = maxf(full, 0.05)
+	_over(a, 13.5)
+
+
+func _set_forge(a: Dictionary) -> void:
+	a.smith = _part(a, "Smith")
+	a.arm = _part(a, "Hammer")
+	a.sparks = []
+	for k in 16:
+		game._box(a.node, Vector3.ZERO, Vector3(0.05, 0.03, 0.03), "Lamp")
+		var s: Node3D = a.node.get_child(-1)
+		s.visible = false
+		s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		a.sparks.append([s, Vector3.ZERO])
+	a.fire = OmniLight3D.new()
+	a.fire.light_color = Color(1.0, 0.55, 0.2)
+	a.fire.omni_range = 5.0
+	a.fire.position = Vector3(0, 1.2, 3.2)
+	a.node.add_child(a.fire)
+
+
+const BLOWS := [0.5, 1.05, 1.6, 2.15, 2.7, 4.0, 4.55, 5.1, 5.65, 6.2, 6.5, 6.8]
+
+func _click_forge(a: Dictionary) -> void:
+	for at in BLOWS:
+		_after(a, at, func():
+			_clink(a, ["anvil_0", "anvil_1", "anvil_2"], 0.0 if at < 6.3 else -7.0, 1.0, Vector3(0, 1, 4.3))
+			for s in a.sparks:
+				s[1] = Vector3(randf_range(-2.2, 2.2), randf_range(0.8, 3.2), randf_range(-1.6, 2.2)))
+
+
+## The smith strikes, the iron sings, and sparks fly off it.
+func _run_forge(a: Dictionary, delta: float) -> void:
+	var lift := 0.25 + 0.06 * sin(a.time * 1.4)
+	var since := 9.0
+	if a.t >= 0.0:
+		for at in BLOWS:
+			var d: float = a.t - at
+			if d < 0.0 and d > -0.5:
+				lift = 1.75 * sin(clampf(-d / 0.5, 0.0, 1.0) * PI) ** 0.6
+				break
+			elif d >= 0.0:
+				since = d
+				lift = -0.05
+	a.arm.rotation.z = lift
+	a.smith.rotation.z = -0.08 * (1.0 - clampf(lift, 0.0, 1.0)) if a.t >= 0.0 else 0.0
+	for s in a.sparks:
+		s[0].visible = since < 0.45
+		s[0].position = Vector3(0.05, 1.05, 4.3) + s[1] * since + Vector3.DOWN * 7.0 * since * since
+	a.fire.light_energy = 1.2 + 0.25 * sin(a.time * 11.0) + 0.2 * sin(a.time * 17.3) + (0.9 if a.t >= 0.0 else 0.0)
+	_over(a, 7.6)
+
+
+func _set_school(a: Dictionary) -> void:
+	a.bell = _part(a, "Bell")
+	a.pupils = []
+	for k in 8:
+		var n: Node3D = game._put("pupil%d" % (k % 2), Vector3.ZERO, 0.0, a.node)
+		n.visible = false
+		a.pupils.append(n)
+
+
+func _click_school(a: Dictionary) -> void:
+	for k in 9:
+		_after(a, 0.2 + k * 0.62, func(): _sound(a, "school_bell", 0.0 if k < 8 else -5.0, 1.0 if k % 2 == 0 else 0.985, Vector3(-3.1, 6, 0)))
+	for k in 30:
+		_after(a, 2.6 + k * 0.42, func(): _sound(a, "tread", -16.0, randf_range(1.5, 2.0), Vector3(0, 0, 4)))
+
+
+## Playtime: the bell is rung, and they all run out, round the yard and in again.
+func _run_school(a: Dictionary, _delta: float) -> void:
+	a.bell.rotation.x = 0.7 * sin(a.t * TAU / 1.24) * (1.0 - smoothstep(5.0, 6.4, a.t)) if a.t >= 0.0 else 0.0
+	const PATH := [Vector2(-1.55, 2.9), Vector2(-1.55, 3.8), Vector2(1.5, 4.0), Vector2(4.3, 4.3), Vector2(3.8, 5.2), Vector2(0.0, 5.3), Vector2(-4.0, 5.2), Vector2(-4.4, 3.6), Vector2(-3.0, 3.1), Vector2(0.5, 4.6), Vector2(3.4, 4.9), Vector2(-0.6, 4.7), Vector2(-1.55, 3.8), Vector2(-1.55, 2.9)]
+	for k in a.pupils.size():
+		var u: float = (a.t - 2.4 - k * 0.45) / 0.95
+		var n: Node3D = a.pupils[k]
+		n.visible = a.t >= 0.0 and u > 0.0 and u < PATH.size() - 1.0
+		if not n.visible:
+			continue
+		var i := int(u)
+		var p: Vector2 = PATH[i].lerp(PATH[i + 1], u - i)
+		var h: Vector2 = (PATH[i + 1] - PATH[i]).normalized()
+		var side: float = (0.22 if k % 2 else -0.22) * minf(1.0, minf(u, PATH.size() - 1.0 - u))
+		n.position = Vector3(p.x - h.y * side, 0.06 + 0.1 * absf(sin(a.t * 10.0 + k)), p.y + h.x * side)
+		n.rotation = Vector3(0, -h.angle(), 0.1 * sin(a.t * 10.0 + k))
+	_over(a, 19.0)
+
+
+func _set_cinema(a: Dictionary) -> void:
+	a.bulbs = [_part(a, "Bulbs0"), _part(a, "Bulbs1"), _part(a, "Bulbs2")]
+	a.show = SpotLight3D.new()
+	a.show.position = Vector3(0, 1.6, 4.7)
+	a.show.rotation = Vector3(-0.25, PI, 0)
+	a.show.spot_range = 9.0
+	a.show.spot_angle = 50.0
+	a.show.light_color = Color(0.75, 0.85, 1.0)
+	a.show.light_energy = 0.0
+	a.node.add_child(a.show)
+
+
+func _click_cinema(a: Dictionary) -> void:
+	_sound(a, "projector", 0.0, 1.0, Vector3(0, 3, 4))
+	_after(a, 7.0, func(): _sound(a, "projector", -2.0, 1.0, Vector3(0, 3, 4)))
+
+
+## The bulbs run round the canopy. When a film is on, its light flickers out through the doors.
+func _run_cinema(a: Dictionary, _delta: float) -> void:
+	var lit := int(a.time * (7.0 if a.t >= 0.0 else 2.0)) % 3
+	for k in 3:
+		a.bulbs[k].scale = Vector3.ONE * (1.0 if k == lit else 0.995)
+		a.bulbs[k].transparency = 0.0 if k == lit else 0.72
+	var on: float = _there(a.t, 0.8, 11.5, 1.2)
+	a.show.light_energy = on * (3.2 + 2.2 * sin(a.time * 9.0) * sin(a.time * 3.7) + 1.1 * sin(a.time * 23.0))
+	_over(a, 14.0)
+
+
+func _set_windmill(a: Dictionary) -> void:
+	a.sails = _part(a, "Sails")
+	a.fan = _part(a, "Fan")
+	a.sack = game._put("sack", Vector3(0, 0, 3.35), 0.0, a.node)
+	a.sack.visible = false
+	a.chain = _rope(a.node, 0.04)
+	a.chain.visible = false
+	a.spin = randf() * TAU
+	a.pace = 0.5
+
+
+func _click_windmill(a: Dictionary) -> void:
+	_sound(a, "mill_stones", 0.0, 1.0, Vector3(0, 3, 0))
+	_after(a, 7.0, func(): _sound(a, "mill_stones", -1.0, 0.97, Vector3(0, 3, 0)))
+	_after(a, 11.8, func(): _sound(a, "plank_1", -5.0, 0.9, Vector3(0, 3.4, 3)))
+
+
+## The sails go round with the wind. Clicked, they are let out, and hoist three sacks up to the stage.
+func _run_windmill(a: Dictionary, delta: float) -> void:
+	a.pace = move_toward(a.pace, 1.7 if a.t >= 0.0 and a.t < 12.0 else 0.5, delta * 0.45)
+	a.spin += a.pace * delta
+	a.sails.rotation.z = -a.spin
+	a.fan.rotation.x = a.time * 0.4
+	var u: float = a.t / 4.0
+	a.sack.visible = a.t >= 0.0 and u < 3.0
+	a.chain.visible = a.sack.visible
+	if a.sack.visible:
+		var y: float = 0.75 + 3.6 * smoothstep(0.15, 0.85, fposmod(u, 1.0))
+		a.sack.position = Vector3(0.06 * sin(a.time * 2.0), y, 3.72)
+		_stretch(a.chain, Vector3(0.0, 11.9, 3.72), 11.9 - y)
+	_over(a, 14.5)
+
+
+func _set_fire_station(a: Dictionary) -> void:
+	a.doors = [_part(a, "Door0"), _part(a, "Door1")]
+	a.bell = _part(a, "Bell")
+	a.engine = _part(a, "Engine")
+
+
+func _click_fire_station(a: Dictionary) -> void:
+	for k in 26:
+		_after(a, 0.1 + k * 0.17, func(): _sound(a, "fire_bell", -3.0, 1.0, Vector3(0, 3.6, 4.5)))
+	_after(a, 2.2, func(): _sound(a, "old_engine", 0.0, 1.25, Vector3(-1.9, 1, 3)))
+	for at in [1.0, 14.6]:
+		_after(a, at, func(): _sound(a, "creak", -7.0, 0.8, Vector3(-2, 2, 4)))
+	for k in 12:
+		_after(a, 5.4 + k * 0.25, func(): _sound(a, "fire_bell", -9.0, 1.5, Vector3(-1.6, 1.6, 6)))
+
+
+## The alarm: the doors fly open and the engine stands ready on the apron, its own bell going, until word comes that it was nothing.
+func _run_fire_station(a: Dictionary, _delta: float) -> void:
+	a.bell.rotation.x = 0.35 * sin(a.t * 37.0) if a.t >= 0.0 and a.t < 4.5 else 0.0
+	var open: float = _there(a.t, 1.9, 12.4, 1.6) if a.t >= 0.0 else 0.0
+	a.doors[0].rotation.y = -1.9 * open
+	a.doors[1].rotation.y = 1.9 * open
+	a.engine.position.z = 4.4 * _there(a.t - 3.2, 2.2, 4.0, 3.4)
+	a.engine.position.y = 0.012 * sin(a.t * 40.0) if a.t > 2.2 and a.t < 12.8 else 0.0
+	_over(a, 16.5)
+
+
+# --- on wheels ----------------------------------------------------------------------
+
+func _wheels(a: Dictionary, parts: Array) -> void:
+	a.wheels = []
+	for row in parts:
+		var n := _part(a, row[0])
+		if n:
+			a.wheels.append([n, row[1]])
+	a.parts = []
+	for n in a.node.get_children():
+		a.parts.append([n, n.position])
+	a.gone = 0.0
+
+
+## Move the whole of it along by itself, leaving its place where it is, and turn the wheels to match.
+func _roll(a: Dictionary, x: float) -> void:
+	a.gone = x
+	var fore := _level(a, Vector3(x + 1.2, 0, 0))
+	var aft := _level(a, Vector3(x - 1.2, 0, 0))
+	var tilt := atan2(fore - aft, 2.4)
+	var b := Basis(Vector3.BACK, tilt)
+	for row in a.parts:
+		row[0].position = b * row[1] + Vector3(x, (fore + aft) / 2.0, 0)
+		row[0].rotation.z = tilt
+	for w in a.wheels:
+		w[0].rotation.z = tilt - x / w[1]
+
+
+## How far it can go forward before something stands in the way.
+func _room_ahead(a: Dictionary, half: float, most: float) -> float:
+	var mine: Dictionary = a.item
+	var far := 0.0
+	while far < most:
+		var p: Vector3 = a.node.to_global(Vector3(half + far + 0.6, 0, 0))
+		var at := Vector2(p.x, p.z)
+		var id: int = game.scenery.under(at, 0.5)
+		if id >= 0 and id != mine.id or not game.land.on_board(at, 1.0) or not game.plan.nearest(at, 2.8).is_empty() or absf(game.land.at(at.x, at.y) - a.node.global_position.y) > 1.6:
+			break
+		far += 0.5
+	return far
+
+
+func _set_tractor(a: Dictionary) -> void:
+	_wheels(a, [["Wheel0", 0.74], ["Wheel1", 0.74], ["Steer0", 0.42], ["Steer1", 0.42]])
+	a.far = 0.0
+
+
+func _click_tractor(a: Dictionary) -> void:
+	a.far = _room_ahead(a, 1.8, 9.0)
+	_sound(a, "old_engine", 0.0, 1.0, Vector3(0.9, 1, 0))
+
+
+## He takes it down the field and back again.
+func _run_tractor(a: Dictionary, _delta: float) -> void:
+	if a.t >= 0.0:
+		_roll(a, a.far * _there(a.t - 1.4, 3.4, 0.6, 3.4))
+		if fposmod(a.t, 0.16) < 0.07 and a.t < 9.3:
+			var p := Vector3(0.9 + a.gone, 2.3, -0.1)
+			game.plume.puff(a.node.to_global(p), Vector3(randf_range(-0.2, 0.2), 1.6, randf_range(-0.2, 0.2)), 0.8, 0.07, 0.35, 0.5, 0.35, 0.3)
+	if a.t > 9.6:
+		_roll(a, 0.0)
+		a.t = -1.0
+
+
+func _set_steam_roller(a: Dictionary) -> void:
+	_wheels(a, [["Wheel0", 0.86], ["Wheel1", 0.86], ["Steer0", 0.6]])
+	a.fly = _part(a, "Flywheel")
+	a.turned = 0.0
+	a.far = 0.0
+
+
+func _click_steam_roller(a: Dictionary) -> void:
+	a.far = _room_ahead(a, 2.6, 7.0)
+	_sound(a, "roller", 0.0, 1.0)
+	_after(a, 8.6, func(): _sound(a, "roller", 0.0, 0.97))
+
+
+## Up the road and down it, twice, until it is flat.
+func _run_steam_roller(a: Dictionary, delta: float) -> void:
+	if a.t >= 0.0:
+		_roll(a, a.far * (0.5 - 0.5 * cos(clampf(a.t / 17.2, 0.0, 1.0) * TAU * 2.0)))
+		a.turned += delta * 9.0 * sin(clampf(a.t / 17.2, 0.0, 1.0) * TAU * 2.0)
+		if fposmod(a.t, 0.42) < 0.07:
+			game.plume.puff(a.node.to_global(Vector3(1.5 + a.gone, 3.1, 0)), Vector3(randf_range(-0.2, 0.2), 2.4, randf_range(-0.2, 0.2)), 2.0, 0.16, 0.7, 0.4, 0.6, 0.6)
+	a.fly.rotation.z = a.turned
+	if a.t > 17.4:
+		_roll(a, 0.0)
+		a.t = -1.0
+
+
+func _set_horse_and_cart(a: Dictionary) -> void:
+	a.bed = _part(a, "Bed")
+	a.roots = _part(a, "Roots")
+	a.heap = _part(a, "Heap")
+	a.man = _part(a, "Carter")
+	a.body = _part(a, "Body")
+	a.home = a.man.position
+	a.heap.visible = false
+
+
+func _click_horse_and_cart(a: Dictionary) -> void:
+	_sound(a, "creak", -4.0, 0.7, Vector3(-2, 1, 0))
+	_after(a, 1.7, func(): _sound(a, "stone_pour", -5.0, 0.62, Vector3(-3.6, 0, 0)))
+	for k in 3:
+		_after(a, 0.6 + k * 0.5, func(): _sound(a, "hoof", -5.0, randf_range(0.9, 1.1), Vector3(0.8, 0, 0)))
+	_after(a, 5.6, func(): _sound(a, "plank_0", -3.0, 0.8, Vector3(-2, 1, 0)))
+	for k in 7:
+		_after(a, 8.6 + k * 1.5, func(): _clink(a, ["spade_0", "spade_1"], -7.0, 1.0, Vector3(-3.6, 0, 0)))
+
+
+## The cart is tipped, and the roots tumble out. Then he has to shovel them all in again.
+func _run_horse_and_cart(a: Dictionary, _delta: float) -> void:
+	var tip: float = smoothstep(0.1, 1.9, a.t) * (1.0 - smoothstep(4.2, 5.6, a.t)) if a.t >= 0.0 else 0.0
+	a.bed.rotation.z = 0.95 * tip
+	var out: float = smoothstep(1.4, 2.9, a.t) if a.t >= 0.0 else 0.0
+	var back: float = smoothstep(8.4, 19.0, a.t) if a.t >= 0.0 else 0.0
+	a.roots.visible = out < 0.98 or back > 0.03
+	a.roots.position = Vector3(-1.9 * out if back <= 0.03 else 0.0, 0.11, 0)
+	a.roots.scale = Vector3(1, 1.0 - 0.7 * out, 1) if back <= 0.03 else Vector3(1, maxf(back, 0.1), 1)
+	a.heap.visible = out > 0.25 and back < 0.97
+	a.heap.scale = Vector3.ONE * maxf(smoothstep(0.2, 1.0, out) * pow(1.0 - back, 0.5), 0.05)
+	a.body.rotation.y = 0.02 * sin(a.time * 0.8)
+	var work: float = smoothstep(6.4, 8.0, a.t) * (1.0 - smoothstep(19.4, 21.0, a.t)) if a.t >= 0.0 else 0.0
+	a.man.position = a.home.lerp(Vector3(-3.3, 0, 1.15), work) + Vector3.BACK * 0.5 * sin(work * PI)
+	a.man.rotation.y = lerp_angle(0.0, PI / 2.0 + 0.35, smoothstep(0.9, 1.0, work)) if work > 0.9 or work == 0.0 else (PI if a.t < 10.0 else 0.0)
+	a.man.rotation.z = -0.3 * maxf(0.0, sin((a.t - 8.3) * TAU / 1.5)) if work > 0.99 else 0.0
+	_over(a, 21.4)
+
+
+# --- about the railway ----------------------------------------------------------------
+
+func _set_footbridge(a: Dictionary) -> void:
+	a.man = game._put("figure1", Vector3.ZERO, 0.0, a.node)
+	a.man.visible = false
+
+
+func _click_footbridge(a: Dictionary) -> void:
+	for k in 34:
+		_after(a, 0.5 + k * 0.52, func(): _sound(a, "tread", -9.0, randf_range(0.9, 1.1), Vector3(0, 6, 5)))
+
+
+## Somebody comes up the steps, over the line, and down the other side.
+func _run_footbridge(a: Dictionary, _delta: float) -> void:
+	const WAY := [Vector3(9.6, 0, -0.2), Vector3(5.5, 3.3, -0.2), Vector3(4.6, 3.3, -0.2), Vector3(0.5, 6.35, -0.2), Vector3(0.0, 6.35, 0.3), Vector3(0.0, 6.35, 10.5), Vector3(0.5, 6.35, 11.0), Vector3(4.6, 3.3, 11.0), Vector3(5.5, 3.3, 11.0), Vector3(9.6, 0, 11.0)]
+	a.man.visible = a.t >= 0.0
+	if a.t < 0.0:
+		return
+	var gone: float = a.t * 1.75
+	for k in WAY.size() - 1:
+		var l: float = WAY[k].distance_to(WAY[k + 1])
+		if gone <= l:
+			var h: Vector3 = WAY[k + 1] - WAY[k]
+			a.man.position = WAY[k] + h * gone / l + Vector3.UP * 0.05 * absf(sin(a.t * 6.0))
+			a.man.rotation.y = atan2(-h.z, h.x)
+			return
+		gone -= l
+	a.t = -1.0
+	a.man.visible = false
+
+
+func _set_coal_stage(a: Dictionary) -> void:
+	a.jib = _part(a, "Jib")
+
+
+func _click_coal_stage(a: Dictionary) -> void:
+	_sound(a, "creak", -4.0, 0.75, Vector3(3.4, 4, -1.9))
+	_after(a, 3.0, func(): _sound(a, "coal", -3.0, 1.0, Vector3(2.5, 3, 1)))
+	_after(a, 6.0, func(): _sound(a, "creak", -5.0, 0.8, Vector3(3.4, 4, -1.9)))
+
+
+## A tub is swung out over the line and back. It stays in on its own side while a train is going by.
+func _run_coal_stage(a: Dictionary, _delta: float) -> void:
+	a.jib.rotation.y = lerpf(-1.9, 0.25, _there(a.t, 2.8, 2.4, 2.8))
+	_over(a, 8.4)

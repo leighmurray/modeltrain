@@ -1273,6 +1273,7 @@ func _initialize() -> void:
 	if half.is_empty() or half.has("quarry"):
 		await _quarry(m)
 		_mills(m)
+		_village(m)
 	if half.is_empty() or half.has("mountain"):
 		await _mountain(m)
 	if half.is_empty() or half.has("works"):
@@ -1677,7 +1678,7 @@ func _stories(m) -> void:
 	for id in s.acts:
 		if not by.has(s.acts[id].kind):
 			by[s.acts[id].kind] = id
-	var due: Array = s.CAST.keys().filter(func(k): return not k in ["summit_cross", "alpine_church", "mountain_hut", "terminus", "bandstand", "rapide", "tiger_moth", "castle", "refuge_box", "seal", "balloon", "workshop", "autogiro", "caban", "crusher", "sawmill", "cookhouse", "faller", "bear"])      # those are on other tables
+	var due: Array = s.CAST.keys().filter(func(k): return not k in ["summit_cross", "alpine_church", "mountain_hut", "terminus", "bandstand", "rapide", "tiger_moth", "castle", "refuge_box", "seal", "balloon", "workshop", "autogiro", "caban", "crusher", "sawmill", "cookhouse", "faller", "bear"] + VILLAGE)      # those are on other tables
 	ok(due.all(func(k): return by.has(k)), "all %d little scenes are out on the layout" % due.size())
 	var caught := []
 	for k in 2:
@@ -1704,6 +1705,40 @@ func _stories(m) -> void:
 	ok(s.acts.values().all(func(a): return a.t < 0.0 or a.kind == "harbour_crane"), "and everything settles down afterwards")
 	m.cam.look_at_from_position(Vector3(287, 20, 110), Vector3(287, -3, 78))
 	ok(s.find(m.cam, m.cam.unproject_position(s.acts[by.wedding].node.to_global(Vector3(0, 1.4, 0.4)))) == by.wedding, "the pointer finds the wedding")
+
+
+const VILLAGE := ["field_gate", "swing", "children", "dog_walker", "gardener", "hens", "henhouse", "beehives", "village_pump", "garage", "forge", "school", "cinema", "windmill", "fire_station",
+		"tractor", "steam_roller", "horse_and_cart", "footbridge", "coal_stage"]
+
+## What came later to the catalogue: each can be put down, does its turn when clicked, and is as it was afterwards.
+func _village(m) -> void:
+	m.start_again("bare")
+	var s = m.stories
+	var ids := {}
+	for k in VILLAGE:
+		var n: int = ids.size()
+		ids[k] = m.scenery.add(k, -60.0 + 24.0 * (n % 6), -30.0 + 20.0 * (n / 6), 0.3 * n).id
+	for i in 30:
+		s.run(DT * 4)
+	var stands := func(id): return m.scenery.nodes[id].find_children("*", "MeshInstance3D", true, false).map(func(q): return q.visible and q.is_visible_in_tree())
+	var still := {}
+	for k in ids:
+		still[k] = stands.call(ids[k])
+		s.click(ids[k])
+	var moved := {}
+	var longest := 0.0
+	for i in 15 * 30:
+		for k in ids:
+			if s.acts[ids[k]].t >= 0.0:
+				longest = i / 15.0
+		s.run(1.0 / 15.0)
+		if i == 50:
+			for k in ids:
+				moved[k] = s.acts[ids[k]].t > 0.0
+	ok(moved.size() == VILLAGE.size() and moved.values().all(func(v): return v), "%d new scenes do their turn when clicked" % moved.size())
+	var unlike: Array = ids.keys().filter(func(k): return not k in ["beehives", "forge"] and stands.call(ids[k]) != still[k])
+	ok(ids.values().all(func(id): return s.acts[id].t < 0.0) and unlike.is_empty(), "and are over within %d seconds, with everything back in its place %s" % [longest, unlike])
+	ok(m.scenery.KINDS.keys().all(func(k): return m.scenery.KINDS[k].group == "" or ResourceLoader.exists("res://assets/models/%s.glb" % m.scenery.KINDS[k].get("model", k))), "everything in the catalogue has a model")
 
 
 ## Clicking a building should show something being done.
@@ -3178,8 +3213,8 @@ func _callout(m) -> void:
 		if i % 4 == 0:
 			m.upkeep.run(DT * 4)
 	ok(fallen and not crane.wrecked and not crane.train.held, "the gang put the breakdown train itself back")
-	var more := 0                            # it may have knocked another over as it fell, and that it goes and fetches
-	for i in 60 * 240:
+	var more := 0                            # it may have knocked another over as it fell, and that it goes and fetches, from the top of the mountain if need be
+	for i in 60 * 480:
 		if not m.railway.is_wrecked():
 			break
 		more = i / 60

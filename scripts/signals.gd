@@ -378,6 +378,16 @@ func _passing(out: Vector2i, block: int, t) -> bool:
 	return false
 
 
+## Is this where a maintenance train goes when it has done? It is let in, however short the siding.
+func _home(t, block: int) -> bool:
+	return t.engines().any(func(e): return e.duty != "" and not e.called and _home_edge(e) in chains[block].edges)
+
+
+func _home_edge(e) -> int:
+	var road: Array = game.crew._road_home(e)
+	return road[1] if not road.is_empty() else -1
+
+
 ## The blocks this train must have to itself to go in here: as far as somewhere it can be passed. Gives
 ## [the blocks, null], or [null, the train that is in the way].
 func _need(into: Vector2i, t, first := true, been := []) -> Array:
@@ -405,7 +415,7 @@ func _need(into: Vector2i, t, first := true, been := []) -> Array:
 	if _fits(t, into, out) and _passing(out, block, t) or been.size() > 5:
 		return [mine, null]
 	if not zone_of.has(out):                    # the end of the line: all right for one, if it is worth going to
-		if first or _users(block, t).is_empty() and (chains[block].len > 120.0 or game.crew.stops.values().any(func(q): return q[1] in chains[block].edges)):
+		if first or _users(block, t).is_empty() and (chains[block].len > 120.0 or game.crew.stops.values().any(func(q): return q[1] in chains[block].edges) or _home(t, block)):
 			return [mine, null]
 		return [null, null]
 	var by = null

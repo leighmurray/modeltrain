@@ -540,6 +540,10 @@ func _place() -> void:
 	var spec: Dictionary = Scenery.KINDS[kind]
 	last = under
 	var op := {"what": "add", "gone": []}
+	if spec.has("bare"):                     # nothing grows in a yard, and little where there is coming and going
+		op.mask = game.land.mask.duplicate()
+		game.land.wear(s[0], s[1], spec.box, spec.bare)
+		game.land.push()
 	if spec.get("flat", false) or spec.has("snap") or spec.has("level"):
 		op.base = game.land.base.duplicate()
 		var y: float = s[2] if spec.has("snap") else game.land.at(s[0].x, s[0].y)
@@ -726,6 +730,9 @@ func undo() -> void:
 					game.scenery.remove(op.id)
 			for i in op.gone:
 				game.scenery.add(i.kind, i.x, i.z, i.turn, i)
+			if op.has("mask"):
+				game.land.mask = op.mask
+				game.land.push()
 			if op.has("base"):
 				game.land.base = op.base
 				_press_land_all()

@@ -117,6 +117,61 @@ const KINDS := {
 	"figure1": {"label": "Traveller", "group": "Country", "box": [0.3, -0.3, 0.3]},
 	"figure2": {"label": "Lady", "group": "Country", "box": [0.3, -0.3, 0.3]},
 	"fence": {"label": "Fence", "group": "Country", "box": [2.0, -0.2, 0.2], "run": 4.0},
+	"drystone_wall": {"label": "Drystone wall", "group": "Country", "box": [2.0, -0.3, 0.3], "run": 4.0},
+	"brick_wall": {"label": "Brick wall", "group": "Village", "box": [2.0, -0.3, 0.3], "run": 4.0},
+	"hedge": {"label": "Hedge", "group": "Country", "box": [2.0, -0.5, 0.5], "run": 4.0},
+	"picket_fence": {"label": "Picket fence", "group": "Village", "box": [2.0, -0.2, 0.2], "run": 4.0},
+	"iron_railings": {"label": "Iron railings", "group": "Village", "box": [2.0, -0.2, 0.2], "run": 4.0},
+	"field_gate": {"label": "Field gate", "group": "Country", "box": [2.0, -0.2, 0.2]},
+	"horse": {"label": "Shire horse", "group": "Country", "box": [1.3, -0.5, 0.5]},
+	"pig": {"label": "Pig", "group": "Country", "box": [0.9, -0.4, 0.4]},
+	"goat": {"label": "Goat", "group": "Country", "box": [0.7, -0.3, 0.3]},
+	"deer": {"label": "Fallow deer", "group": "Country", "box": [0.9, -0.4, 0.4]},
+	"dog": {"label": "Dog", "group": "Country", "box": [0.6, -0.3, 0.3], "bare": 0.45},
+	"fox": {"label": "Fox", "group": "Country", "box": [0.7, -0.3, 0.3], "bare": 0.45},
+	"hens": {"label": "Hens", "group": "Country", "box": [1.1, -0.9, 0.9], "bare": 0.6},
+	"ducks": {"label": "Ducks", "group": "Country", "box": [1.1, -0.8, 0.8], "bare": 0.6},
+	"henhouse": {"label": "Henhouse", "group": "Country", "box": [1.9, -1.0, 2.6], "flat": true, "bare": 0.8},
+	"pigsty": {"label": "Pigsty", "group": "Country", "box": [2.1, -2.0, 2.6], "flat": true, "bare": 0.9},
+	"haystack": {"label": "Hayrick", "group": "Country", "box": [3.0, -1.6, 2.1], "flat": true, "bare": 0.6},
+	"dutch_barn": {"label": "Dutch barn", "group": "Country", "box": [4.9, -2.9, 2.9], "flat": true, "bare": 0.9},
+	"greenhouse": {"label": "Greenhouse", "group": "Country", "box": [2.8, -1.5, 1.5], "flat": true, "lamps": [[0, 1.8, 0, 6.0, 1.2]], "bare": 0.9},
+	"allotment": {"label": "Allotment", "group": "Country", "box": [3.9, -2.9, 2.9], "flat": true, "bare": 1.0},
+	"beehives": {"label": "Beehives", "group": "Country", "box": [2.0, -0.7, 0.9], "bare": 0.6},
+	"trough": {"label": "Water trough", "group": "Country", "box": [1.6, -0.5, 0.5], "bare": 0.7},
+	"apple_tree": {"label": "Apple tree", "group": "Country", "box": [1.4, -1.4, 1.4]},
+	"flower_bed": {"label": "Flower bed", "group": "Village", "box": [2.1, -0.9, 0.9], "flat": true, "bare": 1.0},
+	"reeds": {"label": "Bulrushes", "group": "Country", "box": [1.0, -0.6, 0.6]},
+	"swing": {"label": "Garden swing", "group": "Village", "box": [1.4, -1.0, 1.0], "bare": 0.7},
+	"garden_pond": {"label": "Lily pond", "group": "Village", "box": [2.4, -1.6, 1.6], "flat": true, "bare": 1.0},
+	"dog_walker": {"label": "Walking the dog", "group": "Country", "box": [1.5, -0.7, 0.7], "bare": 0.45},
+	"children": {"label": "Children at play", "group": "Country", "box": [1.3, -0.6, 1.0], "bare": 0.6},
+	"farmer": {"label": "Farmer", "group": "Country", "box": [0.5, -0.4, 0.4], "bare": 0.45},
+	"gardener": {"label": "Gardener", "group": "Country", "box": [1.3, -1.5, 0.5], "bare": 0.45},
+	"gas_lamp": {"label": "Gas lamp", "group": "Village", "box": [0.4, -0.3, 0.3], "lamps": [[0, 3.5, 0, 12.0, 5.0]]},
+	"village_pump": {"label": "Village pump", "group": "Village", "box": [1.0, -1.0, 1.0], "bare": 0.8},
+	"signpost": {"label": "Signpost", "group": "Village", "box": [0.4, -0.4, 0.4], "bare": 0.6},
+	"horse_trough": {"label": "Horse trough", "group": "Village", "box": [1.7, -0.6, 0.6], "bare": 0.7},
+	"bungalow": {"label": "Bungalow", "group": "Village", "box": [5.1, -3.5, 4.3], "flat": true, "lamps": [[0, 2.2, 4.6, 8.0, 1.6]], "bare": 0.8},
+	"semi": {"label": "Pair of houses", "group": "Village", "box": [5.2, -3.3, 3.9], "flat": true, "lamps": [[-4.1, 2.6, 4.0, 7.0, 1.4], [4.1, 2.6, 4.0, 7.0, 1.4]], "bare": 0.8},
+	"garage": {"label": "Garage", "group": "Village", "box": [4.7, -3.4, 7.3], "flat": true, "lamps": [[0, 3.4, 5.6, 11.0, 3.0]], "bare": 1.0},
+	"forge": {"label": "Forge", "group": "Village", "box": [3.9, -3.0, 4.8], "flat": true, "lamps": [[0, 1.3, 3.2, 7.0, 3.0]], "bare": 1.0},
+	"school": {"label": "School", "group": "Village", "box": [5.3, -2.7, 6.0], "flat": true, "lamps": [[-1.5, 2.6, 4.0, 8.0, 1.6]], "bare": 1.0},
+	"market_cross": {"label": "Market cross", "group": "Village", "box": [1.8, -1.8, 1.8], "bare": 0.7},
+	"cinema": {"label": "Picture house", "group": "Village", "box": [4.8, -5.1, 6.6], "flat": true, "lamps": [[0, 2.5, 6.0, 12.0, 4.0], [0, 7.0, 7.0, 12.0, 2.0]], "bare": 1.0},
+	"market_stall": {"label": "Market stall", "group": "Village", "box": [1.7, -1.1, 1.4], "bare": 0.8},
+	"windmill": {"label": "Windmill", "group": "Village", "box": [3.8, -3.8, 3.8], "flat": true, "lamps": [[0, 2.4, 3.4, 8.0, 1.6]], "bare": 0.7},
+	"fire_station": {"label": "Fire station", "group": "Village", "box": [4.4, -4.2, 7.0], "flat": true, "lamps": [[0, 3.4, 4.8, 9.0, 2.0]], "bare": 1.0},
+	"tractor": {"label": "Tractor", "group": "Country", "box": [1.8, -0.8, 0.8], "bare": 0.45},
+	"gypsy_caravan": {"label": "Gypsy caravan", "group": "Country", "box": [3.2, -1.2, 2.0], "lamps": [[2.0, 1.8, 0, 5.0, 1.2]], "bare": 0.6},
+	"steam_roller": {"label": "Steam roller", "group": "Village", "box": [2.6, -1.1, 1.1], "bare": 0.45},
+	"horse_and_cart": {"label": "Horse and cart", "group": "Country", "box": [3.0, -1.0, 1.1], "bare": 0.45},
+	"footbridge": {"label": "Footbridge", "group": "Railway", "box": [9.6, -1.0, 0.8], "snap": 2.7, "lamps": [[-0.6, 9.0, -0.3, 11.0, 4.0]]},
+	"loading_gauge": {"label": "Loading gauge", "group": "Railway", "box": [0.4, -1.7, 0.2], "snap": 2.9},
+	"lineside_hut": {"label": "Platelayers' hut", "group": "Railway", "box": [2.7, -1.4, 2.0], "flat": true, "bare": 0.8},
+	"luggage_trolley": {"label": "Luggage trolley", "group": "Railway", "box": [1.6, -0.6, 0.6], "bare": 0.8},
+	"coach_body": {"label": "Old coach body", "group": "Railway", "box": [5.7, -1.8, 3.1], "flat": true, "lamps": [[-3.1, 1.9, 2.6, 6.0, 1.4]], "bare": 0.7},
+	"coal_stage": {"label": "Coal stage", "group": "Railway", "box": [5.6, -5.0, 0.1], "snap": 2.3, "flat": true, "bare": 1.0},
 	"telegraph": {"label": "Telegraph pole", "group": "Country", "box": [0.3, -1.0, 1.0]},
 }
 const NAMES := ["ELDERWICK", "FERNHOLLOW", "MARLOW END", "STOKE BARTON", "HAZELMERE", "GULL HAVEN", "ASHBOURNE", "THORNLEY", "WREN'S CROSS", "LITTLE DEEPING", "OXBRIDGE"]
@@ -435,6 +490,12 @@ func _stand(i: Dictionary) -> void:
 	elif i.kind == "hoarding":
 		for row in [["GRAND\nFLOWER\nSHOW", -1.65, 1.95, 0.0062, "26221d"], ["GULL\nHAVEN", 0.0, 1.1, 0.0052, "fff6dc"], ["TEA\nat the\nhalt", 1.65, 1.95, 0.0066, "1f3558"]]:
 			game._sign(n, row[0], Vector3(row[1], row[2], 0.075), row[3], Color(row[4]))
+	elif i.kind == "signpost":
+		for row in [[0.88, 2.72, 0.0], [-0.88, 2.72, 0.0], [0.88, 2.36, PI / 2.0]]:
+			var name: String = NAMES[(i.id + int(row[1] * 10.0) + int(row[0])) % NAMES.size()]
+			for s in [0.0, PI]:
+				var at := Vector3(row[0], row[1], 0.0).rotated(Vector3.UP, row[2]) + Vector3(0, 0, 0.036).rotated(Vector3.UP, row[2] + s)
+				game._sign(n, name, at, 0.0026, Color("17171a")).rotation.y = row[2] + s
 	elif i.kind == "halt":
 		_name_board(n, i.name, Vector3(-7.0, 1.75, -4.3))
 		_name_board(n, i.name, Vector3(7.0, 1.75, -4.3))

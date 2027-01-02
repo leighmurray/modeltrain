@@ -85,6 +85,9 @@ before opening a game window on the player's own computer.
   one of three buses: Trains, World or Hands.
 - The building catalogue: `catalogue.gd` (`DRAWERS`, which a thing may be in more than one of; `WORDS` to search by; favourites and last used, kept in
   `user://catalogue.cfg`). Everything in `Scenery.KINDS` with a `group` must be in a drawer. `run` in a kind: pieces that long, laid in a row by dragging.
+- The village, farm and garden things that came with the catalogue: models in `tools/places.py` (buildings, road vehicles, railway oddments) and `tools/things.py`
+  (walls, animals, people, gardens), built by `build_models.py` with the rest; what they do when clicked is at the end of `stories.gd`. `bare` in a kind is how
+  much of the grass wears away round it when it is put down (`wear` in `terrain.gd`).
 - Clicking a building must show something being done, with a sound of its own (`tools/clatter.py`): never just a puff of smoke, nor a train's whistle.
 - Screen: `console.gd` (cabs and track diagram), `diagram.gd`, `builder.gd`, `shop.gd`. Sound: `sounds.gd`. Smoke: `plume.gd`.
 - `tools/` makes the assets: models with Blender as a Python module, sounds from `tools/recordings`, dials and textures.

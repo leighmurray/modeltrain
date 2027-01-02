@@ -135,7 +135,8 @@ can cross over other track with 7 cm to spare. Shape and paint the land, and tak
 
 **Things** opens the catalogue of everything there is to place, in drawers, with a search. Click the star on a card to keep it with your
 favourites; **Lately** holds what you used last. Press and drag to lay a fence or wall in a row, or to scatter trees. Press **Things** again
-to fold the cards away.
+to fold the cards away. There is enough in it for a village of your own: a school, a forge, a garage, a cinema, a fire station, a windmill,
+gardens, hedges and walls, farm animals and a tractor. Most of them do something when clicked.
 
 Track laid level through a high hill makes a tunnel, portals, lining and all, if it starts and finishes in the open. To cut
 through instead, press **High hills**. **Roads** lays a lane in the same way as track: it makes its own gated crossings, can go

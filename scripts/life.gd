@@ -140,7 +140,7 @@ func _stand_on_road(t: Dictionary, road: PackedVector2Array, delta: float) -> vo
 # --- animals --------------------------------------------------
 
 func _graze(delta: float) -> void:
-	for i in game.scenery.of("cow") + game.scenery.of("sheep"):
+	for i in ["cow", "sheep", "horse", "pig", "goat", "deer"].reduce(func(a, k): return a + game.scenery.of(k), []):
 		if not game.scenery.nodes.has(i.id):
 			continue
 		if not grazers.has(i.id):
@@ -155,7 +155,7 @@ func _graze(delta: float) -> void:
 		var go: Vector2 = g[0] - at
 		var head: Node3D = n.find_child("Head*", true, false)
 		if head:                                # down to the grass when it stands, and up now and then to look about
-			var down := -1.22 if go.length() <= 0.1 and g[1] > 1.2 and fmod(g[1], 7.0) > 1.6 else 0.0
+			var down: float = {"pig": -0.45, "goat": -1.05}.get(i.kind, -1.22) if go.length() <= 0.1 and g[1] > 1.2 and fmod(g[1], 7.0) > 1.6 else 0.0
 			head.rotation.z = move_toward(head.rotation.z, down + (0.06 * sin(g[1] * 5.0) if down < 0.0 else 0.0), delta * 1.3)
 		if go.length() > 0.1:
 			n.rotation.y = lerp_angle(n.rotation.y, -go.angle(), delta * 2.0)
