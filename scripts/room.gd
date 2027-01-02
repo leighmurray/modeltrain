@@ -54,9 +54,7 @@ func setup(g, was: MeshInstance3D) -> void:
 
 ## Which room, by its place in NAMES. It is only built again when something has changed.
 func fit(which: int) -> void:
-	var tables: Rect2 = Rect2(game.land.rect(game.land.boards[0]))
-	for b in game.land.boards:
-		tables = tables.merge(game.land.rect(b))
+	var tables: Rect2 = game.land.bounds()
 	if which == kind and tables == size:
 		return
 	kind = which

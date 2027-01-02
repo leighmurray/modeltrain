@@ -197,6 +197,102 @@ func _giant(m) -> void:
 	await m.get_tree().process_frame
 
 
+## Land of any shape: swept on at the edge, cut away, saved and undone, and what stands on it left in peace.
+func _outline(m) -> void:
+	m.start_again("elderwick")
+	var land = m.land
+	var b = m.builder
+	var flat: int = hash(land.base)
+	var was: int = m.scenery.items.size()
+	ok(land.odd.is_empty() and land.loops.size() == 1 and land.nudge.is_empty() and not m.to_dict().land.has("out"), "the railway begins as a plain rectangle")
+	b.set_open(true)
+	b.pick("land")
+	var sweep := func(what: String, way: Array, r: float) -> String:
+		m.note.text = ""
+		b.brush = what
+		b.brush_size = r
+		b.sweep = PackedVector2Array(way)
+		b._finish_sweep()
+		return m.note.text
+	ok(sweep.call("add", [Vector2(300, 20), Vector2(330, 20)], 10.0) != "" and land.boards.size() == 1, "new land has to begin at the edge")
+	ok(sweep.call("add", [Vector2(112, 30), Vector2(190, 20)], 16.0) == "", "land can be swept on")
+	ok(land.on_board(Vector2(190, 20), 8.0) and not land.on_board(Vector2(190, 50)) and not land.on_board(Vector2(190, -30)) and absf(land.extent.end.x - 206.0) < 1.5, "just where it was swept (to %d cm)" % land.extent.end.x)
+	ok(land.loops.size() == 1 and not land.nudge.is_empty(), "with one smooth edge round it all")
+	# the edge bends gently: no steps are left of the squares
+	var worst := 0.0
+	var walk: Array = m.boards._walk(land.loops[0])
+	for n in walk.size():
+		var a: Vector2 = walk[n][1] - walk[n - 2][1]
+		var c: Vector2 = walk[(n + 2) % walk.size()][1] - walk[n][1]
+		if walk[n][1].x > 130.0:
+			worst = maxf(worst, absf(a.angle_to(c)))
+	ok(worst < 0.5, "the squares do not show in it (%d degrees at most)" % rad_to_deg(worst))
+	var step := 0.0
+	for z in range(18, 44):
+		step = maxf(step, absf(land.at(121.3, z) - land.at(122.2, z)))
+	ok(step < 0.8, "and no step in the land where it joins (%.2f cm)" % step)
+	await m.get_tree().physics_frame
+	await m.get_tree().physics_frame
+	var space: PhysicsDirectSpaceState3D = m.get_world_3d().direct_space_state
+	var down := func(p: Vector2) -> Dictionary:
+		return space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(p.x, 60, p.y), Vector3(p.x, -60, p.y)))
+	var hit: Dictionary = down.call(Vector2(185, 12))
+	var miss: Dictionary = down.call(Vector2(190, 60))
+	ok(hit and absf(hit.position.y - land.at(185, 12)) < 0.6 and (miss.is_empty() or miss.position.y < -20.0), "it is solid, and there is nothing beside it")
+	# by hand, with the mouse, from the edge out over the floor
+	m.set_view(0)
+	m.cam.look_at_from_position(Vector3(-60, 260, 160), Vector3(-60, 0, -40))
+	b._choose_brush("add")
+	b.brush_size = 12.0
+	var mouse := func(at: Vector2, kind: String) -> void:
+		var e: InputEventMouse = InputEventMouseMotion.new() if kind == "move" else InputEventMouseButton.new()
+		e.position = m.cam.unproject_position(Vector3(at.x, 0, at.y))
+		if kind != "move":
+			e.button_index = MOUSE_BUTTON_LEFT
+			e.pressed = kind == "down"
+		b.input(e)
+	mouse.call(Vector2(-60, -58), "down")
+	for n in 9:
+		mouse.call(Vector2(-60, -58 - n * 3), "move")
+	ok(b.sweep.size() > 5 and b.swath.mesh.get_surface_count() == 1 and not land.on_board(Vector2(-60, -80)), "what will be joined on is shown while the button is held")
+	mouse.call(Vector2(-60, -82), "up")
+	ok(land.on_board(Vector2(-60, -88), 2.0) and b.sweep.is_empty(), "and is there when it is let go")
+	# a sweep along the edge leaves no slot behind
+	sweep.call("add", [Vector2(-60, 74), Vector2(-20, 84), Vector2(20, 74)], 14.0)
+	ok(land.loops.size() == 1 and land.on_board(Vector2(-20, 67)), "a narrow gap is filled in")
+	# cutting
+	var before: int = m.plan.alive().size()
+	sweep.call("cut", [Vector2(-130, 40), Vector2(0, 42)], 12.0)
+	var bare := 0
+	for e in m.plan.alive():
+		for p in m.plan.edges[e].pts:
+			bare += 0 if land.on_board(p, 2.0) else 1
+	ok(bare == 0 and m.plan.alive().size() == before, "track keeps the ground it lies on")
+	var adrift: Array = m.scenery.items.values().filter(func(i): return not land.on_board(Vector2(i.x, i.z)))
+	ok(adrift.is_empty(), "nothing is left standing on air")
+	ok(sweep.call("cut", [Vector2(150, 0), Vector2(150, 70)], 9.0) != "" and land.on_board(Vector2(190, 10)), "no piece is left by itself")
+	# kept, and built on
+	var kept: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
+	var shape: int = hash(land.out)
+	m.from_dict(kept)
+	ok(hash(land.out) == shape and land.on_board(Vector2(190, 10)) and not land.on_board(Vector2(190, 50)), "its shape is saved")
+	ok(m.scenery.fits("cottage" if m.scenery.KINDS.has("cottage") else "signal_box", Vector2(180, 14), 0.0) == "", "and can be built on")
+	m.start_again("elderwick")
+	b.pick("land")
+	sweep.call("add", [Vector2(112, 30), Vector2(190, 20)], 16.0)
+	sweep.call("cut", [Vector2(200, 30), Vector2(200, -20)], 9.0)
+	b.undo()
+	ok(land.on_board(Vector2(199, 10)), "a cut can be undone")
+	b.undo()
+	ok(land.boards.size() == 1 and land.odd.is_empty() and hash(land.base) == flat and m.scenery.items.size() == was, "and so can new land, leaving all as it was")
+	# a ready-made place takes the room it needs
+	sweep.call("add", [Vector2(112, 30), Vector2(170, 30)], 14.0)
+	m.add_harbour()
+	ok(Vector2i(1, 1) in land.boards and not land.odd.has(Vector2i(1, 0)) and m.railway.trains.size() >= 3, "the harbour can still be joined on (%s)" % m.note.text)
+	ok(sweep.call("cut", [Vector2(360, 60), Vector2(360, 120)], 10.0).contains("ready made"), "and keeps its own ground")
+	b.set_open(false)
+
+
 ## More tables: land that joins up, track across the seam, saving, and taking one away again.
 func _more_tables(m) -> void:
 	var land = m.land
@@ -1256,6 +1352,8 @@ func _initialize() -> void:
 		_sharing(m)
 	if half.is_empty() or half.has("harbour"):
 		await _harbour(m)
+	if half.is_empty() or half.has("outline"):
+		await _outline(m)
 	if half.is_empty() or half.has("tools"):
 		await _tools(m)
 		await _catalogue(m)

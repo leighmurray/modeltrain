@@ -8,6 +8,7 @@ global uniform float season_autumn;
 global uniform float season_bloom;
 uniform sampler2D land_h : filter_nearest, repeat_disable;
 uniform sampler2D land_m : filter_linear, repeat_disable;
+uniform sampler2D land_o : filter_nearest, repeat_disable, hint_default_black;      // the squares that are not part of the land
 uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable;
 uniform float lift = 0.0;
 uniform vec2 origin = vec2(-122.0, -61.0);
@@ -43,6 +44,7 @@ void vertex() {
 	float slope = length(vec2(b - a + e - d, d - a + e - b)) / (2.0 * STEP);
 	vec4 mask = textureLod(land_m, (g + 0.5) / vec2(size), 0.0);
 	float grows = mask.r * smoothstep(1.9, 3.4, mask.a * 8.0) * smoothstep(1.25, 0.75, slope) * step(0.05, y - water_level(MODEL_MATRIX[3].xz));
+	grows *= 1.0 - step(0.001, texelFetch(land_o, clamp(c, ivec2(0), size - 2), 0).r);
 	float luck = fract(sin(dot(floor(MODEL_MATRIX[3].xz * 64.0), vec2(12.9898, 78.233))) * 43758.5453);
 	up = clamp(VERTEX.y, 0.0, 1.0);
 	who = fract(luck * 91.7);

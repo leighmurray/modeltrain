@@ -586,38 +586,71 @@ func _name_board(n: Node3D, title: String, at: Vector3) -> void:
 
 
 ## Trees and bushes are drawn together, each kind in one go.
+var planted := {}             # [kind, square] -> what stands there, added up, and what was made to show it
+
+
 func _plant() -> void:
 	var town: bool = Downtown.PLACE in game.land.boards
-	for c in trunks.get_children():
-		c.queue_free()
+	var by_kind := {}
 	for kind in groves:
-		var mine: Array = items.values().filter(func(i): return i.kind == kind)
-		for c in groves[kind].get_children():
-			c.queue_free()
+		by_kind[kind] = []
+	for i in items.values():
+		if by_kind.has(i.kind):
+			by_kind[i.kind].append(i)
+	var still := {}
+	for kind in groves:
 		var spots := []
-		for i in mine:
+		for i in by_kind[kind]:
 			var y: float = game.land.at(i.x, i.z) - 0.1
 			if town and Downtown.level(Vector2(i.x, i.z)) < INF:
 				y = Downtown.level(Vector2(i.x, i.z)) - 0.05
 			spots.append([Transform3D(Basis(Vector3.UP, i.turn).scaled(Vector3.ONE * i.scale), Vector3(i.x, y, i.z)), i.tint])
-			if not kind in ["bush", "weeds"]:
-				var c := CollisionShape3D.new()
-				c.shape = CylinderShape3D.new()
-				c.shape.radius = 0.32
-				c.shape.height = 8.0
-				c.position = Vector3(i.x, y + 3.9, i.z)
-				trunks.add_child(c)
 		for patch in _patches(spots):
-			var near := _draw_patch(leafy[kind][0], patch, groves[kind])
-			if leafy[kind][1] == null:
-				_fine(near, 0.0, 330.0)
+			var o: Vector3 = patch[0][0].origin
+			var key := [kind, floori(o.x / 48.0), floori(o.z / 48.0)]
+			var sum := hash(patch)
+			still[key] = true
+			if planted.has(key) and planted[key][0] == sum:       # only what has changed is planted again
 				continue
-			near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			_fine(near, 0.0, 150.0)
-			var far := _draw_patch(leafy[kind][1], patch, groves[kind])
-			far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			_fine(far, 150.0, 0.0)
-			_draw_patch(leafy[kind][1], patch, groves[kind]).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			_grub_up(key)
+			planted[key] = [sum, _plant_patch(kind, patch)]
+	for key in planted.keys():
+		if not still.has(key):
+			_grub_up(key)
+
+
+func _grub_up(key: Array) -> void:
+	if planted.has(key):
+		for n in planted[key][1]:
+			n.queue_free()
+		planted.erase(key)
+
+
+func _plant_patch(kind: String, patch: Array) -> Array:
+	var made := []
+	if not kind in ["bush", "weeds"]:
+		for s in patch:
+			var c := CollisionShape3D.new()
+			c.shape = CylinderShape3D.new()
+			c.shape.radius = 0.32
+			c.shape.height = 8.0
+			c.position = s[0].origin + Vector3(0, 3.9, 0)
+			trunks.add_child(c)
+			made.append(c)
+	var near := _draw_patch(leafy[kind][0], patch, groves[kind])
+	made.append(near)
+	if leafy[kind][1] == null:
+		_fine(near, 0.0, 330.0)
+		return made
+	near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fine(near, 0.0, 150.0)
+	var far := _draw_patch(leafy[kind][1], patch, groves[kind])
+	far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fine(far, 150.0, 0.0)
+	var shade := _draw_patch(leafy[kind][1], patch, groves[kind])
+	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	made.append_array([far, shade])
+	return made
 
 
 ## Sort [transform, colour] into squares of the table, so that only the squares in view need be drawn.

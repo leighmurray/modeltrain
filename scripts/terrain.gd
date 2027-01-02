@@ -14,7 +14,8 @@ const ACROSS := 325                   # squares along and across one table
 const DEEP := 169
 const TABLE := Vector2(ACROSS * STEP, DEEP * STEP)
 const HOME := Vector2(-122.0, -61.0)  # corner of the first table
-const MOST := 20                      # tables, counting any gaps in the rectangle they fill
+const MOST := 40                      # tables, counting any gaps in the rectangle they fill
+const FAR := 430.0                    # from here the land is drawn with fewer, larger squares
 const WATER := -0.75
 const FLOOR := -3.2                   # as deep as an ordinary table can be dug
 
@@ -33,8 +34,17 @@ var cut := PackedByteArray()          # squares cut away for the mouths of tunne
 var recut := false
 var hush := false                     # while a whole layout is being set out, what shows it can wait until the end
 var rim := PackedByteArray()          # squares in from the edge of the tables, up to 4
-var holes := PackedInt32Array()       # corners of the squares cut away
-var tops := {}                        # table -> its mesh
+var holes := PackedInt32Array()       # corners of the squares cut away within the outline
+var firm := PackedFloat32Array()      # the heights as they were when the solid ground was last made, and that ground
+var firm_data := PackedFloat32Array()
+var firm_wide := 0
+var tops := {}                        # table -> its meshes, for near by and for the distance
+var out := PackedByteArray()          # squares that are not part of the railway: the land may have any outline
+var odd := {}                         # tables that are not whole
+var loops: Array = []                 # the outline: closed rings of points, with the land on the right
+var nudge := {}                       # point of the outline -> how far it is moved to turn the squares' steps into a line
+var extent := Rect2()                 # what the land fills
+var out_tex: ImageTexture
 var base := PackedFloat32Array()      # the land as shaped
 var height := PackedFloat32Array()    # as it is, with track laid across it
 var mask := PackedByteArray()         # grass, painted rock, gravel, distance to track / 8 cm
@@ -175,15 +185,31 @@ static func table_at(p: Vector2) -> Vector2i:
 ## Is this on a table, and at least so far in from the edge?
 func on_board(p: Vector2, margin := 0.0) -> bool:
 	if margin <= 0.0:
-		return table_at(p) in boards
+		return _has(p)
 	for c in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
-		if not table_at(p + c * margin) in boards:
+		if not _has(p + c * margin):
 			return false
+	if not odd.is_empty():                # an outline that bends can come between the corners
+		for c in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, 1), Vector2(0, -1)]:
+			if not _has(p + c * margin):
+				return false
 	return true
 
 
+func _has(p: Vector2) -> bool:
+	var b := table_at(p)
+	if not b in boards:
+		return false
+	return not odd.has(b) or not out[square(p)]
+
+
+## The square of the grid at a place that is within it.
+func square(p: Vector2) -> int:
+	return clampi(floori((p.y - Z0) / STEP), 0, D - 2) * (W - 1) + clampi(floori((p.x - X0) / STEP), 0, W - 2)
+
+
 func bounds() -> Rect2:
-	return Rect2(X0, Z0, (W - 1) * STEP, (D - 1) * STEP)
+	return extent
 
 
 static func rect(b: Vector2i) -> Rect2:
@@ -253,6 +279,7 @@ func change(all: Array, fresh := Vector2i(99, 99), style := "") -> void:
 	base = _move(base, PackedFloat32Array(), w, d, off, W, D, 0.0)
 	mask = _move(mask, PackedByteArray(), w, d, off, W, D, 0, 4)
 	gone = _move(gone, PackedByteArray(), w - 1, d - 1, off, W - 1, D - 1, 1)
+	out = _move(out, PackedByteArray(), w - 1, d - 1, off, W - 1, D - 1, 1)
 	for j in range(0, D - 1, DEEP):
 		for i in range(0, W - 1, ACROSS):
 			var b := low + Vector2i(i / ACROSS, j / DEEP)
@@ -260,12 +287,49 @@ func change(all: Array, fresh := Vector2i(99, 99), style := "") -> void:
 				for y in range(j, j + DEEP):
 					for x in range(i, i + ACROSS):
 						gone[y * (W - 1) + x] = 0 if b == fresh else 1
+						out[y * (W - 1) + x] = 0 if b == fresh else 1
 	for b in deep.keys():
 		if not b in boards:
 			deep.erase(b)
 	if fresh in boards:
 		_shape_table(fresh, style)
 	_begin()
+
+
+## Make the grid bigger or smaller, with everything on it as it was.
+func regrid(all: Array) -> void:
+	var w := W
+	var d := D
+	var was := low
+	var had: Array = boards.duplicate()
+	_spread(all)
+	var off := (was - low) * Vector2i(ACROSS, DEEP)
+	base = _move(base, PackedFloat32Array(), w, d, off, W, D, 0.0)
+	height = _move(height, PackedFloat32Array(), w, d, off, W, D, 0.0)
+	near = _move(near, PackedFloat32Array(), w, d, off, W, D, 99.0)
+	bed = _move(bed, PackedFloat32Array(), w, d, off, W, D, 0.0)
+	roof = _move(roof, PackedFloat32Array(), w, d, off, W, D, -99.0)
+	crown = _move(crown, PackedFloat32Array(), w, d, off, W, D, 999.0)
+	locked = _move(locked, PackedByteArray(), w, d, off, W, D, 0)
+	sunk = _move(sunk, PackedByteArray(), w, d, off, W, D, 0)
+	mask = _move(mask, PackedByteArray(), w, d, off, W, D, 255, 4)
+	gone = _move(gone, PackedByteArray(), w - 1, d - 1, off, W - 1, D - 1, 1)
+	out = _move(out, PackedByteArray(), w - 1, d - 1, off, W - 1, D - 1, 1)
+	cut = _move(cut, PackedByteArray(), w - 1, d - 1, off, W - 1, D - 1, 0)
+	firm = _move(firm, PackedFloat32Array(), w, d, off, W, D, 0.0)
+	firm_data = _move(firm_data, PackedFloat32Array(), w, d, off, W, D, 0.0)
+	firm_wide = W
+	body.position = Vector3(X0 + (W - 1) * STEP / 2.0, 0, Z0 + (D - 1) * STEP / 2.0)
+	for b in had:
+		if not b in boards:
+			deep.erase(b)
+			tides.erase(b)
+			if tops.has(b):
+				for m in tops[b]:
+					m.queue_free()
+				tops.erase(b)
+	for m in fitted:
+		fit(m)
 
 
 ## New land, brought gently level with the tables it touches.
@@ -351,6 +415,7 @@ func load_default() -> void:
 	base = f.get_buffer(W * D * 4).to_float32_array()
 	mask = f.get_buffer(W * D * 4)
 	gone = f.get_buffer((W - 1) * (D - 1))
+	_whole()
 	_begin()
 
 
@@ -365,6 +430,7 @@ func load_bare() -> void:
 	mask.resize(W * D * 4)
 	gone.resize((W - 1) * (D - 1))
 	gone.fill(0)
+	_whole()
 	for j in D:
 		for i in W:
 			var k := j * W + i
@@ -376,7 +442,10 @@ func load_bare() -> void:
 
 
 func to_dict() -> Dictionary:
-	return {"base": base, "mask": mask, "gone": gone, "boards": boards.duplicate(), "deep": deep.duplicate(true)}
+	var d := {"base": base, "mask": mask, "gone": gone, "boards": boards.duplicate(), "deep": deep.duplicate(true)}
+	if not odd.is_empty():
+		d.out = out
+	return d
 
 
 func from_dict(d: Dictionary) -> void:
@@ -385,7 +454,26 @@ func from_dict(d: Dictionary) -> void:
 	base = d.base.duplicate()
 	mask = d.mask.duplicate()
 	gone = d.gone.duplicate()
+	if d.has("out"):
+		out = d.out.duplicate()
+	else:
+		_whole()
 	_begin()
+
+
+## Every table a full rectangle, as they all are to begin with.
+func _whole() -> void:
+	var land := PackedByteArray()
+	land.resize(ACROSS)
+	var none := land.duplicate()
+	none.fill(1)
+	out = PackedByteArray()
+	for y in (D - 1) / DEEP:
+		var row := PackedByteArray()
+		for x in (W - 1) / ACROSS:
+			row.append_array(land if low + Vector2i(x, y) in boards else none)
+		for j in DEEP:
+			out.append_array(row)
 
 
 func _begin() -> void:
@@ -415,62 +503,222 @@ func _begin() -> void:
 	solidify()
 
 
-## How far in from the edge every point is, and which points touch a square that is not there.
+## Where the land begins and ends in one row of squares: pairs of columns.
+func _runs(j: int) -> PackedInt32Array:
+	var found := PackedInt32Array()
+	if j < 0 or j > D - 2:
+		return found
+	var row := out.slice(j * (W - 1), (j + 1) * (W - 1))
+	var a := row.find(0)
+	while a >= 0:
+		var z := row.find(1, a)
+		if z < 0:
+			z = W - 1
+		found.append(a)
+		found.append(z)
+		a = row.find(0, z) if z < W - 1 else -1
+	return found
+
+
+## What is in the first lot of runs and not in the second.
+static func _less(a: PackedInt32Array, b: PackedInt32Array) -> PackedInt32Array:
+	var left := PackedInt32Array()
+	var k := 0
+	for n in range(0, a.size(), 2):
+		var x := a[n]
+		while k < b.size() and b[k + 1] <= x:
+			k += 2
+		var m := k
+		while m < b.size() and b[m] < a[n + 1]:
+			if b[m] > x:
+				left.append(x)
+				left.append(b[m])
+			x = maxi(x, b[m + 1])
+			m += 2
+		if x < a[n + 1]:
+			left.append(x)
+			left.append(a[n + 1])
+	return left
+
+
+## Follow the outline round, smooth it, and find how far in from it every point is.
 func _find_rim() -> void:
+	odd.clear()
+	if 1 in out:
+		for b in boards:
+			var o: Vector2i = (b - low) * Vector2i(ACROSS, DEEP)
+			for j in DEEP:
+				var from := (o.y + j) * (W - 1) + o.x
+				if 1 in out.slice(from, from + ACROSS):
+					odd[b] = true
+					break
+	var onward := {}                      # point -> the points the outline goes on to from there
+	var add := func(a: int, b: int) -> void:
+		if onward.has(a):
+			onward[a].append(b)
+		else:
+			onward[a] = [b]
 	rim = PackedByteArray()
-	rim.resize(W * D)
-	for b in boards:
-		var o: Vector2i = (b - low) * Vector2i(ACROSS, DEEP)
-		for j in range(o.y, o.y + DEEP + 1):
-			for i in range(o.x, o.x + ACROSS + 1):
-				rim[j * W + i] = 4
-	for b in boards:
-		var o: Vector2i = (b - low) * Vector2i(ACROSS, DEEP)
-		for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
-			if b + d in boards:
-				continue
-			for along in (DEEP if d.x else ACROSS) + 1:
-				for deep in 4:
-					var p: Vector2i
-					if d.x:
-						p = o + Vector2i(deep if d.x < 0 else ACROSS - deep, along)
-					else:
-						p = o + Vector2i(along, deep if d.y < 0 else DEEP - deep)
-					rim[p.y * W + p.x] = mini(rim[p.y * W + p.x], deep)
-		for d in [Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1)]:
-			if b + d in boards:
-				continue
-			for y in 4:
-				for x in 4:
-					var p: Vector2i = o + Vector2i(x if d.x < 0 else ACROSS - x, y if d.y < 0 else DEEP - y)
-					rim[p.y * W + p.x] = mini(rim[p.y * W + p.x], maxi(x, y))
+	var none := PackedByteArray()
+	none.resize(W)
+	var four := none.duplicate()
+	four.fill(4)
+	var before := PackedInt32Array()
+	var least := Vector2i(W, D)
+	var most := Vector2i.ZERO
+	for j in D:
+		var runs := _runs(j)
+		for n in range(0, runs.size(), 2):
+			add.call((j + 1) * W + runs[n], j * W + runs[n])
+			add.call(j * W + runs[n + 1], (j + 1) * W + runs[n + 1])
+			least = Vector2i(mini(least.x, runs[n]), mini(least.y, j))
+			most = Vector2i(maxi(most.x, runs[n + 1]), maxi(most.y, j + 1))
+		var tops_here := _less(runs, before)
+		for n in range(0, tops_here.size(), 2):
+			for i in range(tops_here[n], tops_here[n + 1]):
+				add.call(j * W + i, j * W + i + 1)
+		var ends_here := _less(before, runs)
+		for n in range(0, ends_here.size(), 2):
+			for i in range(ends_here[n], ends_here[n + 1]):
+				add.call(j * W + i + 1, j * W + i)
+		var line := none.duplicate()
+		for both in [runs, before]:
+			for n in range(0, both.size(), 2):
+				line = line.slice(0, both[n]) + four.slice(0, both[n + 1] - both[n] + 1) + line.slice(both[n + 1] + 1)
+		rim.append_array(line)
+		before = runs
+	extent = Rect2(X0 + least.x * STEP, Z0 + least.y * STEP, (most.x - least.x) * STEP, (most.y - least.y) * STEP)
+	loops = []
+	while not onward.is_empty():
+		var first: int = onward.keys()[0]
+		var ring := PackedInt32Array()
+		var p := first
+		var way := 0
+		while true:
+			ring.append(p)
+			var on: Array = onward[p]
+			var q: int = on[0]
+			if on.size() > 1:             # two squares meet at a corner here: keep to the same one
+				var right: int = {1: W, W: -1, -1: -W, -W: 1}.get(way, 0)
+				if on[1] == p + right:
+					q = on[1]
+				on.erase(q)
+			else:
+				onward.erase(p)
+			way = q - p
+			p = q
+			if p == first and not onward.has(first):
+				break
+			if p == first and way != 0 and ring.size() > 2:
+				break
+		loops.append(ring)
+	nudge.clear()
+	for ring in loops:
+		_measure_in(ring)
+		if not odd.is_empty():
+			_smooth(ring)
 	_find_holes()
+	_send_out()
+
+
+func _measure_in(ring: PackedInt32Array) -> void:
+	var size := ring.size()
+	for n in size:
+		var k := ring[n]
+		var on := ring[(n + 1) % size] - k
+		if k - ring[n - 1] == on:
+			var inward: int = {1: W, W: -1, -1: -W, -W: 1}[on]
+			for deep_in in 4:
+				var at_k := k + inward * deep_in
+				if at_k >= 0 and at_k < rim.size():
+					rim[at_k] = mini(rim[at_k], deep_in)
+			continue
+		var i := k % W
+		var j := k / W
+		for y in range(maxi(j - 3, 0), mini(j + 4, D)):
+			for x in range(maxi(i - 3, 0), mini(i + 4, W)):
+				rim[y * W + x] = mini(rim[y * W + x], maxi(absi(x - i), absi(y - j)))
+
+
+## Turn the steps of a slanting or curving edge into a line. Real corners, with a good straight on either side, stay sharp.
+func _smooth(ring: PackedInt32Array) -> void:
+	const REACH := 9
+	const STRAIGHT := 12
+	var size := ring.size()
+	var turns := []
+	for n in size:
+		if ring[n] - ring[n - 1] != ring[(n + 1) % size] - ring[n]:
+			turns.append(n)
+	if turns.is_empty():
+		return
+	var pinned := {}
+	var near_turn := {}
+	for t in turns.size():
+		var n: int = turns[t]
+		if posmod(n - turns[t - 1], size) >= STRAIGHT and posmod(turns[(t + 1) % turns.size()] - n, size) >= STRAIGHT:
+			pinned[n] = true
+		else:
+			for k in range(n - REACH, n + REACH + 1):
+				near_turn[posmod(k, size)] = true
+	for n in near_turn:
+		if pinned.has(n):
+			continue
+		var reach := REACH
+		for d in range(1, REACH + 1):
+			if pinned.has(posmod(n - d, size)) or pinned.has((n + d) % size):
+				reach = d
+				break
+		var here := Vector2(ring[n] % W, ring[n] / W)
+		var sum := Vector2.ZERO
+		var much := 0.0
+		for d in range(-reach, reach + 1):
+			var k := ring[posmod(n + d, size)]
+			var w := 1.0 + reach - absi(d)
+			sum += Vector2(k % W, k / W) * w
+			much += w
+		var off := (sum / much - here).clamp(Vector2(-0.45, -0.45), Vector2(0.45, 0.45))
+		if off.length() > 0.001:
+			nudge[ring[n]] = off * STEP
+
+
+## Where a point of the grid is on the table.
+func spot(k: int) -> Vector2:
+	return Vector2(X0 + (k % W) * STEP, Z0 + (k / W) * STEP) + nudge.get(k, Vector2.ZERO)
+
+
+## The grass has to know which squares are not there.
+func _send_out() -> void:
+	var g := Image.create_from_data(W - 1, D - 1, false, Image.FORMAT_R8, out)
+	if out_tex == null:
+		out_tex = ImageTexture.create_from_image(g)
+	elif out_tex.get_size() != Vector2(W - 1, D - 1):
+		out_tex.set_image(g)
+	else:
+		out_tex.update(g)
 
 
 func _find_holes() -> void:
 	holes = PackedInt32Array()
 	for j in D - 1:
+		var from := j * (W - 1)
+		var till := from + W - 1
+		if gone.slice(from, till) == out.slice(from, till) and not 1 in cut.slice(from, till):
+			continue
 		for i in W - 1:
-			if gone[j * (W - 1) + i] or cut[j * (W - 1) + i]:
+			if not out[from + i] and (gone[from + i] or cut[from + i]):
 				var a := j * W + i
 				holes.append_array([a, a + 1, a + W, a + W + 1])
 
 
 func _make_mesh() -> void:
 	for t in tops.values():
-		t.queue_free()
+		for m in t:
+			m.queue_free()
 	tops.clear()
-	for b in boards:
-		var m := MeshInstance3D.new()
-		m.material_override = material
-		var place := rect(b)
-		m.custom_aabb = AABB(Vector3(place.position.x, -16, place.position.y), Vector3(place.size.x, 90, place.size.y))
-		m.mesh = _top(b)
-		add_child(m)
-		tops[b] = m
+	remake(boards)
 
 
-func _top(b: Vector2i) -> ArrayMesh:
+func _top(b: Vector2i, far := false) -> ArrayMesh:
 	var corner := rect(b).position
 	var o := (b - low) * Vector2i(ACROSS, DEEP)
 	const N := ACROSS + 1
@@ -479,12 +727,50 @@ func _top(b: Vector2i) -> ArrayMesh:
 	for j in DEEP + 1:
 		for i in N:
 			v[j * N + i] = Vector3(corner.x + i * STEP, 0, corner.y + j * STEP)
+	for k in nudge:
+		var i: int = k % W - o.x
+		var j: int = k / W - o.y
+		if i >= 0 and j >= 0 and i < N and j <= DEEP:
+			v[j * N + i] += Vector3(nudge[k].x, 0, nudge[k].y)
 	var idx := PackedInt32Array()
-	idx.resize(ACROSS * DEEP * 6)
-	var n := 0
+	var big := PackedByteArray()          # blocks of squares drawn as one, in the distance
+	const BLOCK := 4
+	const BW := ACROSS / BLOCK
+	const BD := DEEP / BLOCK
+	if far:
+		big.resize(BW * BD)
+		for y in BD:
+			for x in BW:
+				var whole := 1
+				for j in BLOCK:
+					var from := (o.y + y * BLOCK + j) * (W - 1) + o.x + x * BLOCK
+					for k in range(from, from + BLOCK):
+						if gone[k] or cut[k]:
+							whole = 0
+				big[y * BW + x] = whole
+		for y in BD:
+			for x in BW:
+				if not big[y * BW + x]:
+					continue
+				# a fan about the middle, with every point along a side that meets smaller squares
+				var a := y * BLOCK * N + x * BLOCK
+				var round_it := PackedInt32Array()
+				for s in [[a, 1, x, y - 1], [a + BLOCK, N, x + 1, y], [a + BLOCK + BLOCK * N, -1, x, y + 1], [a + BLOCK * N, -N, x - 1, y]]:
+					var small: bool = s[2] < 0 or s[3] < 0 or s[2] >= BW or s[3] >= BD or not big[s[3] * BW + s[2]]
+					for k in (BLOCK if small else 1):
+						round_it.append(s[0] + s[1] * k)
+				var mid := a + (BLOCK / 2) * N + BLOCK / 2
+				for k in round_it.size():
+					idx.append(mid)
+					idx.append(round_it[k])
+					idx.append(round_it[(k + 1) % round_it.size()])
+	var n := idx.size()
+	idx.resize(n + ACROSS * DEEP * 6)
 	for j in DEEP:
 		for i in ACROSS:
 			if gone[(o.y + j) * (W - 1) + o.x + i] or cut[(o.y + j) * (W - 1) + o.x + i]:
+				continue
+			if far and i < BW * BLOCK and j < BD * BLOCK and big[j / BLOCK * BW + i / BLOCK]:
 				continue
 			var a := j * N + i
 			idx[n] = a
@@ -495,13 +781,35 @@ func _top(b: Vector2i) -> ArrayMesh:
 			idx[n + 5] = a + N
 			n += 6
 	idx.resize(n)
+	var am := ArrayMesh.new()
+	if idx.is_empty():
+		return am
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = v
 	arr[Mesh.ARRAY_INDEX] = idx
-	var am := ArrayMesh.new()
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	return am
+
+
+## Make these tables' meshes, or make them afresh.
+func remake(which: Array) -> void:
+	for b in which:
+		if not tops.has(b):
+			tops[b] = []
+			for far in [false, true]:
+				var m := MeshInstance3D.new()
+				m.material_override = material
+				var place := rect(b)
+				m.custom_aabb = AABB(Vector3(place.position.x, -16, place.position.y), Vector3(place.size.x, 90, place.size.y))
+				if far:
+					m.visibility_range_begin = FAR
+				else:
+					m.visibility_range_end = FAR
+				add_child(m)
+				tops[b].append(m)
+		tops[b][0].mesh = _top(b)
+		tops[b][1].mesh = _top(b, true)
 
 
 ## Set out a whole layout quietly, and then show it all at once.
@@ -522,8 +830,7 @@ func push() -> void:
 	if recut:
 		recut = false
 		_find_holes()
-		for b in tops:
-			tops[b].mesh = _top(b)
+		remake(tops.keys())
 	var h := Image.create_from_data(W, D, false, Image.FORMAT_RF, height.to_byte_array())
 	var m := Image.create_from_data(W, D, false, Image.FORMAT_RGBA8, mask)
 	if height_tex and height_tex.get_size() != Vector2(W, D):
@@ -544,20 +851,39 @@ func push() -> void:
 func solidify() -> void:
 	if hush:
 		return
-	var data := height.duplicate()
-	for k in data.size():
-		data[k] /= STEP
+	if firm.size() != height.size() or firm_wide != W:
+		firm = PackedFloat32Array()
+		firm_data = PackedFloat32Array()
+	var off_land := PackedFloat32Array()
+	off_land.resize(W)
+	off_land.fill(NAN)
+	var all := PackedFloat32Array()       # in grid units, as the shape wants it
+	var data := PackedFloat32Array()      # the same with nothing where there is no land
+	var before := PackedInt32Array()
+	for j in D:
+		var row := height.slice(j * W, (j + 1) * W)
+		if not firm.is_empty() and row == firm.slice(j * W, (j + 1) * W):
+			row = firm_data.slice(j * W, (j + 1) * W)
+		else:
+			for i in W:
+				row[i] /= STEP
+		all.append_array(row)
+		var runs := _runs(j)
+		var line := off_land
+		for both in [runs, before]:
+			for n in range(0, both.size(), 2):
+				line = line.slice(0, both[n]) + row.slice(both[n], both[n + 1] + 1) + line.slice(both[n + 1] + 1)
+		data.append_array(line)
+		before = runs
+	firm = height.duplicate()
+	firm_data = all
+	firm_wide = W
 	for k in holes:
 		data[k] = NAN
 	# the corners shared with a real square are given back, or its edge would be missing
-	for b in boards if boards.size() > 1 else []:
-		var o: Vector2i = (b - low) * Vector2i(ACROSS, DEEP)
-		for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
-			if not b + d in boards:
-				for along in (DEEP if d.x else ACROSS) + 1:
-					var p: Vector2i = o + (Vector2i(0 if d.x < 0 else ACROSS, along) if d.x else Vector2i(along, 0 if d.y < 0 else DEEP))
-					var k := p.y * W + p.x
-					data[k] = height[k] / STEP
+	for ring in loops:
+		for k in ring:
+			data[k] = height[k] / STEP
 	shape.map_width = W
 	shape.map_depth = D
 	shape.map_data = data

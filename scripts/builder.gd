@@ -9,17 +9,18 @@ const Scenery = preload("res://scripts/scenery.gd")
 const Roads = preload("res://scripts/roads.gd")
 const Signals = preload("res://scripts/signals.gd")
 const Tunnels = preload("res://scripts/tunnels.gd")
+const Outline = preload("res://scripts/outline.gd")
 const MIN_RADIUS := 30.0
 const BESIDE := 5.2             # spacing of parallel tracks
 const HELP := {
 	"track": "Click to start, then click to lay. It joins on to track it touches. Higher and Lower make it climb. Right-click to finish.",
 	"road": "Click to start, then click to lay. It makes its own level crossings, and can go under a high bridge. Right-click to finish.",
 	"place": "",
-	"land": "Drag to shape the land. Dig low enough and it fills with water.",
+	"land": "Drag to shape the land, or move its edge. Dig low enough and it fills with water.",
 	"remove": "Click anything to take it away, wagons and engines too. Track must be empty.",
 	"table": "Choose the kind of land, then click where the next table should go.",
 }
-const LAND := [["raise", "Raise"], ["lower", "Dig"], ["level", "Level"], ["smooth", "Smooth"], ["grass", "Grass"], ["earth", "Earth"], ["gravel", "Gravel"], ["rock", "Rock"]]
+const LAND := [["add", "Add land"], ["cut", "Cut away"], ["raise", "Raise"], ["lower", "Dig"], ["level", "Level"], ["smooth", "Smooth"], ["grass", "Grass"], ["earth", "Earth"], ["gravel", "Gravel"], ["rock", "Rock"]]
 
 var game
 var open := false
@@ -35,6 +36,8 @@ var ribbon: MeshInstance3D
 var ring: MeshInstance3D
 var style := "fields"           # the land on the next table, or "away" to take one off, or "deep" to cut one lower
 var tunnelling := true          # go under a high hill, rather than cutting through it
+var sweep := PackedVector2Array()      # where the edge of the land is being moved
+var swath: MeshInstance3D       # and the shape that shows it
 var plates := {}                # places for a table -> the shape that shows it
 var pale: StandardMaterial3D
 var table_under := Vector2i(99, 99)
@@ -149,7 +152,7 @@ func pick(what: String, drawer := "") -> void:
 		_climb(0.0)
 	elif what == "land":
 		for row in LAND:
-			game._plate(shelf, row[1], func(): brush = row[0], 112)
+			game._plate(shelf, row[1], func(): _choose_brush(row[0]), 98)
 		var s := HSlider.new()
 		s.min_value = 2.5
 		s.max_value = 24.0
@@ -177,6 +180,73 @@ func _show_shelf(on: bool) -> void:
 	catalogue.visible = not on
 	catalogue.search.release_focus()
 	tray.reset_size.call_deferred()
+
+
+func _choose_brush(what: String) -> void:
+	brush = what
+	hint.text = {"add": "Begin at the edge of the land and sweep outwards. More land is joined on when you let go.",
+		"cut": "Sweep along the edge. That land comes off when you let go, but track, roads and buildings keep theirs."}.get(what, HELP.land)
+
+
+func _edging() -> bool:
+	return tool == "land" and brush in ["add", "cut"]
+
+
+## Show what the sweep will join on or take off.
+func _show_sweep() -> void:
+	if swath == null:
+		swath = MeshInstance3D.new()
+		swath.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(swath)
+	var mesh := ImmediateMesh.new()
+	swath.mesh = mesh
+	if sweep.is_empty():
+		return
+	var line := sweep if sweep.size() > 1 else PackedVector2Array([sweep[0], sweep[0] + Vector2(0.05, 0)])
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for shape in Geometry2D.offset_polyline(line, brush_size, Geometry2D.JOIN_ROUND, Geometry2D.END_ROUND):
+		if Geometry2D.is_polygon_clockwise(shape):       # what it goes round is left as it is
+			continue
+		for k in Geometry2D.triangulate_polygon(shape):
+			var p: Vector2 = shape[k]
+			mesh.surface_add_vertex(Vector3(p.x, maxf(game.land.at(p.x, p.y), 0.0) + 0.5 if game.land.on_board(p) else 0.5, p.y))
+	mesh.surface_end()
+	var paint: StandardMaterial3D = (bad if brush == "cut" else good).duplicate()
+	paint.no_depth_test = true
+	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+	paint.albedo_color.a = 0.45
+	swath.material_override = paint
+
+
+func _finish_sweep() -> void:
+	var op := {"what": "outline", "items": [], "ids": [], "grew": false}
+	var way := sweep.duplicate()
+	sweep.clear()
+	_show_sweep()
+	if way.is_empty():
+		return
+	var said: String = Outline.add(game, way, brush_size, op) if brush == "add" else Outline.cut(game, way, brush_size, op)
+	if said != "":
+		game.say(said)
+	if said != "" and not said.begins_with("Some of it"):
+		game.sounds.touch("refuse")
+		return
+	if op.grew:
+		undos.clear()                     # what went before was measured on another grid
+	undos.append(op)
+	_trim()
+	game.sounds.touch("hammer" if brush == "add" else "pry")
+	game.changed()
+
+
+## Where the pointer is at the level of the table, whether or not there is land.
+func _level_point(at: Vector2) -> Vector2:
+	var from: Vector3 = game.cam.project_ray_origin(at)
+	var dir: Vector3 = game.cam.project_ray_normal(at)
+	if dir.y > -0.02:
+		return Vector2.INF
+	var p := from - dir * from.y / dir.y
+	return Vector2(p.x, p.z) if p.distance_to(from) < 3000.0 else Vector2.INF
 
 
 func _choose_land(what: String) -> void:
@@ -329,6 +399,8 @@ func _drop_ghost() -> void:
 
 ## Where the pointer meets the land.
 func on_land(at: Vector2) -> Vector2:
+	if _edging():
+		return _level_point(at)
 	var from: Vector3 = game.cam.project_ray_origin(at)
 	var dir: Vector3 = game.cam.project_ray_normal(at)
 	var t := 0.0
@@ -393,9 +465,9 @@ func _process(delta: float) -> void:
 	bad.albedo_color.a = 0.75 if fmod(Time.get_ticks_msec() * 0.001, 0.5) < 0.3 else 0.12
 	ring.visible = tool == "land" and under != Vector2.INF
 	if ring.visible:
-		ring.position = Vector3(under.x, game.land.at(under.x, under.y) + 0.3, under.y)
+		ring.position = Vector3(under.x, game.land.at(under.x, under.y) + 0.3 if game.land.on_board(under) else 0.3, under.y)
 		ring.scale = Vector3(brush_size, 1.0, brush_size)
-	if held and tool == "land" and under != Vector2.INF:
+	if held and tool == "land" and under != Vector2.INF and not _edging():
 		_shape(delta)
 	ribbon.visible = tool == "track" and under != Vector2.INF
 	if ribbon.visible:
@@ -422,12 +494,21 @@ func _press() -> void:
 				_place()
 		"remove": _remove()
 		"land":
+			if _edging():
+				sweep = PackedVector2Array([under])
+				_show_sweep()
+				return
 			level_at = game.land.at(under.x, under.y)
 			undos.append({"what": "land", "base": game.land.base.duplicate(), "mask": game.land.mask.duplicate()})
 			_trim()
 
 
 func _drag() -> void:
+	if _edging():
+		if not sweep.is_empty() and under.distance_to(sweep[-1]) > maxf(brush_size / 6.0, 1.0):
+			sweep.append(under)
+			_show_sweep()
+		return
 	if tool == "place" and row_from != Vector2.INF:
 		_draw_row()
 		return
@@ -436,6 +517,10 @@ func _drag() -> void:
 
 
 func _release() -> void:
+	if held and _edging():
+		held = false
+		_finish_sweep()
+		return
 	if held and tool == "land":
 		game.sounds.dig(false)
 		game.land.solidify()
@@ -710,6 +795,12 @@ func undo() -> void:
 			game.take_table(op.board)
 			_show_places()
 			return
+		"outline":
+			Outline.undo(game, op)
+			if op.grew:
+				undos.clear()
+				game.changed()
+				return
 		"road":
 			game.scenery.road = op.road
 			game.scenery.roads = op.roads

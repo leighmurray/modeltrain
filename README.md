@@ -164,7 +164,11 @@ Track laid level through a high hill makes a tunnel, portals, lining and all, if
 through instead, press **High hills**. **Roads** lays a lane in the same way as track: it makes its own gated crossings, can go
 under a high bridge, and has traffic of its own. **Tables > Cut one deeper** lowers a table, so that deep valleys can be dug.
 
-**Tables** joins another table on to the one you have, with fields, hills, a lake or a deep river valley on it, up to twenty. Track can run straight
+The land can be any shape. Under **Land**, choose **Add land** and sweep outwards from the edge: more land is joined on when you let go,
+with the varnished rail bent round it. **Cut away** takes land off, but leaves what track, roads and buildings stand on. Undo puts it
+back. The places that come ready made keep their own ground.
+
+**Tables** joins another table on to the one you have, with fields, hills, a lake or a deep river valley on it, up to forty. Track can run straight
 from one to the next. A table with no track on it can be taken away again.
 
 ## Shunting and crashes

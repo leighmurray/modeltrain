@@ -7,6 +7,7 @@ const Surfaces = preload("res://scripts/surfaces.gd")
 const Sounds = preload("res://scripts/sounds.gd")
 const Console = preload("res://scripts/console.gd")
 const Vehicle = preload("res://scripts/vehicle.gd")
+const Outline = preload("res://scripts/outline.gd")
 const Terrain = preload("res://scripts/terrain.gd")
 const Trackwork = preload("res://scripts/trackwork.gd")
 const Scenery = preload("res://scripts/scenery.gd")
@@ -379,6 +380,7 @@ func _tables_changed() -> void:
 			for q in [Vector2(-60, -34), Vector2(58, -38), Vector2(-55, 36), Vector2(62, 33)]:
 				var p: Vector2 = mid + q
 				spots.append(Vector3(p.x, maxf(land.at(p.x, p.y), 0.0) + 5.0, p.y))
+	spots = spots.filter(func(p): return land.on_board(Vector2(p.x, p.z), 2.0))
 	spot = 0
 	var r: Rect2 = land.bounds()
 	focus.x = clampf(focus.x, r.position.x + 4.0, r.end.x - 4.0)
@@ -430,7 +432,7 @@ func add_table(b: Vector2i, style: String) -> void:
 
 ## Join the valley and the harbour on to a layout that is already there.
 func add_harbour() -> void:
-	var why := Harbour.why_not(self)
+	var why := Outline.ready(self, Harbour, [Harbour.VALLEY, Harbour.PORT])
 	if why != "":
 		say(why)
 		sounds.touch("refuse")
@@ -450,7 +452,7 @@ func add_harbour() -> void:
 
 ## And the city, on the line from the harbour.
 func add_city() -> void:
-	var why := City.why_not(self)
+	var why := Outline.ready(self, City, [City.PLACE])
 	if why != "":
 		say(why)
 		sounds.touch("refuse")
@@ -468,7 +470,7 @@ func add_city() -> void:
 
 ## The tidal coast, south of Elderwick.
 func add_coast() -> void:
-	var why := Coast.why_not(self)
+	var why := Outline.ready(self, Coast, [Coast.PLACE])
 	if why != "":
 		say(why)
 		sounds.touch("refuse")
@@ -486,7 +488,7 @@ func add_coast() -> void:
 
 ## The airfield, with the depot for the maintenance trains.
 func add_airfield() -> void:
-	var why := Airfield.why_not(self)
+	var why := Outline.ready(self, Airfield, [Airfield.PLACE])
 	if why != "":
 		say(why)
 		sounds.touch("refuse")
@@ -505,7 +507,7 @@ func add_airfield() -> void:
 
 ## The pleasure gardens, west of Elderwick.
 func add_fair() -> void:
-	var why := Fair.why_not(self)
+	var why := Outline.ready(self, Fair, [Fair.PLACE])
 	if why != "":
 		say(why)
 		sounds.touch("refuse")
@@ -523,7 +525,7 @@ func add_fair() -> void:
 
 ## The forest, north of Elderwick.
 func add_forest() -> void:
-	var why := Forest.why_not(self)
+	var why := Outline.ready(self, Forest, [Forest.PLACE])
 	if why != "":
 		say(why)
 		sounds.touch("refuse")
@@ -541,7 +543,7 @@ func add_forest() -> void:
 
 ## Downtown, east of the city.
 func add_downtown() -> void:
-	var why := Downtown.why_not(self)
+	var why := Outline.ready(self, Downtown, [Downtown.PLACE])
 	if why != "":
 		say(why)
 		sounds.touch("refuse")
@@ -559,7 +561,7 @@ func add_downtown() -> void:
 
 ## The container dock, south of the harbour.
 func add_docks() -> void:
-	var why := Docks.why_not(self)
+	var why := Outline.ready(self, Docks, [Docks.PLACE])
 	if why != "":
 		say(why)
 		sounds.touch("refuse")
@@ -578,7 +580,7 @@ func add_docks() -> void:
 
 ## The quarry, north of the airfield.
 func add_quarry() -> void:
-	var why := Quarry.why_not(self)
+	var why := Outline.ready(self, Quarry, [Quarry.PLACE])
 	if why != "":
 		say(why)
 		sounds.touch("refuse")
@@ -596,7 +598,7 @@ func add_quarry() -> void:
 
 ## The mountain, beyond the mill.
 func add_mountain() -> void:
-	var why := Mountain.why_not(self)
+	var why := Outline.ready(self, Mountain, [Mountain.PLACE])
 	if why != "":
 		say(why)
 		sounds.touch("refuse")
@@ -1114,6 +1116,7 @@ func _build_board() -> void:
 	for m in [earth, grass]:
 		m.set_shader_parameter("land_h", land.height_tex)
 		m.set_shader_parameter("land_m", land.mask_tex)
+	grass.set_shader_parameter("land_o", land.out_tex)
 	hill_parts.append(_put("bore", Vector3.ZERO))
 	for p in layout.portals:
 		hill_parts.append(_put("portal", Vector3(p[0], 0.0, p[1]), p[2]))
