@@ -322,16 +322,6 @@ func _saw(delta: float) -> void:
 		game.plume.puff(p + Vector3(0, -0.9, 0), Vector3(randf_range(1.0, 3.0), randf_range(-0.6, 0.5), randf_range(-0.3, 0.6)), 0.8, 0.12, 0.35, 0.0, 0.35, 0.0)
 
 
-func whistle() -> void:
-	if mill:
-		var a := {"node": mill}
-		for row in [[0.0, 1.2], [1.7, 0.4], [2.5, 0.4]]:
-			game.stories._after(a, row[0], func():
-				game.stories._blast(a, row[1], 0.72, 2.0)
-				for i in 6:
-					game.plume.puff(mill.to_global(Vector3(13.6, 7.6, 0.6)), Vector3(randf_range(-0.6, 0.6), 6.0, randf_range(-0.6, 0.6)), 1.6, 0.3, 1.2, 0.0, 0.8, 1.0))
-
-
 func _smoke(delta: float) -> void:
 	for x in [12.6, 14.4]:
 		if randf() < delta * 2.4:

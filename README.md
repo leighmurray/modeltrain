@@ -62,7 +62,7 @@ under a glass roof behind a clock tower that tells the time. Under **Build > New
 project began. The harbour can be joined on to a layout you already have, with **Tables > Harbour**, and then the city with **Tables > City**.
 
 Some things do something when they are clicked: the angler, the wedding, the lorry in trouble, the harbour crane, the boats, and
-one or two that are not so obvious. All of them are in the building tray too.
+one or two that are not so obvious. All of them are in the building catalogue too.
 
 Under **Options > Picture**, **Lens** softens the picture above and below like a tilt-shift photograph, and under **World**, **Movement** animates
 people, animals, road traffic, boats and the little scenes fifteen pictures a second, like stop-motion, or the
@@ -72,7 +72,7 @@ wheels, rods and steam of the trains as well, or nothing. The trains themselves 
 
 North of the airfield is Cragwell, a granite quarry cut in galleries, with a flooded pit. A steam shovel fills the skips of a little railway that
 goes round by itself and tips them into the crushing mill, and two wagons balance each other on a rope up the ramp. Crews carry the stone from
-under the mill to the city. Click the quarrymen's hut for the hooter, and stand back. **Tables > Quarry** joins it on to a layout that has the airfield.
+under the mill to the city. Click the quarrymen's hut for the siren, and stand back; click the mill to see a boulder broken up. **Tables > Quarry** joins it on to a layout that has the airfield.
 
 ## The forest
 
@@ -94,12 +94,12 @@ dark to the lengths that have grown rough and noisy, and smooths them with its s
 Trains are kept apart by signals. Each junction is given to one train at a time, and no train is let on to a single line that another
 is coming along unless they can pass. Arm level is stop; arm raised is go, and the track diagram shows the same as a bar or an arrow.
 Crews always obey. The ones at Elderwick are as they were; the harbour and the city have theirs, and more can be put up under
-**Build > Railway**. When you drive, the road is asked for as your points are set, and points that a train has been given are locked.
+**Build > Things > Railway**. When you drive, the road is asked for as your points are set, and points that a train has been given are locked.
 
 ## Water
 
 Engines boil their water away as they work. The gauge glass in the cab shows how much is left, by how high it stands. Stop with the
-regulator shut beside a water tower or a water crane (both are under **Build > Railway**), and the arm swings over and fills the
+regulator shut beside a water tower or a water crane (both are under **Build > Things > Railway**), and the arm swings over and fills the
 tank. Crews see to it themselves. If you are driving and let it run dry, the steam goes and the engine stands still: press
 **Call for help**, and a rescue engine comes up, couples on, hauls you to water and goes again.
 
@@ -126,9 +126,12 @@ fine, misty, wet or stormy, or left to change (mist only comes when it is asked 
 Press **Build** (or B). Click to lay track from a loose end, from the middle of existing track, or on open ground; it bends
 itself, joins up and makes points where it meets other track. **Higher** and **Lower** set how high the next piece is to finish, no
 steeper than 1 in 24. The land is banked up to meet it, and where it would be far above the ground it is carried on a bridge. It
-can cross over other track with 7 cm to spare. Place buildings, trees and animals, shape and paint the land,
-and take anything away again. Ctrl+Z undoes. Everything is saved in your browser as you go, and **New** starts again.
+can cross over other track with 7 cm to spare. Shape and paint the land, and take anything away again. Ctrl+Z undoes. Everything is saved in your browser as you go, and **New** starts again.
 **Options > Game** downloads a copy of a layout to keep, and brings one back.
+
+**Things** opens the catalogue of everything there is to place, in drawers, with a search. Click the star on a card to keep it with your
+favourites; **Lately** holds what you used last. Press and drag to lay a fence or wall in a row, or to scatter trees. Press **Things** again
+to fold the cards away.
 
 Track laid level through a high hill makes a tunnel, portals, lining and all, if it starts and finishes in the open. To cut
 through instead, press **High hills**. **Roads** lays a lane in the same way as track: it makes its own gated crossings, can go
@@ -151,6 +154,7 @@ hard into the buffer stops. The limits are the constants at the top of `scripts/
     python tools/instruments.py     # gauge faces and brass plate
     python tools/water.py           # the splash
     python tools/timber.py          # the saw and the falling tree, made from nothing
+    python tools/clatter.py         # the stone crusher, planks, siren and horns of the little scenes, made from nothing
     python tools/diesel.py          # the diesels, made from nothing, and the railcar's recorded horn (needs ffmpeg)
     python tools/audio.py           # sounds, from the recordings in tools/recordings (needs ffmpeg)
     python tools/build_layout.py    # track, terrain, ballast, grass

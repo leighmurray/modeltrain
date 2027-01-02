@@ -4,17 +4,17 @@ extends Node3D
 const TrackPlan = preload("res://scripts/track.gd")
 const Bridges = preload("res://scripts/bridges.gd")
 const Trackwork = preload("res://scripts/trackwork.gd")
+const Catalogue = preload("res://scripts/catalogue.gd")
 const Scenery = preload("res://scripts/scenery.gd")
 const Roads = preload("res://scripts/roads.gd")
 const Signals = preload("res://scripts/signals.gd")
 const Tunnels = preload("res://scripts/tunnels.gd")
 const MIN_RADIUS := 30.0
 const BESIDE := 5.2             # spacing of parallel tracks
-const TABLE_HELP := "Turntable: Q and E turn it, click to put it down. Then lay track up to its edge."
 const HELP := {
 	"track": "Click to start, then click to lay. It joins on to track it touches. Higher and Lower make it climb. Right-click to finish.",
 	"road": "Click to start, then click to lay. It makes its own level crossings, and can go under a high bridge. Right-click to finish.",
-	"place": "Click to put it down. Q and E turn it.",
+	"place": "",
 	"land": "Drag to shape the land. Dig low enough and it fills with water.",
 	"remove": "Click anything to take it away, wagons and engines too. Track must be empty.",
 	"table": "Choose the kind of land, then click where the next table should go.",
@@ -52,6 +52,9 @@ var tray: PanelContainer
 var tabs: HBoxContainer
 var shelf: HBoxContainer
 var hint: Label
+var catalogue: Catalogue
+var row_from := Vector2.INF      # where the next piece of a wall or fence begins, while it is being drawn
+var row_done: Array = []         # and the pieces of it put down so far
 var level_sign: Label
 var hill_button: Button
 
@@ -105,37 +108,31 @@ func build_ui(ui: Control) -> void:
 	shelf.alignment = BoxContainer.ALIGNMENT_CENTER
 	shelf.add_theme_constant_override("separation", 8)
 	col.add_child(shelf)
+	catalogue = Catalogue.new()
+	catalogue.setup(game, self)
+	col.add_child(catalogue)
 	tabs = HBoxContainer.new()
 	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
 	tabs.add_theme_constant_override("separation", 5)
 	col.add_child(tabs)
-	for row in [["Track", "track", ""], ["Railway", "place", "Railway"], ["Industry", "place", "Industry"], ["Village", "place", "Village"], ["Harbour", "place", "Harbour"], ["Mountain", "place", "Mountain"], ["Airfield", "place", "Airfield"], ["Forest", "place", "Forest"], ["Country", "place", "Country"], ["Roads", "road", ""], ["Land", "land", ""], ["Tables", "table", ""], ["Remove", "remove", ""]]:
-		game._plate(tabs, row[0], func(): pick(row[1], row[2]), 70)
-	game._plate(tabs, "Undo", undo, 60)
-	game._plate(tabs, "New", _ask_new, 60)
-	for plate in tabs.get_children():        # there are a good many of them: closer set, to go on a narrow screen
-		plate.add_theme_font_size_override("font_size", 17)
-		for look in ["normal", "hover", "pressed", "focus"]:
-			var box: StyleBox = plate.get_theme_stylebox(look).duplicate()
-			box.content_margin_left = 11.0
-			box.content_margin_right = 11.0
-			plate.add_theme_stylebox_override(look, box)
+	for row in [["Track", "track"], ["Things", "place"], ["Roads", "road"], ["Land", "land"], ["Tables", "table"], ["Remove", "remove"]]:
+		game._plate(tabs, row[0], func():
+			if row[1] == "place" and tool == "place":       # again: the cards out of the way, to see the table
+				catalogue.body.visible = not catalogue.body.visible
+			else:
+				pick(row[1]), 124)
+	game._plate(tabs, "Undo", undo, 104)
+	game._plate(tabs, "New", _ask_new, 104)
 
 
-func pick(what: String, group := "") -> void:
+func pick(what: String, drawer := "") -> void:
 	tool = what
 	_stop_track()
 	for c in shelf.get_children():
 		c.queue_free()
 	if what == "place":
-		var first := ""
-		for k in Scenery.KINDS:
-			var spec: Dictionary = Scenery.KINDS[k]
-			if spec.group == group:
-				if first == "":
-					first = k
-				_card(k, spec)
-		choose(first)
+		_drop_ghost()
+		catalogue.open(drawer if drawer != "" else catalogue.drawer)
 	elif what == "track":
 		climb = 0.0
 		game._plate(shelf, "Lower", func(): _climb(-1.0), 120)
@@ -169,8 +166,17 @@ func pick(what: String, group := "") -> void:
 		game.distance = maxf(game.distance, 330.0 + 90.0 * game.land.boards.size())
 		game.pitch = maxf(game.pitch, 0.8)
 	hint.text = HELP[what]
+	_show_shelf(what != "place")
 	_show_places()
 	_drop_ghost()
+
+
+func _show_shelf(on: bool) -> void:
+	hint.visible = on
+	shelf.visible = on
+	catalogue.visible = not on
+	catalogue.search.release_focus()
+	tray.reset_size.call_deferred()
 
 
 func _choose_land(what: String) -> void:
@@ -268,26 +274,9 @@ func _click_table(b: Vector2i) -> void:
 	_show_places()
 
 
-func _card(k: String, spec: Dictionary) -> void:
-	var b := Button.new()
-	b.custom_minimum_size = Vector2(128, 112)
-	b.focus_mode = Control.FOCUS_NONE
-	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-	b.expand_icon = true
-	b.text = spec.label
-	b.add_theme_font_size_override("font_size", 15)
-	game.paper(b)
-	b.pressed.connect(func(): choose(k))
-	shelf.add_child(b)
-	game.studio.shoot(Scenery.KINDS[k].get("model", k), {}, func(t): if is_instance_valid(b): b.icon = t)
-
-
 func choose(k: String) -> void:
 	kind = k
-	var spec: Dictionary = Scenery.KINDS[k]
-	hint.text = TABLE_HELP if k == "turntable" else "Signal: goes on the left of the track, for trains coming up to points. Arm level is stop, arm raised is go." if k == "signal" else "%s: %s" % [spec.label, "goes beside track, facing it." if spec.has("snap") else HELP.place]
+	row_from = Vector2.INF
 	_drop_ghost()
 
 
@@ -307,6 +296,9 @@ func set_open(on: bool) -> void:
 func _ask_new() -> void:
 	for c in shelf.get_children():
 		c.queue_free()
+	tool = "ask"
+	_show_shelf(true)
+	_drop_ghost()
 	hint.text = "Start again? This clears the layout you have now."
 	game._plate(shelf, "The whole railway", func(): game.start_again("harbour"), 310)
 	game._plate(shelf, "Elderwick, as first built", func(): game.start_again("elderwick"), 300)
@@ -340,6 +332,8 @@ func on_land(at: Vector2) -> Vector2:
 
 
 func input(e: InputEvent) -> bool:
+	if e is InputEventMouseButton and e.pressed:       # back to the table from typing
+		catalogue.search.release_focus()
 	if tool == "table" and e is InputEventMouse:
 		table_under = _table_at(e.position)
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
@@ -409,7 +403,11 @@ func _press() -> void:
 	match tool:
 		"track": _click_track()
 		"road": _click_road()
-		"place": _place()
+		"place":
+			if Scenery.KINDS[kind].has("run"):
+				_begin_row()
+			else:
+				_place()
 		"remove": _remove()
 		"land":
 			level_at = game.land.at(under.x, under.y)
@@ -418,6 +416,9 @@ func _press() -> void:
 
 
 func _drag() -> void:
+	if tool == "place" and row_from != Vector2.INF:
+		_draw_row()
+		return
 	if tool == "place" and Scenery.KINDS[kind].get("many", false) and under.distance_to(last) > 4.5:
 		_place()
 
@@ -428,7 +429,52 @@ func _release() -> void:
 		game.land.solidify()
 		game.scenery.settle()
 		game.changed()
+	if row_from != Vector2.INF:
+		row_from = Vector2.INF
+		if row_done.is_empty():            # only a click: one piece, turned as it was shown
+			last = Vector2.INF
+			_place()
+		else:
+			undos.append({"what": "row", "ids": row_done})
+			_trim()
 	held = false
+
+
+# --- rows -----------------------------------------------------------------
+
+## A wall or fence begins where another ends, if that is close by.
+func _begin_row() -> void:
+	row_from = under
+	row_done = []
+	var best := 1.6
+	for i in game.scenery.of(kind):
+		for p in ends(i):
+			if p.distance_to(under) < best:
+				best = p.distance_to(under)
+				row_from = p
+
+
+static func ends(i: Dictionary) -> Array:
+	var long: float = Scenery.KINDS[i.kind].run
+	var along := Vector2(1, 0).rotated(-i.turn) * long
+	var a := Vector2(i.x, i.z)
+	return [a, a + along] if i.kind == "fence" else [a - along / 2.0, a + along / 2.0]
+
+
+## Lay pieces end to end towards the pointer, as many as there is length for.
+func _draw_row() -> void:
+	var long: float = Scenery.KINDS[kind].run
+	for k in 40:
+		if under.distance_to(row_from) < long:
+			break
+		var s := _spot()
+		row_from += (under - row_from).normalized() * long
+		if game.scenery.fits(kind, s[0], s[1]) != "":
+			continue
+		row_done.append(game.scenery.add(kind, s[0].x, s[0].y, s[1]).id)
+		game.sounds.touch("spade")
+		catalogue.used(kind)
+		game.changed()
 
 
 # --- land -----------------------------------------------------------------
@@ -446,6 +492,9 @@ func _shape(delta: float) -> void:
 # --- things ---------------------------------------------------------------
 
 func _spot() -> Array:
+	if row_from != Vector2.INF and under.distance_to(row_from) > 0.5:
+		var along: Vector2 = (under - row_from).normalized()
+		return [row_from if kind == "fence" else row_from + along * Scenery.KINDS[kind].run / 2.0, -along.angle()]
 	if Scenery.KINDS[kind].has("snap"):
 		return game.scenery.beside_track(kind, under)
 	if kind == "signal":             # beside the track, for trains that have it on their left
@@ -517,6 +566,7 @@ func _place() -> void:
 		game.works.touch([])
 	undos.append(op)
 	_trim()
+	catalogue.used(kind)
 	if op.has("base"):
 		game.land.solidify()
 		game.scenery.settle()
@@ -679,6 +729,10 @@ func undo() -> void:
 			if op.has("base"):
 				game.land.base = op.base
 				_press_land_all()
+		"row":
+			for id in op.ids:
+				if game.scenery.items.has(id):
+					game.scenery.remove(id)
 		"take":
 			var i: Dictionary = op.item
 			game.scenery.add(i.kind, i.x, i.z, i.turn, i)

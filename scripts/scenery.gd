@@ -85,7 +85,7 @@ const KINDS := {
 	"bench": {"label": "Bench", "group": "Village", "box": [1.1, -0.4, 0.5]},
 	"bicycle": {"label": "Bicycle", "group": "Village", "box": [1.0, -0.3, 0.3]},
 	"hoarding": {"label": "Hoarding", "group": "Village", "box": [2.6, -1.3, 0.2]},
-	"quay_wall": {"label": "Quay wall", "group": "Harbour", "box": [4.0, -2.3, 0.3], "above": 1.55},
+	"quay_wall": {"label": "Quay wall", "group": "Harbour", "box": [4.0, -2.3, 0.3], "above": 1.55, "run": 8.0},
 	"pier": {"label": "Pier", "group": "Harbour", "box": [21.5, -4.5, 7.5], "above": 1.55, "lamps": [[19.5, 3.0, 0, 9.0, 2.0]]},
 	"lighthouse": {"label": "Lighthouse", "group": "Harbour", "box": [6.6, -3.3, 3.3], "flat": true, "lamps": [[0, 13.7, 0, 16.0, 8.0], [4.2, 2.4, 2.6, 7.0, 1.6]]},
 	"harbour_crane": {"label": "Harbour crane", "group": "Harbour", "box": [1.9, -1.9, 1.9]},
@@ -115,7 +115,7 @@ const KINDS := {
 	"figure0": {"label": "Railwayman", "group": "Country", "box": [0.3, -0.3, 0.3]},
 	"figure1": {"label": "Traveller", "group": "Country", "box": [0.3, -0.3, 0.3]},
 	"figure2": {"label": "Lady", "group": "Country", "box": [0.3, -0.3, 0.3]},
-	"fence": {"label": "Fence", "group": "Country", "box": [2.0, -0.2, 0.2]},
+	"fence": {"label": "Fence", "group": "Country", "box": [2.0, -0.2, 0.2], "run": 4.0},
 	"telegraph": {"label": "Telegraph pole", "group": "Country", "box": [0.3, -1.0, 1.0]},
 }
 const NAMES := ["ELDERWICK", "FERNHOLLOW", "MARLOW END", "STOKE BARTON", "HAZELMERE", "GULL HAVEN", "ASHBOURNE", "THORNLEY", "WREN'S CROSS", "LITTLE DEEPING", "OXBRIDGE"]
@@ -319,7 +319,7 @@ func remove(id: int) -> void:
 	if nodes.has(id):
 		nodes[id].queue_free()
 		nodes.erase(id)
-		if kind in FLOCK and not loading:
+		if in_flock(kind) and not loading:
 			_gather()
 	if KINDS[kind].get("many", false) and not loading:
 		_plant()
@@ -356,6 +356,15 @@ func place(i: Dictionary) -> Transform3D:
 		var x := (Vector3(far.x, game.land.at(far.x, far.z), far.z) - t.origin).normalized()
 		var z := x.cross(Vector3.UP).normalized()
 		t.basis = Basis(x, z.cross(x), z)
+	elif KINDS[i.kind].has("run") and not KINDS[i.kind].has("above"):
+		var along: Vector3 = Vector3(cos(i.turn), 0, -sin(i.turn)) * KINDS[i.kind].run / 2.0
+		var a: Vector3 = t.origin - along
+		var b: Vector3 = t.origin + along
+		a.y = game.land.at(a.x, a.z)
+		b.y = game.land.at(b.x, b.z)
+		var x := (b - a).normalized()
+		var z := x.cross(Vector3.UP).normalized()
+		t = Transform3D(Basis(x, z.cross(x), z), (a + b) / 2.0)
 	return t
 
 
@@ -385,7 +394,7 @@ func _stand(i: Dictionary) -> void:
 		n = outer
 	n.transform = place(i)
 	nodes[i.id] = n
-	if i.kind in FLOCK:
+	if in_flock(i.kind):
 		for m in n.find_children("*", "MeshInstance3D", true, false):
 			m.visible = false
 		if not loading:
@@ -393,7 +402,7 @@ func _stand(i: Dictionary) -> void:
 	if spec.group in ["Village", "Harbour"] and spec.box[0] < 2.3:      # too small to see from across the room
 		for m in n.find_children("*", "MeshInstance3D", true, false):
 			_fine(m, 0.0, 240.0)
-	if spec.box[0] > 1.0 and i.kind != "fence":
+	if spec.box[0] > 1.0 and not spec.has("run"):
 		game._solid(n)
 	for l in spec.get("lamps", []):
 		game._lamp(n, Vector3(l[0], l[1], l[2]), l[3], l[4])
@@ -527,10 +536,16 @@ func _draw_patch(mesh: Mesh, patch: Array, into: Node3D) -> MultiMeshInstance3D:
 const FLOCK := ["fence", "telegraph", "quay_wall"]
 
 
+static func in_flock(kind: String) -> bool:
+	return kind in FLOCK or KINDS[kind].has("run")
+
+
 func _gather() -> void:
 	for c in flocks.get_children():
 		c.queue_free()
-	for kind in FLOCK:
+	for kind in KINDS:
+		if not in_flock(kind):
+			continue
 		var spots := []
 		for i in of(kind):
 			if nodes.has(i.id):
@@ -704,7 +719,7 @@ func fits(kind: String, at: Vector2, turn: float) -> String:
 	if big:
 		for i in items.values():
 			var o: Array = KINDS[i.kind].box
-			if o[0] <= 1.5 or KINDS[i.kind].has("over"):
+			if o[0] <= 1.5 or KINDS[i.kind].has("over") or KINDS[kind].has("run") and KINDS[i.kind].has("run"):
 				continue
 			var other := local(i, at + Vector2(0, (b[1] + b[2]) / 2.0).rotated(-turn))
 			if KINDS[kind].has("round"):

@@ -74,6 +74,9 @@ before opening a game window on the player's own computer.
 - Putting things away: `tidy.gd` (right-click or Delete, and "Bring back").
 - Options: `settings.gd`. What belongs to the computer (picture, sound, keys) is in `user://settings.cfg`, not in the layout. Sounds go to
   one of three buses: Trains, World or Hands.
+- The building catalogue: `catalogue.gd` (`DRAWERS`, which a thing may be in more than one of; `WORDS` to search by; favourites and last used, kept in
+  `user://catalogue.cfg`). Everything in `Scenery.KINDS` with a `group` must be in a drawer. `run` in a kind: pieces that long, laid in a row by dragging.
+- Clicking a building must show something being done, with a sound of its own (`tools/clatter.py`): never just a puff of smoke, nor a train's whistle.
 - Screen: `console.gd` (cabs and track diagram), `diagram.gd`, `builder.gd`, `shop.gd`. Sound: `sounds.gd`. Smoke: `plume.gd`.
 - `tools/` makes the assets: models with Blender as a Python module, sounds from `tools/recordings`, dials and textures.
   See the README for how to run them. Credit every recording in `tools/recordings/CREDITS.md`.

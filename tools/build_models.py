@@ -7209,9 +7209,9 @@ def m_crusher(c):
         gable(p, "Brick", x - s * .08, 2.7, 1.7, 3.4, 1.28, .07)
     sash(p, 6.2, .9, .95, .6, 1.3)
     door(p, 8.0, .95, 0, .5, 2.0)
-    p.lathe("Brick", (9.9, 5.4, -.8), [(.85, 0), (.85, 1.6), (.72, 1.8), (.5, 13.6), (.62, 13.8), (.62, 14.3), (.42, 14.4), (.4, 13.0), (0, 13.0)], "z", 24, 40)
+    p.lathe("Brick", (10.0, 1.9, -.8), [(.85, 0), (.85, 1.6), (.72, 1.8), (.5, 13.6), (.62, 13.8), (.62, 14.3), (.42, 14.4), (.4, 13.0), (0, 13.0)], "z", 24, 40)
     for z in (4, 7, 10):
-        p.lathe("Iron", (9.9, 5.4, z), [(.74 - z * .019, 0), (.76 - z * .019, 0), (.76 - z * .019, .12), (.74 - z * .019, .12)], "z", 24)
+        p.lathe("Iron", (10.0, 1.9, z), [(.74 - z * .019, 0), (.76 - z * .019, 0), (.76 - z * .019, .12), (.74 - z * .019, .12)], "z", 24)
     p.done()
 
 
@@ -7514,6 +7514,30 @@ def m_plank_stack(c):
     p.done()
 
 
+def m_boulder(c):
+    """One lump of granite, about a centimetre through."""
+    p = Part(c, "Boulder")
+    p.ball("QuarryStone", (0, 0, 0), .55, (1, .85, .8), 2, .22, 5)
+    p.done()
+
+
+def m_alphorn(c):
+    """Four metres of hollowed spruce, bound with cane and turned up at the far end. It is held to the lips at the origin."""
+    p = Part(c, "Horn")
+    way = [(0, 0), (.9, -.37), (1.9, -.78), (2.9, -1.16), (3.5, -1.33), (3.85, -1.34), (4.1, -1.2), (4.28, -.98)]
+    for i, ((x0, z0), (x1, z1)) in enumerate(zip(way, way[1:])):
+        p.tube("Teak", [(x0, 0, z0), (x1, 0, z1)], .03 + .011 * i, 10)
+        p.ball("Teak", (x1, 0, z1), .035 + .011 * i, sub=2)
+    d = Vector((.18, 0, .22)).normalized()
+    for k in range(6):
+        q = Vector((4.28, 0, -.98)) + d * .06 * k
+        p.ball("Teak", q, .1 + .018 * k, sub=2)
+    p.ball("Interior", Vector((4.28, 0, -.98)) + d * .4, .15, sub=2)
+    for i in (1, 2, 3):
+        p.ball("Rope", (way[i][0], 0, way[i][1]), .07 + .01 * i, (.6, 1, 1), 2)
+    p.done()
+
+
 def m_stump(c):
     p = Part(c, "Stump")
     k = random.Random(8)
@@ -7583,8 +7607,11 @@ def m_sawmill(c):
         sash(p, x, 4.9, D + .06, .8, 1.1, 1)
     for y in (-2.4, 2.4):
         p.box("Interior", X + .04, X + .06, y - .5, y + .5, 4.2, 5.4, 0)
-    p.box("White", 2.2, 10.4, -D - .15, -D - .08, 5.62, 6.3, .01)
-    p.text("Black", "PINEHOLT SAWMILL", (6.3, -D - .16, 5.96), .42, -1)
+    p.box("White", 1.6, 10.6, -D + .3, -D + .37, 7.25, 8.35, .01)                         # its name on the roof, clear of the eaves
+    p.text("Black", "PINEHOLT SAWMILL", (6.1, -D + .29, 7.8), .62, -1)
+    for x in (2.0, 4.7, 7.5, 10.2):
+        p.box("Wood", x - .06, x + .06, -D + .37, -D + .49, 6.3, 8.35, .01)
+        p.tube("Wood", [(x, -D + .45, 8.1), (x, -D + 1.7, 7.35)], .045, 5)
     # inside, where it can be seen: rails for the carriage, the saw bench and its belt
     p.box("WoodGrey", -X + .2, 1.2, .4, .46, F, E, 0)
     for y in (-2.9, -2.1):
@@ -7601,6 +7628,10 @@ def m_sawmill(c):
         boards_(p, x, x + 3.2, -D - 2.0, -D - .9, 1.3, (5, 8, 6)[i], 20 + i)
     p.prism("WoodGrey", [(1.8, 1.25), (1.8, 1.1), (.0, -.2), (-.2, -.1)], -D - 1.6, -D - .6, "y")
     door(p, 4.2, -D - .06, 2.3, .5, 2.0)
+    for k in range(4):                                                                     # steps down to the dock
+        p.box("WoodGrey", 3.6, 4.8, -D - .32 - .2 * k, -D - .06 - .2 * k, 2.02 - .24 * k, 2.1 - .24 * k, .01)
+    for x in (3.58, 4.82):
+        p.prism("Wood", [(-D - .05, 2.12), (-D - .95, 1.3), (-D - .75, 1.3), (-D - .05, 1.9)], x - .03, x + .03)
     # boiler house at the far end, with two iron chimneys held by wires
     p.box("Brick", X + .1, X + 5.1, -2.2, 3.4, -.8, 3.6, .03)
     sheet_roof(p, "RoofIron", X + .1, X + 5.1, .6, 2.8, 3.6, 1.3, .25)

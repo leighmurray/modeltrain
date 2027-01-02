@@ -94,7 +94,7 @@ func _sound(a: Dictionary, id: String, db := 0.0, pitch := 1.0, at := Vector3.ZE
 	game.sounds._play(id, game.near(p) - 14.0 + db, pitch, p)
 
 
-## A horn or hooter: the whistle slowed down, for as long as it is wanted.
+## A steam whistle, for as long as it is wanted. Only for things that have steam up, like the loggers' winding engine.
 func _blast(a: Dictionary, secs: float, pitch: float, db: float) -> void:
 	var p: AudioStreamPlayer3D = Sounds.source(game.sounds.bank.whistle_hold)
 	a.node.add_child(p)
@@ -178,12 +178,23 @@ func _wheel_about(a: Dictionary, from: Vector3, wide: float) -> void:
 		a.t = -1.0
 
 
-## Somebody at the hut blows the long horn, and the mountains answer.
+## The man on the terrace blows the long horn, and the mountains answer.
+func _set_mountain_hut(a: Dictionary) -> void:
+	a.man = game._put("figure0", Vector3(3.2, 0.1, 3.0), -PI / 2.0 - 0.25, a.node)
+	a.horn = game._put("alphorn", Vector3(0.14, 1.52, 0), 0.0, a.man)
+
+
+func _run_mountain_hut(a: Dictionary, _delta: float) -> void:
+	var up: float = smoothstep(0.0, 0.35, a.t) * (1.0 - smoothstep(4.0, 4.8, a.t)) if a.t >= 0.0 else 0.0
+	a.horn.rotation.z = -0.06 * (1.0 - up) + 0.012 * sin(a.time * 5.0) * up
+	a.man.rotation.z = 0.07 * up + 0.015 * sin(a.time * 0.9)
+
+
 func _click_mountain_hut(a: Dictionary) -> void:
-	var call := [[0.0, 0.50, 0.7], [1.0, 0.75, 0.5], [1.8, 1.0, 0.5], [2.6, 0.75, 1.3]]
+	var call := [[0.0, 0.50], [1.0, 0.75], [1.8, 1.0], [2.6, 0.75]]
 	for echo in 3:
 		for n in call:
-			_after(a, 0.1 + n[0] + echo * 1.7, func(): _blast(a, n[2], n[1] * 0.62, -3.0 - echo * 10.0))
+			_after(a, 0.4 + n[0] + echo * 1.7, func(): _sound(a, "alphorn", 3.0 - echo * 9.0, n[1] * 2.0, Vector3(3.2, 1.0, 5.0)))
 	_after(a, 9.0, func(): a.t = -1.0)
 
 
@@ -265,9 +276,57 @@ func _run_cookhouse(a: Dictionary, delta: float) -> void:
 		game.plume.puff(a.node.to_global(Vector3(3.95, 5.1, 0)), Vector3(0.2, 1.9, 0.1), 3.6, 0.3, 0.9, 0.1, 0.4, 0.6)
 
 
+func _set_sawmill(a: Dictionary) -> void:
+	a.men = []
+	for k in 2:
+		a.men.append(game._put("figure0", Vector3.ZERO, 0.0, a.node))
+	a.stack = []                       # the planks out on the dock, over the last of the piles there
+	for k in 2 * TRIPS:
+		var n := Node3D.new()
+		a.node.add_child(n)
+		n.position = Vector3(13.6, 1.3 + 6 * 0.19 + 0.07 + (k / 4) * 0.15, 5.28 + (k % 4) * 0.27)
+		game._box(n, Vector3.ZERO, Vector3(3.2, 0.13, 0.25), "Wood")
+		n.visible = false
+		a.stack.append(n)
+	a.held = Node3D.new()
+	a.node.add_child(a.held)
+	game._box(a.held, Vector3.ZERO, Vector3(3.2, 0.13, 0.25), "Wood")
+	a.out = 0
+
+
+const TRIP := 9.0             # seconds to carry one plank along the dock and come back
+const TRIPS := 3
+
+## Two men carry new planks along the dock, one at a time, and add them to the pile. Another time they take them in again to dry.
+func _run_sawmill(a: Dictionary, _delta: float) -> void:
+	var t: float = fposmod(a.t, TRIP) if a.t >= 0.0 else 0.0
+	var putting: bool = a.n % 2 == 1
+	var far := smoothstep(0.3, 4.0, t) * (1.0 - smoothstep(5.0, 8.7, t))
+	var walking: bool = a.t >= 0.0 and (t > 0.3 and t < 4.0 or t > 5.0 and t < 8.7)
+	var carrying: bool = a.t >= 0.0 and (t > 0.3 and t < 4.5 if putting else t > 4.5 and t < 8.7)
+	var back := t > 4.5
+	for k in 2:
+		var man: Node3D = a.men[k]
+		man.position = Vector3(5.5 + 1.9 * k + 7.15 * far, 1.3 + (0.05 * absf(sin(a.time * 7.0 + k)) if walking else 0.0), 4.75)
+		man.rotation = Vector3(0, PI if back and a.t >= 0.0 else 0.0, 0.05 * sin(a.time * 7.0 + k) if walking else 0.02 * sin(a.time * 0.8 + k * 2.0))
+	a.held.visible = carrying
+	var down := smoothstep(4.0, 4.5, t) if putting else 1.0 - smoothstep(4.5, 5.0, t)
+	a.held.position = Vector3(6.45 + 7.15 * far, 2.82, 4.95).lerp(Vector3(13.6, 2.7, 5.5), down)
+	if a.t < 0.0:
+		return
+	var moved := int(a.t / TRIP) + (1 if t > 4.5 else 0)
+	if moved != a.out:
+		a.out = moved
+		for k in a.stack.size():
+			a.stack[k].visible = k < moved * 2 if putting else k < a.stack.size() - moved * 2
+		_sound(a, "plank_%d" % (moved % 2), 2.0, randf_range(0.94, 1.06), Vector3(13.6, 2.6, 5.5))
+	if a.t > TRIP * TRIPS:
+		a.out = 0
+		a.t = -1.0
+
+
 func _click_sawmill(a: Dictionary) -> void:
-	game.loggers.whistle()
-	_after(a, 5.0, func(): a.t = -1.0)
+	_sound(a, "door", 0.0, 0.9, Vector3(4.2, 3.3, 4.3))
 
 
 ## He noses about in the bushes, and if he hears anybody he stands up to see who it is.
@@ -293,20 +352,68 @@ func _run_bear(a: Dictionary, _delta: float) -> void:
 	a.head.rotation.y = lerpf(0.3 * sin(a.time * 0.5), 0.7 * sin(a.time * 1.6), up)
 
 
-## The hooter on the quarrymen's hut, and then a blast.
+## Somebody winds the siren on the quarrymen's hut, and then there is a blast.
 func _click_caban(a: Dictionary) -> void:
 	if not game.quarrymen.fire():
-		_blast(a, 0.6, 0.62, 2.0)
+		_sound(a, "siren", 2.0)
 	_after(a, 10.0, func(): a.t = -1.0)
 
 
-## The little engine answers from wherever it has got to, and the mill shakes some dust out.
+const STONES := 170
+const SPOUT := Vector3(8.3, 9.2, -8.4)        # the end of the elevator, and the top of the heap under it
+const HEAP := Vector3(8.5, 3.15, -8.0)
+
+## A great boulder goes over the lip at the back into the jaws of the crusher. What is left of it goes up the elevator, pours off the
+## end, and runs down the heap.
+func _set_crusher(a: Dictionary) -> void:
+	a.boulder = game._put("boulder", Vector3.ZERO, 0.0, a.node)
+	a.man = game._put("railwayman", Vector3(-7.4, 5.95, -12.0), 0.3, a.node)
+	a.pour = MultiMeshInstance3D.new()
+	a.pour.multimesh = MultiMesh.new()
+	a.pour.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	a.pour.multimesh.mesh = game._mesh_of("boulder")
+	a.pour.multimesh.instance_count = STONES
+	a.pour.custom_aabb = AABB(Vector3(4, -1, -13), Vector3(9, 11, 10))
+	a.pour.visible = false
+	a.node.add_child(a.pour)
+	a.stones = []
+	for k in STONES:
+		a.stones.append({"at": 4.6 + 6.2 * pow(float(k) / STONES, 1.15), "way": randf() * TAU, "far": 3.7 * sqrt(randf_range(0.04, 1.0)), "size": randf_range(0.2, 0.42), "spin": Vector3(randf(), randf(), randf()).normalized()})
+
+
+func _run_crusher(a: Dictionary, _delta: float) -> void:
+	var t: float = maxf(a.t, 0.0)
+	# it rocks as the man leans on his bar, goes over, and tumbles in
+	var over := smoothstep(0.9, 1.9, t)
+	a.boulder.visible = t < 1.9 or t > 15.0
+	a.boulder.scale = Vector3.ONE * 0.95 * (smoothstep(15.0, 16.0, t) if t > 15.0 else 1.0)
+	a.boulder.position = Vector3(-5.2, 6.75, -12.45) + (Vector3(0, 0.35 * sin(over * PI) - 0.9 * over, 1.6 * over) if t < 2.0 else Vector3.ZERO)
+	a.boulder.rotation = Vector3(0.12 * sin(t * 9.0) * (1.0 - over) + 2.4 * over if t > 0.0 and t < 2.0 else 0.0, 0.4, 0)
+	a.man.position = Vector3(-6.55, 6.28, -12.6)
+	a.man.rotation.z = -0.3 * smoothstep(0.1, 0.5, t) * (1.0 - smoothstep(1.3, 1.8, t))
+	a.pour.visible = t > 4.5
+	if a.t < 0.0 or not a.pour.visible:
+		return
+	var gone := 1.0 - smoothstep(14.5, 16.5, t)
+	for k in STONES:
+		var s: Dictionary = a.stones[k]
+		var u: float = t - s.at
+		var drop := clampf(u / 1.0, 0.0, 1.0)
+		var roll := clampf((u - 1.0) / 1.4, 0.0, 1.0)
+		var run: float = s.far * (1.0 - pow(1.0 - roll, 2.0))
+		var p := SPOUT.lerp(HEAP, drop)
+		p.y = lerpf(SPOUT.y, HEAP.y, drop * drop)
+		p += Vector3(cos(s.way), 0, sin(s.way)) * (run + 0.12 + 0.06 * s.far * drop)
+		p.y += -run * 0.83 + (1.0 - roll) * 0.4 * absf(sin(roll * 11.0))
+		var q := Basis(s.spin, (drop * 5.0 + run * 3.0) * 1.3)
+		a.pour.multimesh.set_instance_transform(k, Transform3D(q.scaled(Vector3.ONE * (s.size * gone if u > 0.0 else 0.0001) + Vector3.ONE * 0.0001), p))
+	if t > 16.6:
+		a.t = -1.0
+
+
 func _click_crusher(a: Dictionary) -> void:
-	game.quarrymen.toot()
-	_sound(a, "coal", 3.0, 0.7, Vector3(-4, 7, -8))
-	for k in 12:
-		_after(a, 0.15 * k, func(): game.plume.puff(a.node.to_global(Vector3(randf_range(-6, 3), randf_range(3.5, 4.5), randf_range(-0.5, 1.0))), Vector3(randf_range(-1, 1), randf_range(-0.5, 1.0), randf_range(0.5, 2.5)), 2.4, 0.5, 1.5, 0.0, 0.5, 0.0))
-	_after(a, 3.0, func(): a.t = -1.0)
+	_after(a, 1.5, func(): _sound(a, "crusher", 6.0, 1.0, Vector3(-4, 7, -8)))
+	_after(a, 5.3, func(): _sound(a, "stone_pour", 3.0, 1.0, HEAP))
 
 
 ## The chapel bell at the castle: it swings in its bellcote and rings, there is candlelight in the windows, and the gulls go up.
@@ -576,9 +683,19 @@ func _run_broken_lorry(a: Dictionary, delta: float) -> void:
 
 func _click_broken_lorry(a: Dictionary) -> void:
 	for k in 3:
-		_after(a, 0.1 + 0.8 * k, func(): _sound(a, "notch", 2.0, 0.55); _sound(a, "chuff_slow_%d" % k, 2.0, 1.7))
-	for k in 42:          # running, after a fashion
-		_after(a, 2.6 + k * 0.29 + randf_range(0.0, 0.05), func(): _sound(a, "chuff_mid_%d" % (k % 4), -5.0, 2.1))
+		_after(a, 0.1 + 0.8 * k, func(): _sound(a, "notch", 2.0, 0.55))
+	_after(a, 2.6, func():                  # running, after a fashion
+		var p: AudioStreamPlayer3D = Sounds.source(game.sounds.bank.gardner_idle)
+		a.node.add_child(p)
+		p.bus = "World"
+		p.pitch_scale = 1.9
+		p.volume_db = game.near(a.node.global_position) - 12.0
+		p.play()
+		var w := p.create_tween()
+		for k in 9:
+			w.tween_property(p, "pitch_scale", randf_range(1.3, 2.3), 1.2)
+		w.parallel().tween_property(p, "pitch_scale", 0.7, 1.4)
+		w.tween_callback(p.queue_free))
 	_after(a, 15.0, func():
 		_sound(a, "impact_1", 2.0, 1.2)
 		for k in 14:
@@ -687,22 +804,30 @@ func _run_fishing_boat(a: Dictionary, _delta: float) -> void:
 
 
 func _click_fishing_boat(a: Dictionary) -> void:
-	_blast(a, 0.5, 0.72, 0.0)
-	_after(a, 0.95, func(): _blast(a, 0.9, 0.72, 0.0))
+	_sound(a, "reed_horn", 2.0)
+	_after(a, 1.9, func(): _sound(a, "splash", -2.0, 1.2))
 
 
+## Her screw is given a turn while she is still tied up: the water boils white astern, and she surges against her ropes.
 func _run_puffer(a: Dictionary, delta: float) -> void:
 	_bob(a, 0.35)
+	var push := smoothstep(2.6, 4.0, a.t) * (1.0 - smoothstep(8.0, 11.0, a.t)) if a.t >= 0.0 else 0.0
+	a.node.position += a.node.global_basis.x * (1.1 * push + 0.15 * sin(a.time * 2.2) * push)
+	if push > 0.15 and randf() < delta * 40.0:
+		var aft: Vector3 = a.node.to_global(Vector3(-11.6 - 2.5 * randf(), 0, randf_range(-1.3, 1.3)))
+		game.plume.puff(Vector3(aft.x, _water(a) + 0.1, aft.z), a.node.global_basis * Vector3(randf_range(-3.0, -1.0), 0.7, randf_range(-0.8, 0.8)), 1.1, 0.25, 0.9, 0.0, 0.7, 0.05)
 	a.next = a.get("next", 0.0) - delta
 	if a.next < 0.0 and game.cam.position.distance_to(a.node.global_position) < 260.0:
 		a.next = 0.45 if a.t < 0.0 else 0.1
 		game.plume.puff(a.node.to_global(Vector3(-7.7, 6.2, 0)), Vector3(0.3, 1.5 if a.t < 0.0 else 3.2, 0.1), 3.4, 0.45, 0.9, 0.55, 0.35 if a.t < 0.0 else 0.6, 0.6)
-	if a.t > 4.0:
+	if a.t > 11.5:
 		a.t = -1.0
 
 
 func _click_puffer(a: Dictionary) -> void:
-	_blast(a, 1.9, 0.42, 3.0)
+	_sound(a, "ship_horn", 6.0)
+	for k in 4:
+		_after(a, 3.0 + k * 1.9, func(): _sound(a, "splash", -4.0, 0.55 + 0.05 * k, Vector3(-11, 0, 0)))
 
 
 # --- what is under the buoy -----------------------------------------------

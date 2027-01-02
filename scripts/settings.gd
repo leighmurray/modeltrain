@@ -161,6 +161,8 @@ func meant(code: int) -> int:
 
 
 func held(k: int) -> bool:
+	if game.get_viewport().gui_get_focus_owner() is LineEdit:      # somebody is typing
+		return false
 	if keys[k] == k and k in [KEY_W, KEY_A, KEY_S, KEY_D]:      # by where they are, whatever the keyboard calls them
 		return Input.is_physical_key_pressed(k)
 	return Input.is_key_pressed(keys[k])

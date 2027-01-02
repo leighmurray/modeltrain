@@ -6,7 +6,7 @@ const AUDIO := "res://assets/audio/"
 const JOINT := 22.0          # cm between rail joints: a 60 ft rail to scale
 const FAR := -60.0
 # These belong to the place rather than to a train, and go by the volume for that.
-const PLACES := ["rain", "wind", "thunder", "splash", "chime", "coal", "crate", "door", "guard_whistle", "turntable"]
+const PLACES := ["rain", "wind", "thunder", "splash", "chime", "coal", "crate", "door", "guard_whistle", "turntable", "crusher", "stone_pour", "plank_0", "plank_1", "siren", "alphorn", "ship_horn", "reed_horn"]
 const Sound = preload("res://scripts/sounds.gd")
 
 
@@ -194,7 +194,7 @@ var echoed := false                      # the recorded echo has been set going
 
 
 func _ready() -> void:
-	for id in ["simmer", "jet", "roar", "run_5", "run_10", "rolling", "brakes", "scrape", "whistle_hold", "horn_low", "horn_two", "horn_tail", "saw_cut", "tree_fall", "gardner_idle", "gardner_run", "gardner_pull", "aec_idle", "aec_run", "aec_pull", "clunk", "notch", "chime", "aero", "grind", "band", "telephone", "grip", "drawer_open", "drawer_shut", "digging", "turntable", "rain", "wind", "thunder", "guard_whistle", "door", "pry", "coal", "crate", "splash", "offer", "refuse", "crash", "buffers_0", "buffers_1", "impact_0", "impact_1", "impact_2"]:
+	for id in ["simmer", "jet", "roar", "run_5", "run_10", "rolling", "brakes", "scrape", "whistle_hold", "horn_low", "horn_two", "horn_tail", "saw_cut", "tree_fall", "gardner_idle", "gardner_run", "gardner_pull", "aec_idle", "aec_run", "aec_pull", "clunk", "notch", "chime", "aero", "grind", "band", "telephone", "grip", "drawer_open", "drawer_shut", "digging", "turntable", "rain", "wind", "thunder", "guard_whistle", "door", "pry", "coal", "crate", "splash", "offer", "refuse", "crash", "buffers_0", "buffers_1", "impact_0", "impact_1", "impact_2", "crusher", "stone_pour", "plank_0", "plank_1", "siren", "alphorn", "ship_horn", "reed_horn"]:
 		bank[id] = load(AUDIO + id + ".wav")
 	for i in 4:
 		for l in ["slow", "mid"]:

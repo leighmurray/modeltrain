@@ -1239,6 +1239,7 @@ func _initialize() -> void:
 		await _harbour(m)
 	if half.is_empty() or half.has("tools"):
 		await _tools(m)
+		await _catalogue(m)
 		_clouds(m)
 		await _rooms(m)
 		_parting(m)
@@ -1252,6 +1253,7 @@ func _initialize() -> void:
 		await _forest(m)
 	if half.is_empty() or half.has("quarry"):
 		await _quarry(m)
+		_mills(m)
 	if half.is_empty() or half.has("mountain"):
 		await _mountain(m)
 	if half.is_empty() or half.has("works"):
@@ -1668,6 +1670,111 @@ func _stories(m) -> void:
 	ok(s.acts.values().all(func(a): return a.t < 0.0 or a.kind == "harbour_crane"), "and everything settles down afterwards")
 	m.cam.look_at_from_position(Vector3(287, 20, 110), Vector3(287, -3, 78))
 	ok(s.find(m.cam, m.cam.unproject_position(s.acts[by.wedding].node.to_global(Vector3(0, 1.4, 0.4)))) == by.wedding, "the pointer finds the wedding")
+
+
+## Clicking a building should show something being done.
+func _mills(m) -> void:
+	m.start_again("harbour")
+	var s = m.stories
+	s.run(DT)
+	var by := {}
+	for id in s.acts:
+		by[s.acts[id].kind] = id
+	s.click(by.sawmill)
+	s.click(by.crusher)
+	s.click(by.puffer)
+	s.click(by.mountain_hut)
+	var saw: Dictionary = s.acts[by.sawmill]
+	var mill: Dictionary = s.acts[by.crusher]
+	var ship: Dictionary = s.acts[by.puffer]
+	var tied: Vector3 = ship.node.position
+	var carried := 0.0
+	var poured := false
+	var surged := 0.0
+	for i in 60 * 30:
+		s.run(DT)
+		if saw.held.visible:
+			carried = maxf(carried, saw.held.position.x)
+		poured = poured or mill.pour.visible
+		surged = maxf(surged, Vector2(ship.node.position.x - tied.x, ship.node.position.z - tied.z).length())
+	ok(carried > 13.0 and saw.stack.all(func(n): return n.visible), "two men carry planks out on the sawmill's dock, and stack them")
+	ok(poured and not mill.pour.visible and mill.boulder.visible, "the quarry's mill breaks a boulder, and there is another for next time")
+	ok(surged > 0.8, "the steam coaster surges at her ropes (%.1f cm)" % surged)
+	ok([saw, mill, ship, s.acts[by.mountain_hut]].all(func(a): return a.t < 0.0), "and all is quiet again")
+	s.click(by.sawmill)
+	for i in 60 * 30:
+		s.run(DT)
+	ok(saw.stack.all(func(n): return not n.visible), "another time, they take the planks in again")
+
+
+## The building catalogue: drawers, search, favourites, what was used last, and rows of fence.
+func _catalogue(m) -> void:
+	m.start_again("bare")
+	var c = m.builder.catalogue
+	var b = m.builder
+	var K: Dictionary = m.scenery.KINDS
+	var all := []
+	for d in c.DRAWERS:
+		all += c.DRAWERS[d]
+	ok(all.all(func(k): return K.has(k) and K[k].group != ""), "everything in the catalogue exists")
+	var lost: Array = K.keys().filter(func(k): return K[k].group != "" and not k in all)
+	ok(lost.is_empty(), "and everything there is to place is in a drawer %s" % [lost])
+	ok(K.keys().all(func(k): return ResourceLoader.exists(m.MODELS + K[k].get("model", k) + ".glb")), "with a model of its own or a borrowed one")
+	b.set_open(true)
+	b.pick("place", "Town")
+	ok(c.cards.size() == c.DRAWERS.Town.size() and b.kind == c.DRAWERS.Town[0], "opening a drawer shows its cards and takes up the first thing")
+	c.search.text = "pub"
+	c.show_cards()
+	ok(c.cards.keys() == ["inn"], "searching for a pub finds the inn")
+	c.search.text = "Tree"
+	c.show_cards()
+	ok(c.cards.has("tree0") and c.cards.has("tree6") and not c.cards.has("inn"), "and searching for a tree finds them all")
+	c.search.text = "zeppelin"
+	c.show_cards()
+	ok(c.cards.is_empty() and c.none.visible, "it says so when there is no such thing")
+	c.search.grab_focus()
+	Input.action_press("ui_accept")
+	Input.action_release("ui_accept")
+	ok(not m.settings.held(KEY_W), "keys do not move the camera while typing")
+	c.open("Favourites")
+	ok(c.cards.is_empty() and c.none.visible, "there are no favourites to begin with")
+	c.like("church")
+	c.like("cow")
+	c.open("Favourites")
+	ok(c.cards.keys() == ["church", "cow"], "what is starred is kept with the favourites")
+	c.like("church")
+	c.like("cow")
+	c.choose("cow")
+	b.under = Vector2(20, 20)
+	b.last = Vector2.INF
+	b._place()
+	c.choose("sheep")
+	b.under = Vector2(24, 20)
+	b.last = Vector2.INF
+	b._place()
+	ok(c.lately == ["sheep", "cow"], "what was used last comes first (%s)" % [c.lately])
+	# a fence, drawn round a corner
+	var n: int = m.scenery.items.size()
+	c.choose("fence")
+	b.under = Vector2(30, 0)
+	b._press()
+	for p in [Vector2(36, 0), Vector2(46.5, 0), Vector2(46.5, 9)]:
+		b.under = p
+		b._drag()
+	b._release()
+	var bays: Array = m.scenery.of("fence").slice(-6)
+	var ends := []
+	for i in bays:
+		ends += b.ends(i)
+	ok(m.scenery.items.size() >= n + 5 and range(1, ends.size() - 1, 2).all(func(k): return ends[k].distance_to(ends[k + 1]) < 0.05 or k < 3), "dragging lays a fence end to end (%d bays)" % (m.scenery.items.size() - n))
+	b.undo()
+	ok(m.scenery.items.size() == n, "and one undo takes up the whole of it")
+	await m.get_tree().process_frame
+	var tray: Vector2 = b.tray.get_combined_minimum_size()
+	b.pick("place", "Railway")
+	tray = tray.max(b.tray.get_combined_minimum_size())
+	ok(tray.x <= 1600.0 and tray.y <= 420.0, "the tray fits on the screen (%d by %d)" % [tray.x, tray.y])
+	b.set_open(false)
 
 
 ## Four crews at once, all over the line.

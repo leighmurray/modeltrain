@@ -398,8 +398,8 @@ func _show_porters() -> void:
 
 
 func _porter(i: Dictionary) -> Dictionary:
-	var y: float = 1.36 if i.kind in ["goods_shed", "creamery", "mill"] else maxf(game.land.at(i.x, i.z) - i.y, 0.0)
-	var q: Vector2 = Vector2(i.x, i.z) + Vector2(Scenery.KINDS[i.kind].box[0] - 0.75, -0.6 if y > 1.0 else 0.15).rotated(-i.turn)
+	var y: float = 1.3 if i.kind == "sawmill" else 1.36 if i.kind in ["goods_shed", "creamery", "mill"] else maxf(game.land.at(i.x, i.z) - i.y, 0.0)
+	var q: Vector2 = Vector2(i.x, i.z) + Vector2(Scenery.KINDS[i.kind].box[0] - 0.75, Scenery.KINDS[i.kind].box[2] + (-0.6 if y > 1.0 else 0.15)).rotated(-i.turn)
 	var n := Node3D.new()
 	n.position = Vector3(q.x, y + i.y, q.y)
 	n.rotation.y = i.turn - PI / 2.0       # facing the track

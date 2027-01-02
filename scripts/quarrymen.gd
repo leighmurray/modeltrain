@@ -1,6 +1,6 @@
 extends Node3D
 ## Everybody at work in the quarry: the steam shovel filling the little train, the mill it tips into, the two wagons that balance
-## each other on the incline, the masons at their benches, and every so often the hooter and a blast.
+## each other on the incline, the masons at their benches, and every so often the siren and a blast.
 
 const Quarry = preload("res://scripts/quarry.gd")
 const Narrow = preload("res://scripts/narrow.gd")
@@ -62,17 +62,6 @@ func near_rails(p: Vector2, far: float) -> bool:
 	return false
 
 
-## The driver of the little engine has a whistle too.
-func toot() -> void:
-	if train == null:
-		return
-	var a := {"node": train.engine}
-	for row in [[0.0, 0.35], [0.7, 0.8]]:
-		game.stories._after(a, row[0], func():
-			game.stories._blast(a, row[1], 1.5, 0.0)
-			game.plume.puff(train.engine.to_global(Vector3(-1.05, 2.4, -0.2)), Vector3(0, 4, 0), 1.2, 0.25, 0.9, 0.0, 0.7, 1.0))
-
-
 func _look() -> void:
 	var now := [open(), game.scenery.of("drum_house").map(func(i): return i.id), game.scenery.of("stone_shed").map(func(i): return [i.id, i.x, i.z, i.turn])]
 	if now == known or game.land.hush:
@@ -117,7 +106,7 @@ func run(delta: float) -> void:
 	_ride()
 	_blast(delta)
 	if randf() < delta * 2.2:                 # the mill's own chimney
-		game.plume.puff(Vector3(Quarry.MILL.x + 9.9, 13.6, Quarry.MILL.y - 5.4), Vector3(0.2, 3.2, 0.1), 4.0, 0.6, 1.0, 0.55, 0.5, 0.8)
+		game.plume.puff(Vector3(Quarry.MILL.x + 10.0, 13.6, Quarry.MILL.y - 1.9), Vector3(0.2, 3.2, 0.1), 4.0, 0.6, 1.0, 0.55, 0.5, 0.8)
 
 
 # --- the little train -------------------------------------------------------------
@@ -332,7 +321,7 @@ func _strike(m: Dictionary, delta: float) -> void:
 
 # --- blasting ----------------------------------------------------------------------
 
-## The hooter goes, and then a row of charges along one of the galleries. False if one is already on its way.
+## The siren goes, and then a row of charges along one of the galleries. False if one is already on its way.
 func fire() -> bool:
 	if blast >= 0.0 or train == null:
 		return false
@@ -359,8 +348,7 @@ func _blast(delta: float) -> void:
 		set_meta("spot", spot)
 		for i in game.scenery.of("caban"):
 			var a := {"node": game.scenery.nodes[i.id]}
-			for k in 3:
-				game.stories._after(a, k * 1.1, func(): game.stories._blast(a, 0.55, 0.62, 2.0))
+			game.stories._sound(a, "siren", 2.0)
 	for k in 5:
 		var when := 4.6 + k * 0.17
 		if was < when and blast >= when:
