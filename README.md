@@ -109,6 +109,10 @@ The green shunter and the streamlined railcar burn oil, so they want no water. T
 and the gears change by themselves: listen for the engine dropping back each time. The first dial shows how fast it is turning. The railcar
 carries passengers, has a cab at each end, and sounds two notes on its horns.
 
+Each has a driver's desk in place of the boiler fittings: a throttle (a wheel in the railcar), a lever for the direction, buttons to start and stop
+the engine, and dials for its revs, gear, air and fuel. They fill up at a pump, one at the works depot and one on the quay, and more can be put down
+from **Build > Things > Railway**. Stop beside one with the throttle shut and a man brings the hose across.
+
 ## Seasons and weather
 
 The tables stand in an attic, a garden shed or a spare room (**Options > World > Room**). Daylight comes in by the windows, the clock on the wall

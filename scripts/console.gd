@@ -14,8 +14,13 @@ const LEVERS := {
 	"Brake": {"a0": -1.05, "a1": 1.05, "from": 0.0, "to": 1.0, "reach": 3.5, "grip": 1.4, "help": "Vacuum brake   Space"},
 }
 
-const DIESEL := {"REGULATOR": "THROTTLE", "REVERSER": "DIRECTION", "WHISTLE": "HORN", "WATER": "FUEL"}
-const DIESEL_HELP := {"Regulator": "Throttle   Up / Down", "Reverser": "Direction   Left / Right", "Whistle": "Horn   hold to sound, or H"}
+# A diesel has a desk instead, with shorter levers on it.
+const DESK_LEVERS := {
+	"Regulator": {"a0": -0.85, "a1": 0.85, "from": 0.0, "to": 1.0, "reach": 7.4, "grip": 1.3, "help": "Throttle   Up / Down"},
+	"Reverser": {"a0": -0.6, "a1": 0.6, "from": -1.0, "to": 1.0, "reach": 6.8, "grip": 1.3, "help": "Direction   Left / Right"},
+	"Brake": {"a0": -1.05, "a1": 1.05, "from": 0.0, "to": 1.0, "reach": 3.5, "grip": 1.4, "help": "Vacuum brake   Space"},
+}
+const DESK_HELP := {"Whistle": "Horn   hold to sound, or H", "Start": "Start the engine", "Stop": "Stop the engine"}
 
 # Every kind of engine has a cab of its own. "wear" swaps one surface for another or gives it a new
 # colour; "steam", "speed" and "brake" turn the engine's own figures into what its dials show.
@@ -30,8 +35,8 @@ const CABS := {
 	"allegheny": {"wear": {"CabBlack": ["CabBlack", "59615a"], "CabBrass": ["CabSteel", "a4a7a8"], "CabWood": ["CabBlack", "8e1f16"], "Groove": ["White", ""]},
 		"steam": [1.3, 350.0], "speed": [0.6214, 80.0], "brake": [90.0 / 21.0, 120.0],
 		"words": {"REGULATOR": "THROTTLE", "REVERSER": "REVERSE"}, "help": {"Regulator": "Throttle   Up / Down", "Reverser": "Reverse   Left / Right", "Brake": "Air brake   Space"}},
-	"shunter": {"wear": {"CabBlack": ["CabBlack", "6d746c"], "CabBrass": ["CabSteel", "a4a7a8"], "CabCopper": ["CabSteel", "77736d"], "CabWood": ["CabBlack", "2a2c2e"]}, "dials": "diesel", "words": DIESEL, "help": DIESEL_HELP},
-	"railcar": {"wear": {"CabBlack": ["CabWood", "8a5a34"], "CabBrass": ["CabSteel", "c3c6c8"], "CabCopper": ["CabSteel", "a4a7a8"], "CabWood": ["CabBlack", "1d1e20"]}, "dials": "diesel", "words": DIESEL, "help": DIESEL_HELP},
+	"shunter": {"wear": {"CabBlack": ["CabBlack", "6d746c"], "CabBrass": ["CabSteel", "a4a7a8"], "CabCopper": ["CabSteel", "77736d"], "CabWood": ["CabBlack", "1b1c1d"]}, "dials": "diesel", "help": DESK_HELP},
+	"railcar": {"wear": {"CabBlack": ["CabWood", "8a5a34"], "CabBrass": ["CabSteel", "c3c6c8"], "CabCopper": ["CabSteel", "a4a7a8"], "CabWood": ["CabBlack", "1d1e20"]}, "dials": "diesel", "help": DESK_HELP},
 }
 
 var game
@@ -46,6 +51,8 @@ var glow_light: OmniLight3D
 var tube: MeshInstance3D      # the water in the gauge glass
 var env: Environment
 var model: Node3D
+var sets := {}               # the backhead of a steam engine and the desk of a diesel, each with its own parts
+var levers := LEVERS
 var parts := {}
 var rest := {}
 var held := ""
@@ -128,15 +135,16 @@ func _ready() -> void:
 	glow_light.light_color = Color("ff9a4d") if kind == "cab" else Color("ffd08a")
 	port.add_child(glow_light)
 
-	model = load("res://assets/models/%s.glb" % ("cab_controls" if kind == "cab" else "lever_frame")).instantiate()
-	game.surf.dress(model)
-	port.add_child(model)
-	for m in model.find_children("*", "MeshInstance3D", true, false):
-		parts[String(m.name)] = m
-		rest[String(m.name)] = m.position
 	if kind == "cab":
+		_fetch("desk_controls")
+		_dress_desk()
+		_keep("desk")
+		model.visible = false
+		_fetch("cab_controls")
 		_dress_cab()
+		_keep("steam")
 	else:
+		_fetch("lever_frame")
 		_dress_frame()
 	tip = Label.new()
 	tip.add_theme_stylebox_override("normal", game.enamel(8))
@@ -148,6 +156,36 @@ func _ready() -> void:
 	get_tree().root.size_changed.connect(_fit)
 	mouse_exited.connect(func(): hover = "")
 	_fit()
+
+
+func _fetch(name: String) -> void:
+	model = load("res://assets/models/%s.glb" % name).instantiate()
+	game.surf.dress(model)
+	port.add_child(model)
+	for v in ["parts", "rest", "labels", "words", "faces"]:
+		set(v, {})
+	for m in model.find_children("*", "MeshInstance3D", true, false):
+		var id := String(m.name)
+		if id.right(3).is_valid_int() and id.length() > 4:      # Blender numbers the second of a name: Regulator_001
+			id = id.left(-4)
+		parts[id] = m
+		rest[id] = m.position
+
+
+func _keep(name: String) -> void:
+	sets[name] = {"model": model, "parts": parts, "rest": rest, "labels": labels, "words": words, "faces": faces}
+
+
+## Sit down at the backhead or at the desk.
+func _sit(name: String) -> void:
+	model.visible = false
+	for v in sets[name]:
+		set(v, sets[name][v])
+	model.visible = true
+	levers = DESK_LEVERS if name == "desk" else LEVERS
+	shown.clear()
+	held = ""
+	hover = ""
 
 
 ## Render at the true pixel size of the window, however the interface is scaled.
@@ -169,8 +207,24 @@ func _text(words: String, at: Vector3, height: float, colour: Color, parent: Nod
 	return l
 
 
-func _dress_cab() -> void:
-	for row in [["steam", 2.2, 7.5, 2.45], ["speed", 8.3, 7.9, 3.05], ["vacuum", 14.4, 7.5, 2.45]]:
+const DIALS := [["steam", 2.2, 7.5, 2.45], ["speed", 8.3, 7.9, 3.05], ["vacuum", 14.4, 7.5, 2.45]]
+
+
+func _dress_desk() -> void:
+	_glaze(DIALS + [["air", 5.1, 11.75, 0.95], ["gear", 1.7, 1.1, 1.75], ["fuel", 15.0, 1.1, 1.75]])
+	var white := Color("e9e3d2")
+	for row in [["DIRECTION", -18.0, -1.9], ["THROTTLE", -6.6, -1.9], ["BRAKE", 20.2, -1.9], ["HORN", -12.4, 2.05], ["START", -13.5, -1.9], ["STOP", -11.3, -1.9], ["OFF", 18.05, 2.5], ["ON", 22.45, 1.6]]:
+		words[row[0]] = _text(row[0], Vector3(row[1], row[2], 0.16), 0.66, white)
+	for row in [["BACK", -18.0, 1.3, 3.85, -0.87], ["N", -18.0, 1.3, 3.85, -0.17], ["FORE", -18.0, 1.3, 3.85, 0.87], ["IDLE", -6.6, 2.2, 4.3, -1.1], ["FULL", -6.6, 2.2, 4.3, 1.1]]:
+		var l := _text(row[0], Vector3(row[1] + row[3] * sin(row[4]), row[2] + row[3] * cos(row[4]), 0.38), 0.62, white)
+		l.rotation.z = -row[4]
+		words[row[0]] = l
+	labels.name = _text("", Vector3(8.3, 1.02, 0.37), 0.80, Color("f0cf86"))
+	labels.sub = _text("CHANGE ENGINE", Vector3(8.3, 0.0, 0.37), 0.50, Color("f0cf86"))
+
+
+func _glaze(rows: Array) -> void:
+	for row in rows:
 		var face := MeshInstance3D.new()
 		var quad := QuadMesh.new()
 		quad.size = Vector2.ONE * row[3] * 1.86
@@ -196,6 +250,10 @@ func _dress_cab() -> void:
 		glass.position = Vector3(row[1], row[2], 0.82)
 		glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		model.add_child(glass)
+
+
+func _dress_cab() -> void:
+	_glaze(DIALS)
 	# the gauge glass: how much water there is, as high as it stands in the tube
 	var back_ := MeshInstance3D.new()
 	back_.mesh = BoxMesh.new()
@@ -261,21 +319,25 @@ func _dress_cab() -> void:
 ## Fit the panel out as the cab of the engine being driven.
 func _refit(t) -> void:
 	cab = t.kind + t.colour
+	if sets[("desk" if t.is_diesel else "steam")].model != model:
+		_sit("desk" if t.is_diesel else "steam")
+	if t.is_diesel:                       # the railcar has a wheel where the shunter has a lever
+		var wheel: bool = t.kind == "railcar"
+		var both: Array = [rest.get("lever", parts.Regulator), parts.ThrottleWheel]
+		rest.lever = both[0]
+		parts.Regulator = both[1 if wheel else 0]
+		both[0].visible = not wheel
+		both[1].visible = wheel
 	look = CABS.get(t.kind, {})
 	var wear: Dictionary = look.get("wear", {}).duplicate()
 	wear["PlateRed"] = ["PlateRed", t.colour]               # its name on its own paint
 	for id in parts:
 		var m: MeshInstance3D = parts[id]
+		if rest.has("lever") and id == "ThrottleWheel":      # both of them
+			_wear(rest.lever, wear)
 		if id.begins_with("Only"):
 			m.visible = id.to_lower() == "only" + t.kind
-		for i in m.mesh.get_surface_count():
-			var name: String = m.mesh.surface_get_material(i).resource_name
-			if id.begins_with("Only") and name == "PlateRed":
-				m.set_surface_override_material(i, game.surf.get_material("PlateRed"))      # valve wheels stay red
-			elif wear.has(name):
-				m.set_surface_override_material(i, game.surf.get_material(wear[name][0], wear[name][1]))
-			else:
-				m.set_surface_override_material(i, game.surf.get_material(name))
+		_wear(m, wear)
 	for id in faces:
 		var file := "res://assets/ui/dial_%s_%s.png" % [id, look.get("dials", t.kind)]
 		faces[id].albedo_texture = load(file if ResourceLoader.exists(file) else "res://assets/ui/dial_%s.png" % id)
@@ -285,6 +347,17 @@ func _refit(t) -> void:
 	var pale: bool = Color(t.colour).get_luminance() > 0.35
 	for l in [labels.name, labels.sub]:
 		l.modulate = Color("2a1b0a") if pale else Color("f0cf86")
+
+
+func _wear(m: MeshInstance3D, wear: Dictionary) -> void:
+	for i in m.mesh.get_surface_count():
+		var name: String = m.mesh.surface_get_material(i).resource_name
+		if m.name.begins_with("Only") and name == "PlateRed":
+			m.set_surface_override_material(i, game.surf.get_material("PlateRed"))      # valve wheels stay red
+		elif wear.has(name):
+			m.set_surface_override_material(i, game.surf.get_material(wear[name][0], wear[name][1]))
+		else:
+			m.set_surface_override_material(i, game.surf.get_material(name))
 
 
 func _dress_frame() -> void:
@@ -319,14 +392,18 @@ func _on_screen(p: Vector3) -> Vector2:
 
 func _control_at(at: Vector2) -> String:
 	if kind == "cab":
-		for id in LEVERS:
+		for id in levers:
 			var n: Node3D = parts[id]
 			var a := _on_screen(n.to_global(Vector3(0, 0.0, 0.4)))
-			var b := _on_screen(n.to_global(Vector3(0, LEVERS[id].reach, 0)))
+			var b := _on_screen(n.to_global(Vector3(0, levers[id].reach, 0)))
 			var c := Geometry2D.get_closest_point_to_segment(at, a.lerp(b, 0.35), b)
-			if c.distance_to(at) < LEVERS[id].grip * PX_PER_UNIT:
+			if c.distance_to(at) < levers[id].grip * PX_PER_UNIT:
 				return id
-		if Rect2(_on_screen(Vector3(-13.6, 5.6, 0.5)), Vector2.ZERO).expand(_on_screen(Vector3(-11.2, 0.6, 0.5))).has_point(at):
+		if parts.has("Start"):
+			for id in ["Start", "Stop"]:
+				if at.distance_to(_on_screen(parts[id].global_position)) < 1.0 * PX_PER_UNIT:
+					return id
+		if Rect2(_on_screen(Vector3(-13.6, 6.2 if parts.has("Start") else 5.6, 0.5)), Vector2.ZERO).expand(_on_screen(Vector3(-11.2, 2.5 if parts.has("Start") else 0.6, 0.5))).has_point(at):
 			return "Whistle"
 		if Rect2(_on_screen(Vector3(4.6, 2.05, 0.3)), Vector2.ZERO).expand(_on_screen(Vector3(12.0, -0.75, 0.3))).has_point(at):
 			return "Engine"
@@ -354,14 +431,16 @@ func _gui_input(e: InputEvent) -> void:
 		var id := _control_at(e.position)
 		if e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
 			held = id
-			if id in LEVERS or id == "Whistle":
+			if id in levers or id == "Whistle":
 				game.sounds.touch("grip")
-			elif id == "Engine":
+			elif id in ["Engine", "Start", "Stop"]:
 				game.sounds.touch("press")
 			if id in LEVERS:
 				grab_offset = _angle_to(id, e.position) - _angle_of(id)
 			elif id == "Whistle":
 				game.blow(true)
+			elif id in ["Start", "Stop"]:
+				press(id)
 			elif id == "Engine":
 				game.choose((game.current + 1) % game.engines.size())
 			elif id == "Plan":
@@ -375,10 +454,22 @@ func _gui_input(e: InputEvent) -> void:
 				game.sounds.touch("grip")
 			held = ""
 			accept_event()
-		elif e.pressed and id in LEVERS and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		elif e.pressed and id in levers and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			var by := 0.05 if e.button_index == MOUSE_BUTTON_WHEEL_UP else -0.05
-			_set_value(id, _value(id) + by * (LEVERS[id].to - LEVERS[id].from))
+			_set_value(id, _value(id) + by * (levers[id].to - levers[id].from))
 			accept_event()
+
+
+func press(id: String) -> void:
+	var e = game.engine()
+	if e.wrecked or id == "Start" and not e.stopped and e.water > 0.0:
+		return
+	game.take_over()
+	e.stopped = id == "Stop"
+	if id == "Stop":
+		e.regulator = 0.0
+	elif e.water <= 0.0:
+		game.say("It turns over, but there is no fuel in the tank")
 
 
 func _angle_to(id: String, at: Vector2) -> float:
@@ -387,12 +478,12 @@ func _angle_to(id: String, at: Vector2) -> float:
 
 
 func _angle_of(id: String) -> float:
-	var l: Dictionary = LEVERS[id]
+	var l: Dictionary = levers[id]
 	return remap(_value(id), l.from, l.to, l.a0, l.a1)
 
 
 func _swing(id: String, at: Vector2) -> void:
-	var l: Dictionary = LEVERS[id]
+	var l: Dictionary = levers[id]
 	var a := wrapf(_angle_to(id, at) - grab_offset, -PI, PI)
 	_set_value(id, remap(a, l.a0, l.a1, l.from, l.to))
 
@@ -407,12 +498,12 @@ func _set_value(id: String, v: float) -> void:
 	if t.wrecked:
 		return
 	game.take_over()
-	v = clampf(v, LEVERS[id].from, LEVERS[id].to)
+	v = clampf(v, levers[id].from, levers[id].to)
 	match id:
 		"Regulator": t.regulator = v if v > 0.02 else 0.0
 		"Brake": t.brake = v if v > 0.03 else 0.0
 		"Reverser":
-			var notch := snappedf(v, 0.2)   # the latch drops into the nearest notch
+			var notch := snappedf(v, 1.0 if t.is_diesel else 0.2)   # the latch drops into the nearest notch
 			if notch != t.reverser:
 				t.reverser = notch
 				game.sounds.notch()
@@ -462,9 +553,11 @@ func _describe(id: String) -> String:
 			state = "mid-gear" if absf(v) < 0.05 else ("forward " if v > 0 else "backward ") + state
 		if id == "Reverser" and game.engine().is_diesel:
 			state = "neutral" if absf(v) <= 0.05 else "forward" if v > 0.0 else "backward"
-		return look.get("help", {}).get(id, LEVERS[id].help) + "     " + state
+		return look.get("help", {}).get(id, levers[id].help) + "     " + state
 	if id == "Whistle":
 		return look.get("help", {}).get(id, "Whistle   hold to blow, or H")
+	if id in DESK_HELP:
+		return DESK_HELP[id]
 	if id == "Engine":
 		return "Drive the other train   Tab"
 	return ""
@@ -474,11 +567,17 @@ func _move_cab(delta: float) -> void:
 	var t = game.engine()
 	if cab != t.kind + t.colour:
 		_refit(t)
-	for id in LEVERS:
+	for id in levers:
 		var a := _ease(id, _angle_of(id), delta, 30.0 if held == id else 11.0)
 		parts[id].rotation.z = -a
 	var pull := _ease("Whistle", 1.0 if game.whistling else 0.0, delta, 22.0)
 	parts.Whistle.position = rest.Whistle + Vector3(0, -0.55 * pull, 0)
+	if t.is_diesel:
+		for id in ["Start", "Stop"]:
+			parts[id].position = rest[id] + Vector3(0, 0, -0.22 * _ease(id, 1.0 if held == id else 0.0, delta, 30.0))
+		_needle("NeedleAir", smoothstep(0.3, 1.0, t.stoked) * (96.0 - 14.0 * t.brake - 3.0 * t.slip) / 120.0, delta, 1.2)
+		_needle("NeedleGear", (t.gear + 1.0 if absf(t.speed) > 0.1 and t.reverser != 0.0 else 0.0) / 5.0, delta, 12.0)
+		_needle("NeedleFuel", t.water, delta, 3.0)
 	# Needles tremble a little with the beat of the engine.
 	var shake: float = sin(t.rolled * 4.5) * clampf(absf(t.speed) / 12.0, 0.0, 1.0)
 	var steam: Array = look.get("steam", [1.0, 250.0])
@@ -497,7 +596,7 @@ func _move_cab(delta: float) -> void:
 	elif t.kind == "allegheny":
 		extras.small_a.rotation.z = -(clampf(0.3 + 0.5 * t.effort(), 0.0, 1.0) - 0.5) * DIAL_SWEEP
 		extras.small_b.rotation.z = -(clampf(t.pressure * 1.1 / 300.0, 0.0, 1.0) - 0.5) * DIAL_SWEEP
-	var full: float = _ease("water", clampf(t.water, 0.0, 1.0) if not t.is_diesel else 0.9, delta, 3.0)
+	var full: float = _ease("water", clampf(t.water, 0.0, 1.0), delta, 3.0)
 	tube.scale.y = maxf(full, 0.004)
 	tube.position.y = 0.95 - 1.7 * (1.0 - full) + (0.03 * sin(t.rolled * 3.0) if absf(t.speed) > 1.0 else 0.0)
 	labels.name.text = t.title

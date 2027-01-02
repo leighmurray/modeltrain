@@ -14,11 +14,11 @@ const KINDS := {
 		"chimney": Vector3(2.88, 4.03, 0), "whistle": Vector3(-1.3, 4.0, 0), "valves": Vector3(-0.5, 3.86, 0), "lamps": [Vector3(3.67, 3.32, 0), Vector3(-4.15, 2.52, 0)], "plate": Vector3(-1.97, 2.03, 1.292), "eye": Vector3(-2.65, 3.05, 1.6), "cab": Vector3(-2.5, 2.3, 0),
 		"solid": [[-3.9, 3.9, 1.40, 0.62, 1.5], [-1.5, 3.45, 1.07, 2.15, 3.5], [-1.5, 3.45, 0.75, 1.5, 2.15], [-3.9, -1.4, 1.27, 1.5, 3.85], [2.65, 3.1, 0.25, 3.5, 4.0], [-2.4, 2.4, 0.95, 0.02, 0.62]]},
 	# "diesel" is the slowest and fastest its engine turns; "gears" is how fast each of them goes, in cm/s
-	"shunter": {"label": "Diesel shunter", "diesel": [350.0, 1200.0], "gears": [2.4, 4.4, 6.8, 9.6, 13.0], "horn": "horn_low", "voice": "gardner", "front": 4.23, "rear": 4.90, "pivots": [1.575, -1.575], "axles": [1.575, 0.0, -1.575], "half": 4.3, "mass": 31.0,
+	"shunter": {"label": "Diesel shunter", "diesel": [350.0, 1200.0], "gears": [2.4, 4.4, 6.8, 9.6, 13.0], "horn": "horn_low", "voice": "gardner", "filler": Vector3(-0.2, 1.84, 1.24), "front": 4.23, "rear": 4.90, "pivots": [1.575, -1.575], "axles": [1.575, 0.0, -1.575], "half": 4.3, "mass": 31.0,
 		"driver": 0.613, "crank": 0.26, "pull": 430.0, "skin": "Paint", "colour": "1c3d2a", "wheels": "1b1c1d",
 		"chimney": Vector3(2.2, 4.30, -0.36), "whistle": Vector3(-0.6, 4.0, -0.5), "lamps": [Vector3(3.22, 3.49, 0), Vector3(-3.92, 3.78, 0)], "plate": Vector3(-1.85, 2.14, 1.436), "eye": Vector3(-1.7, 3.15, 1.75), "cab": Vector3(-2.3, 2.6, 0),
 		"solid": [[-4.2, 3.55, 1.42, 0.6, 1.5], [-0.92, 3.2, 0.85, 1.5, 3.25], [-3.72, -0.92, 1.43, 1.5, 4.1], [-3.3, 2.4, 0.95, 0.02, 0.6]]},
-	"railcar": {"label": "Diesel railcar", "diesel": [450.0, 1800.0], "gears": [4.0, 8.0, 14.0, 22.0], "horn": "horn_two", "tail": "horn_tail", "voice": "aec", "front": 9.32, "rear": 9.32, "pivots": [5.6, -5.6], "axles": [6.75, 4.45, -4.45, -6.75], "axle": 0.53, "half": 8.9, "mass": 26.0,
+	"railcar": {"label": "Diesel railcar", "diesel": [450.0, 1800.0], "gears": [4.0, 8.0, 14.0, 22.0], "horn": "horn_two", "tail": "horn_tail", "voice": "aec", "filler": Vector3(0.9, 1.1, 1.52), "front": 9.32, "rear": 9.32, "pivots": [5.6, -5.6], "axles": [6.75, 4.45, -4.45, -6.75], "axle": 0.53, "half": 8.9, "mass": 26.0,
 		"driver": 0.53, "crank": 0.0, "pull": 300.0, "skin": "Paint", "colour": "24140d", "seats": 16,
 		"chimney": Vector3(-2.3, 0.75, 1.5), "low": true, "whistle": Vector3(6.9, 4.36, 0), "lamps": [Vector3(8.73, 1.72, 0), Vector3(-8.73, 1.72, 0)], "plate": Vector3(2.5, 2.2, 1.562), "eye": Vector3(7.05, 3.12, 0.55), "both": true, "cab": Vector3(7.0, 3.4, 0),
 		"solid": [[-8.6, 8.6, 1.5, 0.62, 2.4], [-7.6, 7.6, 1.5, 2.4, 3.9], [-6.5, 6.5, 1.0, 3.9, 4.25], [4.4, 6.9, 1.1, 0.02, 0.62], [-6.9, -4.4, 1.1, 0.02, 0.62]]},
@@ -134,6 +134,7 @@ var blowing := false        # safety valves lifting
 # and with an engine that burns oil instead
 var revs := 0.0             # how fast it is turning, from ticking over (0) to all it can do (1)
 var gear := 0
+var stopped := false        # a diesel whose driver has pressed the button
 var changing := 0.0         # seconds until the next gear is in
 
 var is_engine: bool:
@@ -234,7 +235,9 @@ func boil(delta: float) -> void:
 ## An oil engine, and the gearbox behind it. Slipping the drive takes it away from rest; after that the engine
 ## turns with the wheels, and drops back each time a higher gear goes in.
 func _turn_over(delta: float) -> void:
-	if wrecked:
+	if crew:
+		stopped = false
+	if wrecked or stopped or water <= 0.0:
 		regulator = 0.0
 		stoked = move_toward(stoked, 0.0, delta * 0.8)
 	elif not crew or duty == "":

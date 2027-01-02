@@ -1421,7 +1421,19 @@ func _diesels(m) -> void:
 		for n in 200:
 			panel._move_cab(DT)
 		var at: float = (-panel.parts.NeedleSteam.rotation.z / panel.DIAL_SWEEP + 0.5) * 2000.0
-		ok(absf(at - e.rpm) < 30.0 and panel.words.REGULATOR.text == "THROTTLE" and panel.faces.steam.albedo_texture.resource_path.ends_with("diesel.png"), "its cab shows the engine's turns (%d of %d)" % [at, e.rpm])
+		e.stopped = true
+		for i in 60 * 3:
+			m.railway.step(DT)
+		ok(e.rpm < 1.0, "its engine stops at the button")
+		panel.press("Start")
+		for i in 60 * 4:
+			m.railway.step(DT)
+		ok(not e.stopped and e.rpm >= e.spec.diesel[0] - 1.0, "and starts again")
+		panel.shown.clear()
+		for n in 200:
+			panel._move_cab(DT)
+		at = (-panel.parts.NeedleSteam.rotation.z / panel.DIAL_SWEEP + 0.5) * 2000.0
+		ok(absf(at - e.rpm) < 30.0 and panel.words.THROTTLE.visible and panel.parts.has("NeedleFuel") and not panel.sets.steam.model.visible and panel.faces.steam.albedo_texture.resource_path.ends_with("diesel.png"), "its cab shows the engine's turns (%d of %d)" % [at, e.rpm])
 		m.sounds.forget()
 		m.sounds._process(1.0)
 		m.sounds.whistle(true, e)
@@ -1680,6 +1692,7 @@ func _stories(m) -> void:
 	var seen := false
 	for i in 60 * 30:
 		s.run(DT)
+		m.supply.fuel.run(DT)
 		seen = seen or s.acts[by.buoy].beast.visible and s.acts[by.buoy].beast.position.y > m.land.water(Vector2i(1, 1)) - 0.5
 	ok(crane.crate.position.distance_to(was) > 10.0, "the crane moves a crate from ship to shore")
 	ok(seen and not s.acts[by.buoy].beast.visible, "something comes up by the buoy, and goes away again")
@@ -2807,6 +2820,23 @@ func _water(m) -> void:
 	ok(joined, "it comes up and couples on")
 	ok(secs >= 0 and e.water > 0.9 and e.pressure > 100.0 and not m.railway.is_wrecked(), "hauls it to water, and goes (%d s, water %.2f)" % [secs, e.water])
 	ok(m.railway.vehicles.size() == before and m.engine() == e and passenger.all(func(v): return v.train == e.train), "leaving the train whole, and its driver in charge")
+	# a diesel takes oil instead, and a man brings the hose
+	m.start_again("harbour")
+	m.supply._find()
+	ok(m.supply.fuel.taps.size() >= 2, "there is fuel for the diesels at the depot and on the quay")
+	var oil = m.make_vehicle("shunter", 9)
+	var tap: Dictionary = m.supply.fuel.taps[0]
+	lay(m, [[[oil], tap.edge, 1, tap.along + oil.spec.front]])
+	oil.water = 0.5
+	m._pose_all()
+	var across := false
+	for i in 60 * 30:
+		_moment(m)
+		across = across or m.supply.fuel.busy(oil)
+		if oil.water > 0.98 and not m.supply.fuel.busy(oil):
+			break
+	ok(across and oil.water > 0.98 and not m.supply.fuel.busy(oil), "its tank is filled through the hose, which is put back (%.2f)" % oil.water)
+	m.supply.fuel.run(DT)
 	# where there is no water anywhere
 	m.start_again("bare")
 	e = m.engines[0]

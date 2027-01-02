@@ -9,6 +9,7 @@ const CAST := {
 	"harbour_crane": [Vector3(0, 4.2, 0), 3.4], "fishing_boat": [Vector3(0, 1.8, 0), 3.4], "puffer": [Vector3(0, 2.2, 0), 5.5],
 	"summit_cross": [Vector3(0, 1.6, 0), 3.2], "castle": [Vector3(0, 5.0, 0), 7.5], "refuge_box": [Vector3(0, 4.6, 0), 2.6], "seal": [Vector3(0, 0.4, 0), 1.5], "balloon": [Vector3(0, 9.0, 0), 6.0], "workshop": [Vector3(0, 1.4, 0), 4.5], "autogiro": [Vector3(0, 2.2, 0), 4.0], "rapide": [Vector3(0, 2.0, 0), 5.5], "tiger_moth": [Vector3(0, 1.8, 0), 4.0], "alpine_church": [Vector3(-1.5, 5.5, 0), 5.0], "mountain_hut": [Vector3(0, 2.4, 0), 3.6], "buoy": [Vector3(0, 0.8, 0), 1.5],
 	"faller": [Vector3(0, 2.0, 0), 3.4], "cookhouse": [Vector3(0, 2.2, 1.0), 4.0], "sawmill": [Vector3(-1, 5.0, 1.0), 9.0], "bear": [Vector3(0, 1.1, 0), 1.9],
+	"fuel_point": [Vector3(0, 1.6, -1.8), 3.2],
 	"caban": [Vector3(0, 2.2, 0), 3.6], "crusher": [Vector3(-2, 8.0, -5.0), 9.0],
 	"terminus": [Vector3(0, 14.0, 4.5), 9.0], "bandstand": [Vector3(0, 2.2, 0), 3.4], "phone_box": [Vector3(0, 1.3, 0), 1.3], "scarecrow": [Vector3(0, 1.3, 0), 1.5],
 }
@@ -353,6 +354,15 @@ func _run_bear(a: Dictionary, _delta: float) -> void:
 
 
 ## Somebody winds the siren on the quarrymen's hut, and then there is a blast.
+func _click_fuel_point(a: Dictionary) -> void:
+	game.supply.fuel.click(a.item.id)
+
+
+func _run_fuel_point(a: Dictionary, _delta: float) -> void:
+	if a.t > 0.0 and not game.supply.fuel.acts.has(a.item.id):
+		a.t = -1.0
+
+
 func _click_caban(a: Dictionary) -> void:
 	if not game.quarrymen.fire():
 		_sound(a, "siren", 2.0)

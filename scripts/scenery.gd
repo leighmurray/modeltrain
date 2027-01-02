@@ -16,6 +16,7 @@ const KINDS := {
 	"signal": {"label": "Signal", "group": "Railway", "box": [0.3, -0.3, 0.3]},
 	"platform_lamp": {"label": "Lamp", "group": "Railway", "box": [0.3, -0.3, 0.3], "lamps": [[0, 3.4, 0, 13.0, 7.0]]},
 	"water_tower": {"label": "Water tower", "group": "Railway", "box": [1.7, -1.7, 1.7], "flat": true},
+	"fuel_point": {"label": "Diesel fuel pump", "group": "Railway", "box": [3.3, -3.5, 0.0], "snap": 3.2, "reach": 3.3},
 	"water_crane": {"label": "Water crane", "group": "Railway", "box": [0.8, -0.8, 0.0], "snap": 3.3, "reach": 2.0},
 	"colliery": {"label": "Colliery", "group": "Industry", "box": [9.0, -7.0, 0.0], "snap": 2.2, "role": "goods", "reach": 9.0, "makes": ["coal"], "wants": ["parcels", "timber"], "lamps": [[2, 3.4, 1.0, 10.0, 5.0]]},
 	"merchant": {"label": "Coal merchant", "group": "Industry", "box": [6.9, -5.0, 0.0], "snap": 2.2, "role": "goods", "reach": 7.0, "makes": [], "wants": ["coal", "stone", "timber"], "lamps": [[4, 2.6, 0.6, 8.0, 3.0]]},

@@ -3230,6 +3230,213 @@ def m_cab_controls(c):
         q.done()
 
 
+def m_desk_controls(c):
+    """The driver's desk of a diesel, after photographs of the cabs of British Railways shunters of Classes 03, 04 and 08 (round
+    black dials in a black panel, short levers working over engraved plates) and of Great Western railcar No. 22 (a wheel for the
+    throttle). It stands where the steam engine's backhead does, and the parts that move have the same names."""
+    def sector(x, z, r0, r1, a):
+        """An engraved plate that a lever works over."""
+        pts = [(x + r * math.sin(t), z + r * math.cos(t)) for r, ts in ((r1, span(-a, a, .05)), (r0, span(-a, a, .05)[::-1])) for t in ts]
+        p.prism("CabPlate", pts, -.34, -.1, "y", .03)
+        rim = [(x + r1 * math.sin(t), -.34, z + r1 * math.cos(t)) for t in span(-a, a, .05)]
+        p.tube("CabBrass", rim, .09, 8)
+        for t in (-a + .05, a - .05):
+            turned(p, "CabSteel", x + (r0 + .22) * math.sin(t), -.34, z + (r0 + .22) * math.cos(t), [(.14, 0), (.14, .06), (.08, .1), (0, .1)], 14)
+
+    p = Part(c, "Backplate")
+    p.prism("CabBlack", [(-23.2, -3), (-23.2, 3.9), (-22.4, 4.7), (22.6, 4.7), (23.4, 3.9), (23.4, -3)], 0, .5, "y", .12)
+    p.prism("CabWood", [(-23.3, 4.5), (-22.5, 4.95), (22.7, 4.95), (23.5, 4.5), (23.5, 4.25), (22.7, 4.62), (-22.5, 4.62), (-23.3, 4.25)], -.35, .6, "y", .08)
+    for a, b in ((-23, -9.9 - 5.0), (-14.7, -10.2), (-10.0, -1.1), (-.9, 17.6), (17.8, 23.2)):  # the sheets it is made of, and their screws
+        p.box("Groove", b + .07, b + .13, -.012, 0, -3, 4.2, 0)
+        for x in (a + .4, b - .4):
+            for z in (-2.4, 3.85):
+                turned(p, "CabSteel", x, 0, z, [(.17, 0), (.17, .05), (.1, .1), (0, .1)], 14)
+    # the instrument panel, standing on the desk
+    q = .9
+    def board(x0, x1, z0, z1):
+        return [(x0, z0), (x1, z0)] + [(x1 - q + q * math.cos(t), z1 - q + q * math.sin(t)) for t in span(0, PI / 2, .2)] + [(x0 + q + q * math.cos(t), z1 - q + q * math.sin(t)) for t in span(PI / 2, PI, .2)]
+    p.prism("CabBlack", board(-1.5, 18.1, 4.8, 13.05), .1, .9, "y", .1)
+    p.prism("Groove", board(-1.2, 17.8, 4.95, 12.8), -.02, .3, "y", .05)
+    for x in (-.7, 17.3):
+        for z in (5.5, 12.0):
+            turned(p, "CabSteel", x, 0, z, [(.2, 0), (.2, .06), (.12, .12), (0, .12)], 16)
+    for x, z, r in ((2.2, 7.5, 2.45), (8.3, 7.9, 3.05), (14.4, 7.5, 2.45), (5.1, 11.75, .95), (1.7, 1.1, 1.75), (15.0, 1.1, 1.75)):
+        gauge(p, x, z, r)
+    turned(p, "CabBrass", 11.5, .05, 11.8, [(.62, 0), (.62, .25), (.5, .32), (.46, .2), (0, .2)], 28)     # a lamp to read them by, under its hood
+    p.prism("CabSteel", [(11.5 + .75 * math.cos(t), 11.8 + .75 * math.sin(t)) for t in span(0, PI, .2)] + [(11.5 + .62 * math.cos(t), 11.8 + .62 * math.sin(t)) for t in span(0, PI, .2)[::-1]], -.75, 0, "y", .02)
+    # pipes and a bundle of wires, clipped to the front and away through the floor
+    for k, x in enumerate((-2.0, -1.55)):
+        p.tube("CabCopper", [(x, -.2, -3), (x, -.2, 2.2 + k * .5), (x + .3, -.2, 2.9 + k * .5), (x + .9, .1, 3.3 + k * .5)], .13, 10)
+    for z in (-1.9, 1.3):
+        p.box("CabSteel", -2.3, -1.25, -.37, 0, z - .14, z + .14, .03)
+    # what the levers turn on, and the plates behind them
+    for x, z in ((-18, 1.3), (-6.6, 2.2)):
+        turned(p, "CabBlack", x, 0, z, [(1.75, 0), (1.75, .2), (1.5, .55), (1.2, .7), (0, .7)], 40)
+        for i in range(6):
+            a = TAU * (i + .5) / 6
+            turned(p, "CabSteel", x + 1.45 * math.sin(a), -.45, z + 1.45 * math.cos(a), [(.14, 0), (.14, .14), (0, .14)], 6)
+    sector(-18, 1.3, 3.0, 4.75, 1.14)
+    sector(-6.6, 2.2, 3.55, 5.2, 1.34)
+    for i in range(9):
+        a = -.85 + 1.7 * i / 8
+        p.tube("CabBrass", [(-6.6 + r * math.sin(a), -.36, 2.2 + r * math.cos(a)) for r in (4.85, 5.15)], .04, 5)
+    for a in (-.6, 0, .6):  # a gate to hold the direction
+        for d in (-.085, .085):
+            x, z = -18 + 4.85 * math.sin(a + d), 1.3 + 4.85 * math.cos(a + d)
+            p.cyl("CabSteel", (x, -.5, z), .13, .5, "y", seg=12, bevel=.03)
+    # the horn's valve, and its pipe
+    p.cyl("CabBrass", (-12.4, -.6, 3.6), .62, 1.5, seg=28, bevel=.08)
+    p.cyl("CabBrass", (-12.4, -.6, 4.4), .42, .5, seg=6, bevel=.04)
+    p.box("CabSteel", -13.3, -11.5, -.3, 0, 3.2, 3.9, .05)
+    p.tube("CabCopper", [(-12.4, -.6, 3.0), (-12.4, -.5, 2.65), (-12.0, -.15, 2.55), (-11.4, .1, 2.55)], .16, 10)
+    # start and stop
+    p.box("CabSteel", -14.5, -10.3, -.16, 0, -1.15, 1.45, .06)
+    for x in (-13.5, -11.3):
+        turned(p, "CabBrass", x, -.14, .3, [(.88, 0), (.88, .18), (.76, .26), (.7, .2), (0, .2)], 36)
+    for x in (-14.25, -10.55):
+        turned(p, "CabSteel", x, -.16, 1.2, [(.11, 0), (.11, .05), (0, .07)], 10)
+    # the brake valve on its stand
+    turned(p, "CabBrass", 20.2, .1, 4.6, [(1.95, 0), (2.05, .15), (2.05, .6), (1.8, .78), (1.1, .9), (.9, .92), (.9, 1.1), (0, 1.1)], 56)
+    for i in range(6):
+        a = TAU * i / 6
+        p.cyl("CabSteel", (20.2 + 1.72 * math.sin(a), -.72, 4.6 + 1.72 * math.cos(a)), .15, .2, "y", seg=6, bevel=.02)
+    p.cyl("CabBlack", (20.2, .1, 1.0), .85, 3.4, seg=28, bevel=.08)
+    for x in (19.85, 20.55):
+        p.tube("CabCopper", [(x, -.1, -.4), (x, -.1, -1.4)], .2, 12)
+    for x, z, w in ((-18, -1.9, 1.9), (-6.6, -1.9, 1.7), (20.2, -1.9, 1.3), (-12.4, 2.05, 1.05), (-13.5, -1.9, 1.0), (-11.3, -1.9, .95), (18.05, 2.5, .75), (22.45, 1.6, .62)):
+        p.box("CabPlate", x - w, x + w, -.12, 0, z - .45, z + .45, .05)
+    p.box("CabBrass", 8.3 - 3.7, 8.3 + 3.7, -.3, 0, -.75, 2.05, .1)
+    p.box("PlateRed", 8.3 - 3.45, 8.3 + 3.45, -.34, 0, -.5, 1.8, .03)
+    p.done()
+
+    def boss(q):
+        q.lathe("CabSteel", (0, 0, 0), [(0, -.5), (.5, -.5), (.72, -.34), (.8, .1), (.8, .55), (0, .55)], "y", 32)
+        q.cyl("CabBrass", (0, -.56, 0), .3, .2, "y", seg=6, bevel=.03)
+
+    q = Part(c, "Reverser", (-18, -1.3, 1.3))
+    boss(q)
+    q.prism("CabSteel", [(-.3, .5), (.3, .5), (.17, 5.3), (-.17, 5.3)], -.14, .14, "y", .05)
+    q.lathe("CabSteel", (0, 0, 5.2), [(.17, 0), (.3, .1), (.3, .3), (.2, .42), (0, .42)], "z", 20)
+    q.lathe("CabWood", (0, 0, 5.5), [(0, 0), (.3, .02), (.62, .3), (.74, .7), (.62, 1.1), (.3, 1.38), (0, 1.42)], "z", 32, 60)
+    q.done()
+    q = Part(c, "Regulator", (-6.6, -1.3, 2.2))
+    boss(q)
+    q.prism("CabSteel", [(-.36, .5), (.36, .5), (.2, 4.9), (-.2, 4.9)], -.16, .16, "y", .05)
+    q.lathe("CabSteel", (0, 0, 4.7), [(.2, 0), (.42, .08), (.42, .3), (.3, .42), (0, .42)], "z", 24)
+    q.lathe("CabWood", (0, 0, 5.1), [(.28, 0), (.42, .15), (.5, .9), (.56, 1.6), (.5, 2.1), (.3, 2.35), (0, 2.42)], "z", 32, 60)
+    q.done()
+    q = Part(c, "ThrottleWheel", (-6.6, -1.3, 2.2))  # the railcar's
+    boss(q)
+    q.tube("CabSteel", [(3.0 * math.sin(a), -.25, 3.0 * math.cos(a)) for a in span(0, TAU, .1)], .26, 14)
+    for k in range(4):
+        a = PI / 2 * k
+        q.tube("CabSteel", [(r * math.sin(a), y, r * math.cos(a)) for r, y in ((.4, -.1), (1.6, -.12), (2.95, -.25))], .17, 10)
+    q.prism("White", [(-.2, 3.2), (.2, 3.2), (0, 4.5)], .5, .58, "y")
+    q.tube("CabSteel", [(0, -.2, 3.15), (0, .54, 3.3)], .1, 8)
+    q.lathe("CabWood", (0, -.3, 3.0), [(.2, 0), (.34, .1), (.44, .8), (.4, 1.3), (.2, 1.5), (0, 1.52)], "z", 24, 60)
+    q.done()
+    q = Part(c, "Brake", (20.2, -1.35, 4.6))
+    q.lathe("CabBrass", (0, 0, 0), [(0, -.4), (.5, -.4), (.62, -.25), (.62, .3), (0, .3)], "y", 28)
+    q.prism("CabBrass", [(-.34, .3), (.34, .3), (.2, 2.4), (-.2, 2.4)], -.15, .15, "y", .06)
+    q.lathe("CabWood", (0, 0, 2.3), [(.2, 0), (.34, .12), (.46, .8), (.48, 1.4), (.38, 2.1), (.2, 2.3), (0, 2.34)], "z", 28, 60)
+    q.cyl("CabSteel", (0, -.42, 0), .26, .18, "y", seg=6, bevel=.03)
+    q.done()
+    q = Part(c, "Whistle", (-12.4, -.6, 4.6))
+    q.cyl("CabSteel", (0, 0, .4), .18, 1.0, seg=14)
+    q.lathe("CabWood", (0, 0, .8), [(0, 0), (.5, .02), (.85, .18), (.85, .34), (.6, .55), (0, .66)], "z", 32, 60)
+    q.done()
+    q = Part(c, "Start", (-13.5, -.4, .3))  # a small domed button, and a broad mushroom: they feel different in the dark
+    turned(q, "White", 0, .2, 0, [(.5, 0), (.5, .34), (.42, .44), (0, .48)], 32)
+    q.done()
+    q = Part(c, "Stop", (-11.3, -.4, .3))
+    turned(q, "CabSteel", 0, .2, 0, [(.3, 0), (.3, .4), (0, .4)], 20)
+    turned(q, "CabWood", 0, -.15, 0, [(.3, 0), (.72, .06), (.78, .2), (.6, .38), (0, .46)], 36)
+    q.done()
+    for name, x, z, r in (("NeedleSteam", 2.2, 7.5, 2.45), ("NeedleSpeed", 8.3, 7.9, 3.05), ("NeedleVacuum", 14.4, 7.5, 2.45), ("NeedleAir", 5.1, 11.75, .95), ("NeedleGear", 1.7, 1.1, 1.75), ("NeedleFuel", 15.0, 1.1, 1.75)):
+        q = Part(c, name, (x, -.68, z))
+        k = max(.6, r / 2.45)
+        q.prism("White", [(-.1 * k, -r * .28), (.1 * k, -r * .28), (.075 * k, r * .5), (.02, r * .78), (-.02, r * .78), (-.075 * k, r * .5)], -.025, .025, "y")
+        q.cyl("CabBrass", (0, -.05, 0), .2 * k, .12, "y", seg=20, bevel=.03)
+        q.done()
+
+
+def m_fuel_point(c):
+    """Where the diesels are filled up: a tank on brick piers inside a low wall that would hold what leaked, with a ladder to its
+    lid, and a pump in a cupboard with its hose on a hook. After photographs of small oil stores at British depots. It faces the line."""
+    p = Part(c, "Base")
+    p.box("Flag", -3.3, 3.3, -3.5, .05, -1.0, .11, .02)
+    p.done()
+    p = Part(c, "Store")
+    Y, Z, R, H = 2.0, 1.72, .84, 2.35  # (behind the pump; y runs away from the line)
+    for x0, x1, y0, y1 in ((-3.1, 3.1, .85, 1.02), (-3.1, 3.1, 3.1, 3.27), (-3.1, -2.93, 1.0, 3.12), (2.93, 3.1, 1.0, 3.12)):
+        p.box("Brick", x0, x1, y0, y1, 0, .5, .008)
+        p.box("Stone", x0 - .03, x1 + .03, y0 - .03, y1 + .03, .5, .56, .012)
+    for x in (-1.5, 1.5):
+        p.prism("Brick", [(Y - .8, 0), (Y + .8, 0), (Y + .8, 1.25)] + [(Y + R * math.sin(t), Z - R * math.cos(t)) for t in span(.72, -.72, -.12)] + [(Y - .8, 1.25)], x - .22, x + .22, "x", .008)
+    p.lathe("Black", (0, Y, Z), [(0, -H), (.4, -H + .02), (.68, -H + .09), (.8, -H + .18), (R, -H + .3), (R, H - .3), (.8, H - .18), (.68, H - .09), (.4, H - .02), (0, H)], "x", 56, 50)
+    for x in (-1.5, 0, 1.5):  # the plates it is riveted up from
+        p.lathe("Black", (x, Y, Z), [(R, -.07), (R + .014, -.07), (R + .014, .07), (R, .07)], "x", 56)
+        p.rivets("Black", [(x + d, Y + (R + .014) * math.sin(a), Z + (R + .014) * math.cos(a)) for a in span(0, TAU, .16) for d in (-.04, .04)], (0, 0, 1), .012)
+    p.cyl("IronPaint", (-.7, Y, Z + R + .06), .3, .16, seg=28, bevel=.02)  # the manhole, and a dipstick's cap
+    p.cyl("IronPaint", (-.7, Y, Z + R + .17), .34, .05, seg=28, bevel=.01)
+    for k in range(8):
+        a = TAU * k / 8
+        p.cyl("Steel", (-.7 + .28 * math.cos(a), Y + .28 * math.sin(a), Z + R + .2), .025, .04, seg=6)
+    p.cyl("Brass", (.3, Y, Z + R + .05), .07, .14, seg=12, bevel=.01)
+    p.tube("IronPaint", [(1.9, Y, Z + R - .03), (1.9, Y, Z + R + .75), (1.84, Y, Z + R + .86), (1.72, Y, Z + R + .86), (1.66, Y, Z + R + .74)], .05, 10)  # a breather
+    for x in (-2.0, -1.6):  # a ladder up the front, and a rail to hold at the top
+        p.tube("IronPaint", [(x, .74, .06), (x, 1.1, Z + R - .2), (x, 1.3, Z + R + .55), (x, Y, Z + R + .6), (x, Y + .3, Z + R + .1)], .028, 8)
+    for k in range(7):
+        t = (k + .6) / 7.2
+        p.tube("IronPaint", [(-2.0, .74 + .36 * t, .06 + 2.3 * t), (-1.6, .74 + .36 * t, .06 + 2.3 * t)], .02, 6)
+    p.tube("Brass", [(2.62, Y - .3, 1.0), (2.62, Y - .3, 2.45)], .03, 8)  # how much is in it
+    for z in (1.0, 2.45):
+        p.tube("Brass", [(2.62, Y - .3, z), (2.2, Y - .3, z)], .03, 8)
+    p.tube("IronPaint", [(1.0, Y - .3, .95), (1.0, Y - .5, .72), (1.0, .7, .72), (1.0, .55, .8)], .055, 10)
+    p.cyl("PlateRed", (1.0, .78, .9), .12, .03, seg=18)
+    p.cyl("Steel", (1.0, .78, .82), .02, .18, seg=6)
+    # the pump, in its cupboard: a meter behind glass, a switch, and the hook for the hose
+    p.box("IronPaint", .55, 1.45, .12, .66, .06, 1.72, .03)
+    p.prism("IronPaint", [(.06, 1.7), (.06, 1.76), (.4, 1.92), (.72, 1.76), (.72, 1.7)], .48, 1.52, "x", .01)
+    p.box("Groove", .62, 1.38, .105, .12, .16, .95, 0)
+    p.box("IronPaint", .64, 1.36, .095, .12, .18, .93, .008)
+    p.cyl("Steel", (1.28, .085, .58), .03, .04, "y", seg=10)
+    p.cyl("Brass", (1.0, .1, 1.35), .27, .06, "y", seg=32, bevel=.01)
+    p.cyl("White", (1.0, .066, 1.35), .23, .01, "y", seg=32)
+    for k in range(12):
+        a = TAU * k / 12
+        p.box("Groove", 1.0 + .19 * math.sin(a) - .008, 1.0 + .19 * math.sin(a) + .008, .055, .063, 1.35 + .19 * math.cos(a) - .016, 1.35 + .19 * math.cos(a) + .016, 0)
+    p.cyl("Brass", (1.0, .05, 1.35), .025, .03, "y", seg=10)
+    p.tube("Steel", [(1.45, .4, 1.25), (1.62, .4, 1.25), (1.7, .4, 1.4)], .04, 8)
+    p.cyl("Brass", (1.5, .4, .8), .07, .14, "x", seg=14)
+    # a bucket of sand and one of water, hung up in case, and a can that has seen some use
+    for x in (-.55, -.1):
+        p.lathe("Red", (x, .66, .72), [(0, 0), (.11, 0), (.16, .28), (.17, .28), (.165, .25), (.12, .03), (0, .03)], "z", 20, 50)
+        p.tube("Steel", [(x - .16, .66, .98), (x - .1, .68, 1.12), (x, .7, 1.16), (x + .1, .68, 1.12), (x + .16, .66, .98)], .012, 6)
+    p.box("WoodGrey", -.85, .2, .72, .78, 1.1, 1.22, .01)
+    for x in (-.8, .15):
+        p.box("WoodGrey", x - .04, x + .04, .72, .8, 0, 1.22, .01)
+    p.done()
+    p = Part(c, "Name", (0, Y, 0))  # painted on the side it shows to the line
+    p.text("White", "DIESEL OIL", (0, 0, .12), .36, -1, (Z, R + .024))
+    p.done()
+    p = Part(c, "Needle", (1.0, .052, 1.35))
+    p.box("Groove", -.01, .01, -.004, .004, -.05, .18, 0)
+    p.done()
+    p = Part(c, "Coil", (1.7, .4, 1.38))  # the hose on its hook; gone from there while it is in use
+    for k in range(4):
+        r, o = .42 + .02 * (k % 2), (k - 1.5) * .085
+        p.tube("Rubber", [(o, r * math.sin(a), -.46 + r * (1.0 if math.cos(a) > 0 else 1.25) * math.cos(a)) for a in span(0, TAU, .2)], .042, 8)
+    p.tube("Brass", [(.16, -.3, -.55), (.18, -.36, -.85), (.2, -.3, -1.0)], .035, 8)
+    p.done()
+    p = Part(c, "Can", (-2.55, .35, .06))
+    p.box("IronPaint", -.2, .2, -.1, .1, 0, .52, .03)
+    for y in (-.05, 0, .05):
+        p.tube("IronPaint", [(-.12, y, .5), (-.1, y, .6), (.05, y, .6), (.07, y, .5)], .012, 6)
+    p.cyl("Steel", (.14, 0, .55), .04, .08, seg=12)
+    p.done()
+
+
 def cab_extras(c):
     """What only some engines have. Each part is shown with its own engine."""
     # the express: a clock on the panel and a moulded top rail
@@ -5644,6 +5851,8 @@ def m_shunter(c):
         seam = [(BW - q + (q + .004) * math.cos(t), top - q + (q + .004) * math.sin(t)) for t in span(0, PI / 2, PI / 14)]
         p.tube("Groove", [(x, BW + .004, 2.95)] + [(x, y, z) for y, z in seam] + [(x, -y, z) for y, z in seam[::-1]] + [(x, -BW - .004, 2.95)], .008, 4)
     p.lathe("Paint", (2.62, 0, top), [(.16, -.02), (.16, .05), (.18, .06), (.18, .1), (0, .12)], "z", 24)
+    for s in (-1, 1):  # where the hose goes in
+        p.lathe("Brass", (-.2, s * 1.2, 1.78), [(.1, -.02), (.1, .04), (.075, .05), (.075, .09), (0, .1)], "z", 18)
     p.lathe("Paint", (-.3, -.35, top), [(.11, -.02), (.11, .05), (.13, .06), (.13, .09), (0, .1)], "z", 20)
     # the radiator: a cast surround, black gauze in front of the tubes, and a lamp over it
     def ring(w, z0, z1, r):
@@ -7999,7 +8208,7 @@ def build():
 # second set of UVs tells the shader which is which: the numbers are places in assets/models/slots.json,
 # which is only ever added to. These stay apart: see-through, growing, or dark inside.
 APART = ("Glass", "CanopyGlass", "ShedGlass", "Leaves", "Conifer", "Grass", "Bore")
-WHOLE = ("cab_controls", "lever_frame")  # the game changes these surfaces one by one
+WHOLE = ("cab_controls", "desk_controls", "lever_frame")  # the game changes these surfaces one by one
 
 
 def fold(o, slots):

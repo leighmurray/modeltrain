@@ -1,8 +1,10 @@
 extends Node3D
 ## Water. Engines boil it away as they work, and fill up again at a tower or a water crane beside the line.
+## Diesels burn oil instead, which they get at a pump (`fuelling.gd`); `water` in an engine is how full it is of either.
 ## Crews see to it in good time. An engine whose driver lets it run dry loses its steam, and has to be
 ## hauled to water by another.
 
+const Fuelling = preload("res://scripts/fuelling.gd")
 const LASTS := 1750.0         # how much work a full tank does, for an engine with an ordinary one
 const LOW := 0.34             # when a crew looks out for water
 const DRY := 0.18             # and when it makes straight for it
@@ -12,6 +14,7 @@ const HAUL := 3.2             # the pace at which a rescue engine comes up
 
 var game
 var taps: Array = []          # { "item", "edge", "along", "at" (on the track), "pivot" }
+var fuel: Fuelling
 var arms := {}                # item -> { "node", "out", "for", "stream", "rest" }
 var look := 0.0
 var warned := 0
@@ -21,6 +24,9 @@ var going := []               # engines being lifted away again
 
 func setup(g) -> void:
 	game = g
+	fuel = Fuelling.new()
+	add_child(fuel)
+	fuel.setup(g)
 
 
 func reset() -> void:
@@ -29,6 +35,7 @@ func reset() -> void:
 		a.stream.queue_free()
 	arms.clear()
 	taps.clear()
+	fuel.reset()
 	help = {}
 	going.clear()
 	look = 0.0
@@ -46,39 +53,48 @@ const CRANES := [
 	[Vector2i(1, -1), Vector2(157, -104)], [Vector2i(1, -1), Vector2(157, -57)],
 	[Vector2i(1, -1), Vector2(311, -78)], [Vector2i(1, -1), Vector2(311, -124)],
 	[Vector2i(2, 1), Vector2(489, 112)],
+	[Vector2i(2, 0), Vector2(510, 41.2), "fuel_point"],                # at the depot, for the diesels, and on the quay, where they live
+	[Vector2i(1, 1), Vector2(250, 180.4), "fuel_point"],
 ]
 
 
 ## Put them up, wherever there is track for them and nothing in the way. Gives how many.
-static func bring_cranes(game) -> int:
+static func bring_cranes(game, only := "") -> int:
 	var n := 0
 	for c in CRANES:
-		if not c[0] in game.land.boards:
+		var kind: String = c[2] if c.size() > 2 else "water_crane"
+		if not c[0] in game.land.boards or only != "" and kind != only or kind == "fuel_point" and game.scenery.of(kind).any(func(i): return Vector2(i.x, i.z).distance_to(c[1]) < 12.0):
 			continue
-		var s: Array = game.scenery.beside_track("water_crane", c[1])
+		var s: Array = game.scenery.beside_track(kind, c[1])
 		var why := "" if not s.is_empty() else "no track"
 		if why == "" and s[0].distance_to(c[1]) > 4.0:
 			why = "the track is elsewhere"
 		if why == "":
-			why = game.scenery.track_unfit("water_crane", s[3])
+			why = game.scenery.track_unfit(kind, s[3])
 		if why == "" and not game.plan.nearest(s[0], 2.4, 1 << 30, -1, s[2]).is_empty():
 			why = "too near another line"
-		if why == "" and game.scenery.under(s[0], 0.7) >= 0:
-			var k: String = game.scenery.items[game.scenery.under(s[0], 0.7)].kind
-			if k in ["bush", "weeds", "sheep"]:
-				game.scenery.remove(game.scenery.under(s[0], 0.7))
-			else:
-				why = k
+		var box: Array = game.scenery.KINDS[kind].box
+		for q in [Vector2.ZERO] if kind == "water_crane" else [Vector2(-2.6, -0.8), Vector2(0, -0.8), Vector2(2.6, -0.8), Vector2(-2.6, -2.6), Vector2(0, -2.6), Vector2(2.6, -2.6)]:
+			var at: Vector2 = s[0] + q.rotated(-s[1]) if not s.is_empty() else Vector2.ZERO
+			for again in 9:
+				if why != "" or game.scenery.under(at, 0.7) < 0:
+					break
+				var k: String = game.scenery.items[game.scenery.under(at, 0.7)].kind
+				if k in ["bush", "weeds", "sheep"]:
+					game.scenery.remove(game.scenery.under(at, 0.7))
+				else:
+					why = k
 		if why == "":
-			game.land.level(s[0], s[1], game.scenery.KINDS.water_crane.box, s[2])
-			game.scenery.add("water_crane", s[0].x, s[0].y, s[1], {"y": s[2], "name": ""})
+			game.land.level(s[0], s[1], box, s[2])
+			game.scenery.add(kind, s[0].x, s[0].y, s[1], {"y": s[2], "name": ""})
 			n += 1
 		elif OS.has_environment("MODELTRAIN_TEST"):
-			print("no water crane at ", c[1], ": ", why, " ", s.slice(0, 1))
+			print("no %s at " % kind.replace("_", " "), c[1], ": ", why, " ", s.slice(0, 1))
 	return n
 
 
 func _find() -> void:
+	fuel.find()
 	taps.clear()
 	for kind in ["water_tower", "water_crane"]:
 		for i in game.scenery.of(kind):
@@ -141,7 +157,11 @@ static func tank_of(e):
 
 
 func _use(e, delta: float) -> void:
-	if e.is_diesel or e.wrecked or e.train == null or e.lift < 1.0:
+	if e.wrecked or e.train == null or e.lift < 1.0:
+		return
+	if e.is_diesel:                # where there is nowhere to fill up, it goes on for ever
+		if not fuel.taps.is_empty() and not e.stopped:
+			e.water = maxf(e.water - (e.effort() * minf(absf(e.rim), 32.0) + 0.04) * delta / LASTS / 4.0, 0.03 if e.crew else 0.0)
 		return
 	var work: float = e.effort() * minf(absf(e.rim), 32.0) + 0.06 + (0.5 if e.blowing else 0.0)
 	e.water = maxf(e.water - work * delta / LASTS / e.spec.get("tank", 1.0), 0.0)
@@ -153,7 +173,7 @@ func _use(e, delta: float) -> void:
 func thirsty(t, below := LOW):
 	var who = null
 	for e in t.engines():
-		if not e.is_diesel and e.water < below and (who == null or e.water < who.water):
+		if (not e.is_diesel or not fuel.taps.is_empty()) and e.water < below and (who == null or e.water < who.water):
 			who = e
 	return who
 
@@ -161,13 +181,14 @@ func thirsty(t, below := LOW):
 # --- what the crews ask ---------------------------------------------------
 
 ## Where they may fill this engine: [edge, place along it] for each.
-func places() -> Array:
-	return taps.map(func(t): return [t.edge, t.along, t.item])
+func places(e) -> Array:
+	return (fuel.taps if e != null and e.is_diesel else taps).map(func(t): return [t.edge, t.along, t.item])
 
 
 ## A train in need makes straight for water.
 func desperate(t) -> bool:
-	return thirsty(t, DRY) != null and not taps.is_empty()
+	var e = thirsty(t, DRY)
+	return e != null and not places(e).is_empty()
 
 
 # --- every moment ---------------------------------------------------------
@@ -188,6 +209,7 @@ func run(delta: float) -> void:
 			_fill(t, e, delta)
 	for id in arms:
 		_swing(arms[id], delta)
+	fuel.run(delta)
 	_warn()
 	_help(delta)
 	for v in going.duplicate():
@@ -198,7 +220,10 @@ func run(delta: float) -> void:
 
 
 func _fill(t, e, delta: float) -> void:
-	if e.is_diesel or e.water > 0.985 or e.regulator > 0.02:
+	if e.is_diesel:
+		fuel.fill(e)
+		return
+	if e.water > 0.985 or e.regulator > 0.02:
 		return
 	var tank = tank_of(e)
 	var p: Vector3 = tank.body.global_position
@@ -256,15 +281,15 @@ func _swing(a: Dictionary, delta: float) -> void:
 
 func _warn() -> void:
 	var e = game.engine()
-	if e.is_diesel or e.crew or e.train == null or e.wrecked:
+	if e.crew or e.train == null or e.wrecked:
 		return
 	if e.water <= 0.0 and warned < 2:
 		warned = 2
-		game.say("The water has run out, and the steam with it. You can call for help")
+		game.say("The tank is empty, and the engine has stopped. You can call for help" if e.is_diesel else "The water has run out, and the steam with it. You can call for help")
 		game.sounds.touch("refuse")
 	elif e.water < 0.2 and warned < 1:
 		warned = 1
-		game.say("Water is getting low. Stop beside a water tower")
+		game.say("Fuel is getting low. Stop beside the pump at the depot" if e.is_diesel else "Water is getting low. Stop beside a water tower")
 	elif e.water > 0.3:
 		warned = 0
 
@@ -273,7 +298,7 @@ func _warn() -> void:
 
 func stranded() -> bool:
 	var e = game.engine()
-	return not e.is_diesel and e.water <= 0.0 and not e.crew and e.train != null and not e.wrecked and help.is_empty() and absf(e.train.speed) < 0.05 and arms.values().all(func(a): return a.for == null or a.for != tank_of(e))
+	return e.water <= 0.0 and not e.crew and e.train != null and not e.wrecked and help.is_empty() and absf(e.train.speed) < 0.05 and arms.values().all(func(a): return a.for == null or a.for != tank_of(e))
 
 
 ## Another engine is set down a little way along the line, and comes up to couple on.
@@ -282,7 +307,7 @@ func call_help() -> bool:
 		return false
 	var t = game.engine().train
 	_find()
-	if taps.is_empty():             # nowhere on the layout to haul it to
+	if taps.is_empty() or game.engine().is_diesel:             # nowhere on the layout to haul it to
 		return _by_road()
 	var best := []
 	for front in [true, false]:
@@ -323,7 +348,7 @@ func call_help() -> bool:
 func _by_road() -> bool:
 	game.engine().water = 0.5
 	warned = 0
-	game.say("No engine can help you, so they have sent water by road")
+	game.say("Somebody has driven out with fuel in cans" if game.engine().is_diesel else "No engine can help you, so they have sent water by road")
 	return true
 
 

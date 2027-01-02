@@ -130,7 +130,24 @@ def milk_pump(rng):
     save("milk_pump", out * np.clip(t / .4, 0, 1) * np.clip((secs - t) / .7, 0, 1), -22)
 
 
+def fuel_pump(rng):
+    """An electric pump in a cupboard: its motor, the vanes, oil hissing down a hose, and the meter clicking as it counts."""
+    secs = 5.4
+    n = int(secs * SR)
+    t = np.arange(n) / SR
+    speed = np.clip(t / .5, 0, 1) ** .6 * np.where(t > secs - .6, np.clip((secs - t) / .6, 0, 1) ** .7, 1)
+    ph = 2 * np.pi * np.cumsum(speed * 48.5 * (1 + .004 * np.sin(2 * np.pi * .9 * t))) / SR
+    out = .5 * np.sin(ph) + .34 * np.sin(2 * ph + .4) + .2 * np.sin(5 * ph + 1) * (1 + .3 * np.sin(ph)) + .1 * np.sin(11 * ph) + .05 * np.sin(23 * ph)
+    vanes, hiss = noise(n, 300, 900, rng), noise(n, 1600, 5200, rng)
+    out += vanes / vanes.std() * .22 * (.6 + .4 * np.sin(3 * ph)) + hiss / hiss.std() * .09
+    for k in range(int((secs - 1.0) * 6.5)):
+        put(out, ring(int(.03 * SR), [(2100, .004, .5), (3400, .003, .35)], [(1800, 6000, .003, .5)], rng) * .55, .5 + k / 6.5)
+    put(out, ring(int(.12 * SR), [(410, .02, 1), (1300, .01, .6)], [(600, 4000, .008, .7)], rng), .02)      # its switch
+    save("fuel_pump", out * np.clip(speed, 0, 1), -23)
+
+
 if __name__ == "__main__":
+    fuel_pump(np.random.default_rng(33))
     barrow(np.random.default_rng(31))
     milk_pump(np.random.default_rng(32))
     crusher(np.random.default_rng(21))

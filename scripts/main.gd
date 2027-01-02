@@ -711,7 +711,7 @@ func start_again(which: String) -> void:
 func to_dict() -> Dictionary:
 	return {"version": 1, "hill": has_hill(), "land": land.to_dict(), "plan": plan.to_dict(), "scenery": scenery.to_dict(),
 		"railway": railway.to_dict(), "current": current, "evening": evening_on, "consoles": wanted.duplicate(),
-		"jobs": jobs.to_dict(), "weather": weather.to_dict(), "upkeep": upkeep.to_dict(), "grinding": grinding.to_dict(), "made": 2, "tide": tide.to_dict(), "hour": life.hour, "ticking": life.ticking, "tilt_shift": tilt_shift, "stop_motion": stop_motion, "motion": motion, "show_rate": show_rate}
+		"jobs": jobs.to_dict(), "weather": weather.to_dict(), "upkeep": upkeep.to_dict(), "grinding": grinding.to_dict(), "made": 3, "tide": tide.to_dict(), "hour": life.hour, "ticking": life.ticking, "tilt_shift": tilt_shift, "stop_motion": stop_motion, "motion": motion, "show_rate": show_rate}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -796,6 +796,8 @@ func from_dict(d: Dictionary) -> void:
 		Airfield.bring_grinder(self)
 	if d.get("made", 0) < 2:                       # or water where the trains stop
 		Water.bring_cranes(self)
+	elif d.get("made", 0) < 3:                     # or fuel for the diesels
+		Water.bring_cranes(self, "fuel_point")
 
 
 func _clear_trains() -> void:

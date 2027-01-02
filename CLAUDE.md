@@ -67,6 +67,8 @@ before opening a game window on the player's own computer.
 - Signals: `signals.gd` works out the blocks and junctions from the plan, and gives trains the road; `crew.gd` asks it. Posts only show
   what it has decided.
 - Water, filling up and rescues: `water.gd` (`supply` in `main.gd`); `filler` in `vehicle.gd` is where each tank has its lid.
+- Diesels: oil from `fuelling.gd` (`fuel` in `water.gd`; `water` in an engine is how full it is of either), and a desk of their own in `console.gd`
+  (`desk_controls`; `_sit` changes places). Where there is no pump on the layout they never run out.
 - Filling and emptying wagons: `loading.gd` (chutes, barrows and shovels, sack trucks, planks on shoulders, the milk hose); `jobs.gd` says when. What is
   seen in a wagon is its parts called `Load*`: one heap, or `Load0`, `Load1`... which go in one at a time (`show_load` in `main.gd`).
 - Diesels: `diesel`, `gears`, `horn` and `voice` in `vehicle.gd` (`_turn_over` is the engine and gearbox), `Motor` in `sounds.gd`, `_motor` in

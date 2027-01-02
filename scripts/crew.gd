@@ -114,7 +114,7 @@ func orders(t) -> String:
 	if game.upkeep.lifting(t):
 		return "Lifting a train back on to the rails"
 	if s.get("drink") != null:
-		return "Filling up with water"
+		return "Filling up with fuel" if s.drink.is_diesel else "Filling up with water"
 	if not s.task.is_empty() and is_instance_valid(s.task.wagon.body):
 		var what: String = s.task.wagon.spec.get("carries", "goods")
 		return ("Loading %s" if s.task.empty else "Unloading %s") % what
@@ -132,7 +132,7 @@ func orders(t) -> String:
 	if not game.upkeep.call_out(t).is_empty():
 		return "Going to clear up the crash"
 	if game.supply.desperate(t):
-		return "Looking for water"
+		return "Going for fuel" if game.supply.thirsty(t).is_diesel else "Looking for water"
 	if not s.trip.is_empty() and s.has("goal") and is_instance_valid(s.goal[0].body):
 		return _errand(s.goal[0], game.scenery.items.get(s.goal[1], {}))
 	var errands := _errands(t)
@@ -719,9 +719,17 @@ func _plan(e, t, s: Dictionary, front: bool) -> Array:
 	var coaches: bool = t.cars.any(func(c): return c.spec.has("seats"))
 	var could := []
 	var goals := _goals(t)
-	var dry: bool = game.supply.thirsty(t) != null
+	var dry = game.supply.thirsty(t)
 	s.missed = not goals.is_empty()
 	var bound: Array = _bound(e, t, s) if coaches and goals.is_empty() else []
+	if dry != null and dry.is_diesel and game.supply.desperate(t) and not goals.is_empty():     # there are few pumps: it may be a long way off
+		bound = []
+		for g in goals:
+			var it := [0, g[0], g[1]]
+			if bound.is_empty() or _out_of(nose[0], nose[1], nose[2], it, roads_to(it)) < _out_of(nose[0], nose[1], nose[2], bound, roads_to(bound)):
+				bound = it
+		goals = []
+		s.missed = false
 	var roads: Dictionary = roads_to(bound) if not bound.is_empty() else {}
 	if s.stuck > 28.0:       # kept waiting too long for that road: take any that is clear, and come round again
 		s.detour = clock + 25.0
@@ -753,7 +761,7 @@ func _plan(e, t, s: Dictionary, front: bool) -> Array:
 		if nearest < INF:
 			score += 20000.0 - nearest * 10.0
 			s.missed = false
-		elif dry and game.supply.places().any(func(g): return _along(w, g[0], g[1]) < reach):
+		elif dry != null and game.supply.places(dry).any(func(g): return _along(w, g[0], g[1]) < reach):
 			score += 160.0
 		if coaches:
 			for i in stops:
@@ -957,7 +965,7 @@ func _goals(t) -> Array:
 	var heap: Dictionary = game.alpine.heap
 	if not heap.is_empty() and t.cars.any(func(c): return c.kind == "snowplough"):
 		return [[heap.edge, heap.along]]
-	return game.supply.places() if game.supply.desperate(t) else []
+	return game.supply.places(game.supply.thirsty(t)) if game.supply.desperate(t) else []
 
 
 # --- where the passenger trains go --------------------------------------------------
@@ -1237,7 +1245,7 @@ func _drive(e, t, delta: float, think: bool) -> void:
 						game.sounds.toot(e)
 	# water, in good time
 	if s.get("drink") != null:
-		if not is_instance_valid(s.drink.body) or not s.drink in t.cars or s.drink.water > 0.985 or game.supply.taps.is_empty():
+		if not is_instance_valid(s.drink.body) or not s.drink in t.cars or s.drink.water > 0.985 and not game.supply.fuel.busy(s.drink) or game.supply.places(s.drink).is_empty():
 			s.drink = null
 			s.may = []
 		else:
@@ -1253,7 +1261,7 @@ func _drive(e, t, delta: float, think: bool) -> void:
 			if not on_.is_empty():
 				var ahead: Vector2 = t.heading(back) * (1.0 if front else -1.0)
 				var out_ := 1 if game.plan.heading(on_[1], on_[2]).dot(ahead) > 0.0 else -1
-				for tap in game.supply.places():
+				for tap in game.supply.places(dry):
 					var d := _to(on_[1], on_[2], out_, tap[0], tap[1])
 					if d < room:
 						room = d

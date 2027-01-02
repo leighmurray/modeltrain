@@ -19,7 +19,7 @@ def font(size, weight=600):
     return f
 
 
-def dial(name, top, major, minor, title, unit, red=None, band=None, face=(233, 226, 206), ink=INK, size=160, ring=False):
+def dial(name, top, major, minor, title, unit, red=None, band=None, face=(233, 226, 206), ink=INK, size=160, ring=False, marks=None):
     """A face that sweeps from -135 to +135 degrees, clockwise from straight up."""
     r = np.random.default_rng(3)
     c = N / 2
@@ -38,7 +38,7 @@ def dial(name, top, major, minor, title, unit, red=None, band=None, face=(233, 2
         big = abs(v / major - round(v / major)) < 1e-6
         d.line([at(v, .875), at(v, .74 if big else .81)], fill=ink, width=15 if big else 6)
         if big:
-            d.text(at(v, .575), str(round(v)), font=font(size), fill=ink, anchor="mm")
+            d.text(at(v, .575), marks[round(v / major)] if marks else str(round(v)), font=font(size), fill=ink, anchor="mm")
     if red is not None:
         d.line([at(red, .895), at(red, .66)], fill=RED, width=20)
     d.text((c, c * .72), title, font=font(96, 700), fill=ink, anchor="mm")
@@ -135,6 +135,10 @@ if __name__ == "__main__":
     dial("dial_steam_diesel", 2000, 500, 100, "ENGINE", "REVS PER MIN", **oil)
     dial("dial_speed_diesel", 100, 20, 5, "SPEED", "KM PER HOUR", **oil)
     dial("dial_vacuum_diesel", 30, 5, 1, "VACUUM", "INCHES", band=(19, 23), **oil)
+    oil["size"] = 250
+    dial("dial_gear", 5, 1, 1, "", "GEAR", marks="N12345", **oil)
+    dial("dial_fuel", 4, 1, .5, "", "FUEL", marks=["E", "", "\u00bd", "", "F"], **oil)
+    dial("dial_air", 120, 40, 10, "", "AIR PSI", **oil)
     clock()
     plate()
     timber()

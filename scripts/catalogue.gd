@@ -7,7 +7,7 @@ const Stories = preload("res://scripts/stories.gd")
 const FILE := "user://catalogue.cfg"
 const LATELY := 18
 const DRAWERS := {
-	"Railway": ["station", "halt", "platform", "terminus", "turntable", "signal_box", "signal", "platform_lamp", "water_tower", "water_crane"],
+	"Railway": ["station", "halt", "platform", "terminus", "turntable", "signal_box", "signal", "platform_lamp", "water_tower", "water_crane", "fuel_point"],
 	"Homes": ["cottage", "house_brick", "house_stone", "house_white", "terrace", "townhouse_red", "townhouse_stone", "townhouse_white", "chalet", "bunkhouse"],
 	"Town": ["shop", "inn", "church", "alpine_church", "bandstand", "marquee", "hoarding", "castle"],
 	"Street": ["phone_box", "post_box", "bench", "platform_lamp", "hoarding", "tea_table", "bunting", "telegraph"],
