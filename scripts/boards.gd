@@ -10,6 +10,8 @@ var tuft: Mesh
 var tufts: Array = []         # the grass of one table, shared by them all
 var frames: Node3D
 var ponds := {}               # table -> its water
+var streams := {}             # table -> the painted water on it
+var skirt: MeshInstance3D
 var lawns := {}               # table -> its grass
 var legs: Array = []          # where they stand
 var rims := {}                # points of the outline -> the way out from there
@@ -33,7 +35,7 @@ func rebuild() -> void:
 		ponds.clear()
 	frames = Node3D.new()
 	add_child(frames)
-	var skirt := MeshInstance3D.new()
+	skirt = MeshInstance3D.new()
 	skirt.mesh = _skirt()
 	frames.add_child(skirt)
 	if land.boards.size() == 1 and land.deep.is_empty() and land.odd.is_empty():
@@ -50,6 +52,11 @@ func rebuild() -> void:
 			_rail(ring)
 	for b in land.boards:
 		_water(b)
+		_stream(b)
+	for b in streams.keys():
+		if not b in land.boards:
+			streams[b].queue_free()
+			streams.erase(b)
 	for b in lawns.keys():
 		if not b in land.boards:
 			lawns[b].queue_free()
@@ -110,7 +117,7 @@ func _footing(b: Vector2i, want: Vector2) -> Vector2:
 
 
 ## A sheet of rectangles that fills what there is of a table, with the smoothed outline round it.
-func _sheet(b: Vector2i, y: float, up: bool, inset := 0.0) -> ArrayMesh:
+func _sheet(b: Vector2i, y: float, up: bool, inset := 0.0, bare := false) -> ArrayMesh:
 	var land = game.land
 	var w: int = land.W
 	var o: Vector2i = (b - land.low) * Vector2i(land.ACROSS, land.DEEP)
@@ -118,13 +125,17 @@ func _sheet(b: Vector2i, y: float, up: bool, inset := 0.0) -> ArrayMesh:
 	var idx := PackedInt32Array()
 	for j in range(o.y, o.y + land.DEEP):
 		var runs: PackedInt32Array = land._runs(j)
+		var inked: bool = bare and (_any(j, o.x) or _any(j + 1, o.x))
 		for n in range(0, runs.size(), 2):
 			var a := maxi(runs[n], o.x)
 			var z := mini(runs[n + 1], o.x + land.ACROSS)
 			while a < z:
+				if inked and (_inked(j * w + a)):
+					a += 1
+					continue
 				var e := a + 1                   # one square at a time along the outline, and the rest in one piece
 				if not (rims.has(j * w + a) or rims.has(j * w + a + 1) or rims.has((j + 1) * w + a) or rims.has((j + 1) * w + a + 1)):
-					while e < z and not rims.has(j * w + e + 1) and not rims.has((j + 1) * w + e + 1):
+					while e < z and not (inked and _inked(j * w + e)) and not rims.has(j * w + e + 1) and not rims.has((j + 1) * w + e + 1):
 						e += 1
 				var c := v.size()
 				for k in [j * w + a, j * w + e, (j + 1) * w + a, (j + 1) * w + e]:
@@ -299,8 +310,11 @@ func _skirt() -> ArrayMesh:
 
 
 func sea_level(b: Vector2i, y: float) -> void:
-	if ponds.has(b) and is_instance_valid(ponds[b]):
-		ponds[b].position.y = y
+	for o in ponds:
+		if (o == b or game.land.water(o) == game.land.water(b)) and is_instance_valid(ponds[o]):
+			ponds[o].position.y = y
+	if stream_paint:
+		stream_paint.set_shader_parameter("tide_off", y - game.land.water(b))
 
 
 ## A sheet of water lies under each table and shows wherever the land dips below it.
@@ -310,13 +324,14 @@ func _water(b: Vector2i) -> void:
 		if not b + d in game.land.boards:
 			r = r.grow_individual(-0.17 if d.x < 0 else 0.0, -0.17 if d.y < 0 else 0.0, -0.17 if d.x > 0 else 0.0, -0.17 if d.y > 0 else 0.0)
 	var pond := MeshInstance3D.new()
-	if game.land.odd.has(b):
-		pond.mesh = _sheet(b, 0.0, true, 0.17)
+	var whole: bool = not game.land.odd.has(b) and not _painted(b)
+	if not whole:
+		pond.mesh = _sheet(b, 0.0, true, 0.17, game.land.painted)
 	else:
 		pond.mesh = PlaneMesh.new()
 		pond.mesh.size = r.size
 	pond.material_override = game.water
-	if game.land.deep.has(b):             # the sea is livelier than a pond, and clearer
+	if game.land.deep.has(b) and (game.land.deep[b].size() > 2 or game.land.water(b) != game.land.WATER):             # the sea is livelier than a pond, and clearer
 		pond.material_override = game.water.duplicate()
 		pond.material_override.set_shader_parameter("body", Vector3(0.030, 0.085, 0.095))
 		pond.material_override.set_shader_parameter("chop", 2.6)
@@ -327,9 +342,161 @@ func _water(b: Vector2i) -> void:
 		pond.material_override.set_shader_parameter("origin", Vector2(game.land.X0, game.land.Z0))
 		pond.material_override.set_shader_parameter("size", Vector2i(game.land.W, game.land.D))
 	ponds[b] = pond
-	pond.position = Vector3(0, game.land.sea(b), 0) if game.land.odd.has(b) else Vector3(r.get_center().x, game.land.sea(b), r.get_center().y)
+	pond.position = Vector3(0, game.land.sea(b), 0) if not whole else Vector3(r.get_center().x, game.land.sea(b), r.get_center().y)
 	pond.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	frames.add_child(pond)
+
+
+# --- painted water --------------------------------------------------------
+
+var stream_paint: ShaderMaterial
+
+
+## Is there painted water on this row of points, within the table that begins here?
+func _any(j: int, x: int) -> bool:
+	var land = game.land
+	var row: PackedFloat32Array = land.pool.slice(j * land.W + x, j * land.W + x + land.ACROSS + 1)
+	return row.count(land.DRY) < row.size()
+
+
+func _painted(b: Vector2i) -> bool:
+	if not game.land.painted:
+		return false
+	var o: Vector2i = (b - game.land.low) * Vector2i(game.land.ACROSS, game.land.DEEP)
+	return range(o.y, o.y + game.land.DEEP + 1).any(func(j): return _any(j, o.x))
+
+
+## Does this square belong to painted water? It does if any corner of it does.
+func _inked(k: int) -> bool:
+	var land = game.land
+	return land.pool[k] > -98.0 or land.pool[k + 1] > -98.0 or land.pool[k + land.W] > -98.0 or land.pool[k + land.W + 1] > -98.0
+
+
+## The water has been changed on these tables: make it again, and the cut edge with it.
+func reflow(which: Array) -> void:
+	if frames == null or game.land.hush:
+		return
+	skirt.mesh = _skirt()
+	for b in which:
+		if b in game.land.boards:
+			if ponds.has(b):
+				ponds[b].queue_free()
+			_water(b)
+			_stream(b)
+
+
+## Painted water has its own level at every point, and runs the way it falls.
+func _stream(b: Vector2i) -> void:
+	var land = game.land
+	if streams.has(b):
+		streams[b].queue_free()
+		streams.erase(b)
+	if not _painted(b):
+		return
+	if stream_paint == null:
+		stream_paint = game.water.duplicate()
+		stream_paint.set_shader_parameter("body", Vector3(0.030, 0.085, 0.095))
+		stream_paint.set_shader_parameter("clear", 1.0)
+		stream_paint.render_priority = -1
+	stream_paint.set_shader_parameter("land_h", land.height_tex)
+	stream_paint.set_shader_parameter("tide_off", land.tide_mark.y - land.tide_mark.x)
+	land.fit(stream_paint)
+	stream_paint.set_shader_parameter("painted", true)
+	var w: int = land.W
+	var o: Vector2i = (b - land.low) * Vector2i(land.ACROSS, land.DEEP)
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var tone := PackedColorArray()
+	var idx := PackedInt32Array()
+	var at := {}
+	var corner := func(k: int) -> int:
+		if at.has(k):
+			return at[k]
+		var i: int = k % w
+		var j: int = k / w
+		var y := _level(k)
+		var l := _level(k - 1, y) if i > 0 else y
+		var r := _level(k + 1, y) if i < w - 1 else y
+		var u := _level(k - w, y) if j > 0 else y
+		var d := _level(k + w, y) if j < land.D - 1 else y
+		var fall: Vector2 = Vector2(l - r, u - d) / (2.0 * land.STEP)
+		var p: Vector2 = land.spot(k) - rims.get(k, Vector2.ZERO) * 0.17
+		at[k] = v.size()
+		v.append(Vector3(p.x, y, p.y))
+		n.append(Vector3(fall.x, 1.0, fall.y).normalized())
+		uv.append(fall.normalized())
+		tone.append(Color(_salt(k), 1.0 if absf(y - land.tide_mark.x) < 0.01 else 0.0, clampf(sqrt(fall.length()), 0.0, 1.0)))
+		return at[k]
+	for j in range(o.y, o.y + land.DEEP):
+		if not _any(j, o.x) and not _any(j + 1, o.x):
+			continue
+		var runs: PackedInt32Array = land._runs(j)
+		for m in range(0, runs.size(), 2):
+			for i in range(maxi(runs[m], o.x), mini(runs[m + 1], o.x + land.ACROSS)):
+				var k := j * w + i
+				if _inked(k):
+					var c := PackedInt32Array([corner.call(k), corner.call(k + 1), corner.call(k + w), corner.call(k + w + 1)])
+					idx.append_array([c[0], c[1], c[2], c[1], c[3], c[2]])
+	# and its face, where it comes to the cut edge above the rail
+	for ring in land.loops:
+		for m in ring.size():
+			var a: int = ring[m]
+			var c: int = ring[(m + 1) % ring.size()]
+			if land.pool[a] < -98.0 or land.pool[c] < -98.0 or _beside(a, c) != b or land.height[a] >= land.pool[a] and land.height[c] >= land.pool[c]:
+				continue
+			var p: Vector2 = land.spot(a) - rims.get(a, Vector2.ZERO) * 0.05
+			var q: Vector2 = land.spot(c) - rims.get(c, Vector2.ZERO) * 0.05
+			var out := Vector3((q - p).y, 0, -(q - p).x).normalized()
+			var s := v.size()
+			for row in [[p, a], [q, c]]:
+				for y in [minf(land.height[row[1]], land.pool[row[1]]), land.pool[row[1]]]:
+					v.append(Vector3(row[0].x, y, row[0].y))
+					n.append(out)
+					uv.append(Vector2.ZERO)
+					tone.append(Color(land.kind[row[1] * 4 + 3] / 255.0, 1.0 if absf(land.pool[row[1]] - land.tide_mark.x) < 0.01 else 0.0, 0.0))
+			idx.append_array([s, s + 2, s + 1, s + 1, s + 2, s + 3])
+	if idx.is_empty():
+		return
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_NORMAL] = n
+	arr[Mesh.ARRAY_TEX_UV] = uv
+	arr[Mesh.ARRAY_COLOR] = tone
+	arr[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var s := MeshInstance3D.new()
+	s.mesh = mesh
+	s.material_override = stream_paint
+	s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	s.extra_cull_margin = 4.0
+	streams[b] = s
+	add_child(s)
+
+
+## How much like the sea painted water is here: over sand, it is.
+func _salt(k: int) -> float:
+	var land = game.land
+	if land.pool[k] < -98.0:
+		for d in [1, -1, land.W, -land.W]:
+			if k + d >= 0 and k + d < land.pool.size() and land.pool[k + d] > -98.0:
+				return land.kind[(k + d) * 4 + 3] / 255.0
+	return land.kind[k * 4 + 3] / 255.0
+
+
+## The level of painted water at a point, or of the nearest beside it, or else `other`.
+func _level(k: int, other := INF) -> float:
+	var land = game.land
+	if land.pool[k] > -98.0:
+		return land.pool[k]
+	if other < INF:
+		return other
+	for d in [1, -1, land.W, -land.W, land.W + 1, land.W - 1, -land.W + 1, -land.W - 1]:
+		if k + d >= 0 and k + d < land.pool.size() and land.pool[k + d] > -98.0:
+			return land.pool[k + d]
+	return land.WATER
 
 
 ## The same grass on every table, turned about on every other one so that it does not look so.

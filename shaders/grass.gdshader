@@ -18,6 +18,9 @@ uniform vec4 lawn = vec4(0.0);      // the table where a trace of gravel in the 
 uniform int pools = 0;              // tables cut low, and the level of the water on each
 uniform vec4 pool_at[16];
 uniform float pool_y[16];
+uniform bool painted = false;
+uniform sampler2D land_w : filter_nearest, repeat_disable;
+uniform vec2 tide_mark = vec2(-99.0);
 #include "res://shaders/clouds.gdshaderinc"
 varying float up;
 varying vec3 shade;
@@ -29,6 +32,10 @@ float h(ivec2 c) {
 }
 
 float water_level(vec2 p) {
+	if (painted) {
+		float y = texelFetch(land_w, clamp(ivec2(round((p - origin) / STEP)), ivec2(0), size - 1), 0).r;
+		if (y > -98.0) return abs(y - tide_mark.x) < 0.01 ? tide_mark.y : y;
+	}
 	for (int i = 0; i < pools; i++) {
 		if (p.x > pool_at[i].x && p.y > pool_at[i].y && p.x < pool_at[i].z && p.y < pool_at[i].w) return pool_y[i];
 	}

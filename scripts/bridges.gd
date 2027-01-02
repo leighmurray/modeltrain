@@ -44,6 +44,11 @@ static func needed(pts: PackedVector2Array, ups: PackedFloat32Array, land) -> Pa
 	out.resize(pts.size())
 	for i in pts.size():
 		out[i] = 1 if ups[i] - land.shaped(pts[i]) > 2.9 else 0
+	if land.painted:                     # and over a river, however low the banks
+		for i in pts.size():
+			if land.pool[land.point(pts[i])] > land.DRY + 1.0 and land.shaped(pts[i]) < land.water_at(pts[i]) and ups[i] - land.water_at(pts[i]) > 0.5:
+				for k in range(maxi(i - 15, 0), mini(i + 16, pts.size())):
+					out[k] = 1
 	# no bridge shorter than a wagon, and no bank shorter than that between two bridges
 	for fill in [[0, 28], [1, 24]]:
 		var i := 0
@@ -64,7 +69,9 @@ func build() -> void:
 		for k in 21:
 			var d: float = lerpf(r[0], r[1], k / 20.0)
 			tall = maxf(tall, plan.up(id, d) - _floor(d, 0.0))
-		if tall < 5.4:
+		if tall < 5.4 and _wet(r[0], r[1]):
+			_girder(r[0], r[1])
+		elif tall < 5.4:
 			_trestle(r[0], r[1])
 		elif r[1] - r[0] < 15.0:
 			_girder(r[0], r[1])
@@ -83,6 +90,15 @@ func build() -> void:
 			c.shape.backface_collision = true
 			body.add_child(c)
 			node.add_child(body)
+
+
+## Does a painted river go under this?
+func _wet(d0: float, d1: float) -> bool:
+	if not game.land.painted:
+		return false
+	return range(1, 10).any(func(k):
+		var p: Vector2 = plan.at(id, lerpf(d0, d1, k / 10.0))
+		return game.land.pool[game.land.point(p)] > -98.0 and game.land.is_wet(p))
 
 
 func _at(d: float, side: float, y: float) -> Vector3:
@@ -367,7 +383,7 @@ func _trestle(d0: float, d1: float) -> void:
 			var long := top - foot
 			_beam("Sleeper", _at(d, s + lean * long / 2.0, foot + long / 2.0), b * Basis(Vector3.RIGHT, lean), Vector3(0.36, long, 0.36))
 		_block("Sleeper", d - 0.24, d + 0.24, -2.75, 2.75, top, top + 0.36)
-		var low: float = maxf(_floor(d, 0.0), game.land.water(game.land.table_at(plan.at(id, d)))) + 0.3
+		var low: float = maxf(_floor(d, 0.0), game.land.water_at(plan.at(id, d))) + 0.3
 		if top - low > 1.2:
 			for s in [-1.0, 1.0]:
 				var tall := top - low
@@ -389,18 +405,32 @@ func _trestle(d0: float, d1: float) -> void:
 
 
 func _girder(d0: float, d1: float) -> void:
+	var room := 9.0                       # down to the water, which the girders have to clear
+	for k in 11:
+		var d := lerpf(d0, d1, k / 10.0)
+		var p: Vector2 = plan.at(id, d)
+		if game.land.painted and game.land.is_wet(p):
+			room = minf(room, plan.up(id, d) - game.land.water_at(p))
+	var low := clampf(room - 0.18, 0.42, 0.75)
 	for d in [d0, d1]:
 		_block("Stone", d - 1.1, d + 1.1, -3.1, 3.1, minf(_floor(d, -2.5), _floor(d, 2.5)) - 1.5, plan.up(id, d) - 0.35)
+	var bays := ceili((d1 - d0) / 21.0)    # a long one rests on piers of stone, with a cap on each
+	for i in range(1, bays):
+		var d := lerpf(d0, d1, float(i) / bays)
+		var top: float = plan.up(id, d) - low - 0.04
+		var foot := minf(_floor(d, -2.5), _floor(d, 2.5)) - 0.8
+		_block("Stone", d - 0.7, d + 0.7, -2.9, 2.9, foot, top - 0.25)
+		_block("Flag", d - 0.9, d + 0.9, -3.1, 3.1, top - 0.25, top)
 	var run := _path(d0, d1)
-	_add("IronPaint", Trackwork.sweep(run[0], 0.0, [Vector2(-2.6, -0.4), Vector2(-2.6, -0.1), Vector2(2.6, -0.1), Vector2(2.6, -0.4), Vector2(-2.6, -0.4)], run[1]))
-	for s in [-2.6, 2.6]:
+	_add("IronPaint", Trackwork.sweep(run[0], 0.0, [Vector2(-2.86, -0.4), Vector2(-2.86, -0.1), Vector2(2.86, -0.1), Vector2(2.86, -0.4), Vector2(-2.86, -0.4)], run[1]))
+	for s in [-2.86, 2.86]:
 		for q in _walls(d0, d1, s):
 			var part := _path(q[0], q[1])
-			_add("IronPaint", Trackwork.sweep(part[0], s, [Vector2(-0.06, -0.7), Vector2(-0.06, 1.0), Vector2(0.06, 1.0), Vector2(0.06, -0.7)], part[1]))
-			for y in [-0.75, 0.98]:
+			_add("IronPaint", Trackwork.sweep(part[0], s, [Vector2(-0.06, 0.05 - low), Vector2(-0.06, 1.0), Vector2(0.06, 1.0), Vector2(0.06, 0.05 - low)], part[1]))
+			for y in [-low, 0.98]:
 				_add("IronPaint", Trackwork.sweep(part[0], s, [Vector2(-0.26, y), Vector2(-0.26, y + 0.09), Vector2(0.26, y + 0.09), Vector2(0.26, y), Vector2(-0.26, y)], part[1]))
 		var ribs := maxi(3, roundi((d1 - d0) / 1.5))
 		for i in ribs + 1:
 			var d := lerpf(d0, d1, float(i) / ribs)
 			if _open(d, s):
-				_block("IronPaint", d - 0.05, d + 0.05, s - 0.2, s + 0.2, plan.up(id, d) - 0.7, plan.up(id, d) + 1.0)
+				_block("IronPaint", d - 0.05, d + 0.05, s - 0.2, s + 0.2, plan.up(id, d) + 0.05 - low, plan.up(id, d) + 1.0)

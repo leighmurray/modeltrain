@@ -23,6 +23,10 @@ uniform vec4 sands = vec4(0.0);      // the table with a tide
 uniform vec4 alps = vec4(0.0);       // the mountain table: darker rock, and snow on the heights all year
 uniform vec4 wood = vec4(0.0);       // the forest: dark earth and roots where it is steep, and moss over the stones
 uniform vec4 pit = vec4(0.0);        // the quarry: blue-grey granite, drilled and split, and the dust of it
+uniform bool painted = false;        // water and ground painted by hand, anywhere
+uniform sampler2D land_w : filter_nearest, repeat_disable;       // the level of the water there, or -99
+uniform sampler2D land_k : filter_linear, repeat_disable;        // mountain rock, granite, woodland, sand
+uniform vec2 tide_mark = vec2(-99.0);
 #include "res://shaders/clouds.gdshaderinc"
 varying vec3 wpos;
 varying float slope;
@@ -32,6 +36,10 @@ float h(ivec2 c) {
 }
 
 float water_level(vec2 p) {
+	if (painted) {
+		float y = texelFetch(land_w, clamp(ivec2(round((p - origin) / STEP)), ivec2(0), size - 1), 0).r;
+		if (y > -98.0) return abs(y - tide_mark.x) < 0.01 ? tide_mark.y : y;
+	}
 	for (int i = 0; i < pools; i++) {
 		if (p.x > pool_at[i].x && p.y > pool_at[i].y && p.x < pool_at[i].z && p.y < pool_at[i].w) return pool_y[i];
 	}
@@ -87,12 +95,15 @@ void fragment() {
 	}
 	vec2 into = min(wpos.xz - alps.xy, alps.zw - wpos.xz);
 	float alpine = alps.z > alps.x ? smoothstep(-2.0, 10.0, min(into.x, into.y)) : 0.0;
+	vec4 laid = painted ? texture(land_k, ((wpos.xz - origin) / STEP + 0.5) / vec2(size)) : vec4(0.0);
+	alpine = max(alpine, laid.r);
 	vec3 stone = rock * vec3(0.95, 0.92, 0.86);
 	// dark gneiss in beds that dip a little, streaked where water runs down it
 	float beds = texture(noise_map, vec2(wpos.y * 0.05 + wpos.x * 0.006, wpos.z * 0.004 + 0.3)).r;
 	vec3 gneiss = pow(rock, vec3(1.35)) * mix(vec3(0.34, 0.34, 0.37), vec3(0.66, 0.60, 0.54), smoothstep(0.3, 0.7, beds)) * (0.7 + 0.6 * n.g);
 	into = min(wpos.xz - pit.xy, pit.zw - wpos.xz);
 	float granite = pit.z > pit.x ? smoothstep(-2.0, 6.0, min(into.x, into.y)) : 0.0;
+	granite = max(granite, laid.g);
 	// upright joints with a tint of iron here and there, and a paler bloom of dust along the foot of each face
 	float joints = texture(noise_map, vec2((wpos.x + wpos.z * 0.7) * 0.11, wpos.y * 0.035)).r * 0.6 + f.r * 0.4;
 	float cold = dot(rock, vec3(0.33));
@@ -100,14 +111,20 @@ void fragment() {
 	split = mix(split, split * vec3(1.12, 0.98, 0.84), smoothstep(0.66, 0.85, f.b + 0.25 * n.r - 0.1));
 	into = min(wpos.xz - wood.xy, wood.zw - wpos.xz);
 	float shady = wood.z > wood.x ? smoothstep(-2.0, 8.0, min(into.x, into.y)) : 0.0;
+	shady = max(shady, laid.b);
 	vec3 bank = mix(soil * vec3(0.50, 0.42, 0.34), pow(rock, vec3(1.3)) * vec3(0.42, 0.40, 0.36), smoothstep(0.58, 0.72, n.b));
 	bank = mix(bank, vec3(0.085, 0.115, 0.032) * (0.6 + 0.9 * f.g), smoothstep(0.42, 0.62, n.r * 0.6 + f.b * 0.4) * (1.0 - smoothstep(1.3, 2.4, slope)) * smoothstep(-0.3, 1.2, wpos.y));
 	stone = mix(stone, bank, shady);
 	c = mix(c, c * vec3(0.72, 0.66, 0.58), shady * (1.0 - turf) * (1.0 - smoothstep(0.25, 0.7, mask.b)));      // needles and wet earth under the trees
 	c = mix(c, vec3(dot(c, vec3(0.38))) * vec3(0.98, 1.0, 1.03), granite * smoothstep(0.3, 0.7, mask.b));
+	float over = wpos.y - water_level(wpos.xz) - 0.75;
+	if (laid.a > 0.02) {       // a beach: dry and pale at the top, dark and firm where the waves reach
+		float ribs = 0.5 + 0.5 * sin(wpos.z * 4.6 + wpos.x * 2.2 + 9.0 * n.r + 3.0 * f.r);
+		vec3 sand = vec3(0.52, 0.42, 0.28) * (0.82 + 0.28 * f.g + 0.06 * ribs) * mix(0.60, 1.0, smoothstep(-0.85, -0.25, over + 0.25 * (n.g - 0.5)));
+		c = mix(c, sand, smoothstep(0.30, 0.62, laid.a + (f.r - 0.5) * 0.45));
+	}
 	ALBEDO = mix(c, mix(mix(stone, gneiss, alpine), split, granite), k);
 	// mud darkens towards the water
-	float over = wpos.y - water_level(wpos.xz) - 0.75;
 	ALBEDO *= mix(0.45, 1.0, smoothstep(-1.1, -0.2, over));
 	NORMAL_MAP = mix(texture(ground_n, guv).rgb, texture(rock_n, ruv).rgb, k);
 	ROUGHNESS = mix(0.95, 0.35, smoothstep(-0.45, -0.8, over) * 0.8);

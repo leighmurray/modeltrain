@@ -171,6 +171,9 @@ static func add(game, way: PackedVector2Array, r: float, op: Dictionary) -> Stri
 		land.mask[k * 4] = 255
 		land.mask[k * 4 + 1] = 0
 		land.mask[k * 4 + 2] = 0
+		if land.painted:
+			land.unpaint(k)
+			land.wet_ink = true
 	op.grew = not extra.is_empty()
 	op.squares = fresh.keys()
 	op.extra = extra
@@ -311,7 +314,7 @@ static func made(game, b: Vector2i) -> bool:
 
 
 ## Leave out the squares that something needs.
-static func _spare(game, off: Dictionary, way: PackedVector2Array, r: float) -> void:
+static func _spare(game, off: Dictionary, way: PackedVector2Array, r: float, tracks := true) -> void:
 	var land = game.land
 	var area := Rect2(way[0], Vector2.ZERO)
 	for p in way:
@@ -327,7 +330,7 @@ static func _spare(game, off: Dictionary, way: PackedVector2Array, r: float) -> 
 		if area.grow(wide).has_point(p):
 			for c in _swept(land, PackedVector2Array([p]), wide):
 				off.erase(c)
-	for e in game.plan.alive():
+	for e in game.plan.alive() if tracks else []:
 		var pts: PackedVector2Array = game.plan.edges[e].pts
 		for n in range(0, pts.size(), 3):
 			keep.call(pts[n], CLEAR)
@@ -380,7 +383,7 @@ static func _plant(game, squares: Array, op: Dictionary) -> void:
 		var clump: Vector2 = Vector2(c) * land.STEP + land.HOME
 		for k in randi_range(1, 3):
 			var p := clump + Vector2(randf_range(-7, 7), randf_range(-7, 7))
-			if not land.on_board(p, 3.0) or land.at(p.x, p.y) < land.water(land.table_at(p)) + 0.35 \
+			if not land.on_board(p, 3.0) or land.at(p.x, p.y) < land.water_at(p) + 0.35 \
 					or not game.plan.nearest(p, 5.0).is_empty() or scenery.under(p, 1.5) >= 0 or not Roads.nearest(game, p, 4.0).is_empty() or game.hidden(p):
 				continue
 			var tree := k > 0 or n % 2 == 0

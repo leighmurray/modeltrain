@@ -293,6 +293,172 @@ func _outline(m) -> void:
 	b.set_open(false)
 
 
+## Rivers, lakes, the sea, woods and other ground, wherever they are swept.
+func _brushes(m) -> void:
+	m.start_again("bare")
+	var land = m.land
+	var b = m.builder
+	var sweep := func(what: String, way: Array, r: float) -> String:
+		m.note.text = ""
+		b.brush = what
+		b.brush_size = r
+		b.sweep = PackedVector2Array(way)
+		b._finish_sweep()
+		return m.note.text
+	b.set_open(true)
+	b.pick("land")
+	ok(not land.painted and not m.to_dict().land.has("pool"), "nothing is kept for painted water until there is some")
+	var grass := func() -> int:
+		var rgb := PackedByteArray()
+		for k in range(0, land.mask.size(), 28):
+			rgb.append(land.mask[k])
+			rgb.append(land.mask[k + 1])
+			rgb.append(land.mask[k + 2])
+		return hash(rgb)
+	var spill := func() -> int:             # where painted water ends, the ground has to be higher than it
+		var out := 0
+		for j in range(1, land.D - 1):
+			for i in range(1, land.W - 1):
+				var k: int = j * land.W + i
+				if land.pool[k] > land.DRY and land.rim[k] > 0 and land.height[k] < land.pool[k] - 0.05:
+					for d in [1, -1, land.W, -land.W]:
+						if land.pool[k + d] <= land.DRY and land.rim[k + d] > 0 and land.height[k + d] < land.pool[k] - 0.05:
+							out += 1
+							break
+		return out
+	# a river, from a hill, under the track twice and off the edge
+	for n in 5:
+		land.sculpt(Vector2(-60, -25), 22.0, "raise", 1.6, 0.0)
+	land.push()
+	var flat: int = hash(land.base)
+	var cover: int = grass.call()
+	var things: int = m.scenery.items.size()
+	var ends := [Vector2(-62, -27), Vector2(-35, -15), Vector2(-20, 10), Vector2(20, 5), Vector2(60, 15), Vector2(90, 5), Vector2(135, 10)]
+	ok(sweep.call("river", ends, 8.0) == "", "a river can be swept across the land (%s)" % m.note.text)
+	var way: PackedVector2Array = b.Brushes._smooth(PackedVector2Array(ends), 8.0)
+	var last := INF
+	var up := 0.0
+	var dry := 0
+	for p in way:
+		if land.on_board(p, 1.5) and p.distance_to(way[0]) > 6.0:
+			up = maxf(up, land.water_at(p) - last)
+			last = land.water_at(p)
+			dry += 0 if land.base[land.point(p)] < last - 0.2 else 1
+	ok(up < 0.02, "it runs downhill all the way (%.3f cm up at most)" % up)
+	ok(dry == 0, "with water in it from end to end")
+	ok(spill.call() == 0, "and banks to hold it (%d places where it would run out)" % spill.call())
+	ok(land.water_at(way[4]) - last > 2.0, "down from the hill (%.1f cm)" % (land.water_at(way[4]) - last))
+	var spanned := 0
+	var sunk := 0
+	for e in m.plan.alive():
+		var edge: Dictionary = m.plan.edges[e]
+		for i in edge.pts.size():
+			if land.is_wet(edge.pts[i]) and land.base[land.point(edge.pts[i])] < land.water_at(edge.pts[i]) - 0.1:
+				if edge.span.is_empty() or edge.span[i] != 1:
+					sunk += 1
+				else:
+					spanned += 1
+	ok(spanned > 10 and sunk == 0, "the track is carried over it (%d points, %d left in the water)" % [spanned, sunk])
+	ok(m.plan.alive().all(func(e): return absf(m.plan.up(e, 10.0)) < 0.001), "and is as level as it was")
+	# kept, and read back
+	var pool: int = hash(land.pool)
+	var kept: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
+	m.start_again("bare")
+	ok(not land.painted and m.boards.streams.is_empty(), "a fresh start has no river")
+	m.from_dict(kept)
+	ok(land.painted and hash(land.pool) == pool and not m.boards.streams.is_empty(), "the river is saved")
+	# undone
+	m.start_again("bare")
+	for n in 5:
+		land.sculpt(Vector2(-60, -25), 22.0, "raise", 1.6, 0.0)
+	land.push()
+	sweep.call("river", ends, 8.0)
+	b.undo()
+	ok(hash(land.base) == flat and grass.call() == cover and m.scenery.items.size() == things and not land.painted and m.boards.streams.is_empty(), "undo takes it away again and leaves no trace")
+	ok(m.plan.alive().all(func(e): return not 1 in m.plan.edges[e].span), "and the bridges with it")
+	# into a lake, drawn the wrong way round
+	ok(sweep.call("lake", [Vector2(-10, 0), Vector2(20, 0)], 14.0) == "" and land.is_wet(Vector2(5, 0)), "a lake can be swept out")
+	ok(sweep.call("river", [Vector2(20, 0), Vector2(-15, -8), Vector2(-35, -18), Vector2(-60, -25)], 7.0) == "", "and a river drawn up from it (%s)" % m.note.text)
+	ok(land.water_at(Vector2(-58, -24)) > land.water_at(Vector2(5, 0)) + 2.0 and absf(land.water_at(Vector2(5, 0)) - land.WATER) < 0.3, "runs down into it")
+	# new track over a river has a bridge, and dry land again has not
+	sweep.call("river", [Vector2(0, 8), Vector2(0, 30), Vector2(10, 52)], 7.0)
+	b.pick("track")
+	b.start = b._snap(Vector2(-35, 22))
+	b.under = Vector2(40, 24)
+	var found: Dictionary = b._propose()
+	ok(found.why == "" and 1 in found.span, "level track laid over a river gets a bridge (%s)" % found.why)
+	b._stop_track()
+	b.pick("land")
+	ok(sweep.call("dry", [Vector2(-10, 0), Vector2(20, 0)], 20.0) == "" and not land.is_wet(Vector2(5, 0)), "water can be filled in again")
+	ok(sweep.call("dry", [Vector2(60, -20), Vector2(70, -20)], 6.0) != "", "where there is some")
+	# a lake on a hill lies in the hill
+	for n in 6:
+		land.sculpt(Vector2(65, -20), 30.0, "raise", 1.6, 0.0)
+	sweep.call("lake", [Vector2(63, -20), Vector2(67, -20)], 8.0)
+	var y: float = land.water_at(Vector2(65, -20))
+	ok(y > 2.0 and land.is_wet(Vector2(65, -20)) and spill.call() == 0, "a lake on a hill stays there (%.1f cm up, %d places where it would run out)" % [y, spill.call()])
+	# woods
+	var before: int = m.scenery.items.size()
+	sweep.call("woods", [Vector2(-60, 20), Vector2(-20, 40), Vector2(50, 46)], 17.0)
+	var near := 0
+	var planted: Array = b.undos.back().ids.map(func(i): return m.scenery.items[i])
+	for i in planted:
+		var p := Vector2(i.x, i.z)
+		near += 1 if land.is_wet(p) or not m.plan.nearest(p, 2.8).is_empty() or not land.on_board(p) else 0
+	ok(planted.size() > 60 and near == 0, "woods grow where they are swept, clear of track and water (%d trees and bushes)" % planted.size())
+	sweep.call("clear", [Vector2(-60, 20), Vector2(-20, 40), Vector2(50, 46)], 20.0)
+	ok(m.scenery.items.size() <= before, "and can be cleared")
+	b.undo()
+	b.undo()
+	ok(m.scenery.items.size() == before, "both can be undone")
+	# ground
+	for n in 12:
+		land.paint(Vector2(-90, 0), 8.0, "sand")
+	var k: int = land.point(Vector2(-90, 0)) * 4
+	ok(land.kind[k + 3] > 240 and land.mask[k] < 10, "sand is laid with a brush")
+	for n in 12:
+		land.paint(Vector2(-90, 0), 8.0, "grass")
+	ok(land.kind[k + 3] < 10 and land.mask[k] > 240, "and grows over")
+	# the buttons
+	for name in b.LAND:
+		b.group = name
+		b.brush = b.LAND[name][0][0]
+		b.pick("land")
+		for row in b.LAND[name]:
+			b._choose_brush(row[0])
+			ok(b.brush_plates[row[0]].text.begins_with("›") and b.hint.text != "", "%s can be chosen" % row[1])
+	b.group = "Shape"
+	# places that come ready made are left alone, and the sea at the edge of one is joined
+	m.start_again("harbour")
+	b.pick("land")
+	var theirs := []
+	for o in land.boards:
+		if b.Outline.made(m, o):
+			theirs.append(o)
+	var ground := func() -> int:
+		var all := []
+		for o in theirs:
+			var c: Vector2i = (o - land.low) * Vector2i(land.ACROSS, land.DEEP)
+			for j in range(1, land.DEEP, 7):
+				all.append(land.base.slice((c.y + j) * land.W + c.x + 1, (c.y + j) * land.W + c.x + land.ACROSS))
+		return hash(all)
+	var as_built: int = ground.call()
+	ok(theirs.size() > 5 and sweep.call("lake", [land.rect(theirs[0]).get_center(), land.rect(theirs[0]).get_center() + Vector2(9, 0)], 12.0).contains("ready made"), "ready-made places keep their own ground")
+	sweep.call("add", [Vector2(-115, 130), Vector2(-160, 125), Vector2(-175, 90)], 24.0)
+	sweep.call("sea", [Vector2(-130, 130), Vector2(-165, 125)], 17.0)
+	ok(ground.call() == as_built, "even where a bay is joined on to one")
+	var bay := Vector2(-150, 127)
+	m.tide.hurrying = false
+	m.tide.phase = 0.5
+	m.tide.run(0.01)
+	var high: float = land.sea_at(bay)
+	m.tide.phase = 0.0
+	m.tide.run(0.01)
+	ok(land.is_wet(bay) and high - land.sea_at(bay) > 2.0 and absf(land.sea_at(bay) - land.sea(Vector2i(0, 1))) < 0.01, "and its tide comes and goes with the sea's (%.1f cm)" % (high - land.sea_at(bay)))
+	ok(land.at(bay.x, bay.y) < land.sea_at(bay), "but never leaves it dry")
+	b.set_open(false)
+
+
 ## More tables: land that joins up, track across the seam, saving, and taking one away again.
 func _more_tables(m) -> void:
 	var land = m.land
@@ -1354,6 +1520,8 @@ func _initialize() -> void:
 		await _harbour(m)
 	if half.is_empty() or half.has("outline"):
 		await _outline(m)
+	if half.is_empty() or half.has("brushes"):
+		await _brushes(m)
 	if half.is_empty() or half.has("tools"):
 		await _tools(m)
 		await _catalogue(m)

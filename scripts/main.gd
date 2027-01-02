@@ -418,7 +418,7 @@ func add_table(b: Vector2i, style: String) -> void:
 			scenery.add("bush", clump.x, clump.y, randf() * TAU, {"scale": randf_range(0.6, 1.2)})
 		for k in many:
 			var p := clump + Vector2(randf_range(-9, 9), randf_range(-9, 9))
-			if land.on_board(p, 3.0) and land.at(p.x, p.y) > land.water(b) + 0.35:
+			if land.on_board(p, 3.0) and land.at(p.x, p.y) > land.water_at(p) + 0.35:
 				scenery.add("tree%d" % randi_range(0, 2), p.x, p.y, randf() * TAU, {"scale": randf_range(0.72, 1.15), "tint": Color(randf_range(0.8, 1.2), randf_range(0.85, 1.1), randf_range(0.75, 1.05))})
 	for i in scenery.items.values():
 		if i.kind == "bush" and land.table_at(Vector2(i.x, i.z)) == b and land.at(i.x, i.z) < land.water(b) + 0.35:

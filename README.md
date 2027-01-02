@@ -168,6 +168,11 @@ The land can be any shape. Under **Land**, choose **Add land** and sweep outward
 with the varnished rail bent round it. **Cut away** takes land off, but leaves what track, roads and buildings stand on. Undo puts it
 back. The places that come ready made keep their own ground.
 
+**Water** is swept on in the same way. A **river** finds its own level: it runs downhill to wherever you take it, joins any water it meets, has
+shingle on the inside of its bends and rapids where it is steep, and puts a girder bridge under any track it crosses. A **lake** lies in
+its own banks, on a hill too, and the **sea** has a beach, and keeps the tide if it joins the coast. **Fill in** makes land of them again.
+Under **Ground** are grass, earth, gravel, sand and three kinds of rock, and under **Trees** whole woods or stands of pine in one sweep.
+
 **Tables** joins another table on to the one you have, with fields, hills, a lake or a deep river valley on it, up to forty. Track can run straight
 from one to the next. A table with no track on it can be taken away again.
 

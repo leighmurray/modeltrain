@@ -29,7 +29,9 @@ before opening a game window on the player's own computer.
 
 - `scripts/main.gd` ties everything together: light, layout, saving, camera, buttons, options.
 - Land and tables: `terrain.gd`, `boards.gd` (rail, cut edge, legs). The land may have any outline: `out` in `terrain.gd` marks the squares that are not there, and "tables" are only
-  the pieces the grid grows by. `outline.gd` sweeps land on and cuts it away ("Add land", "Cut away"); ready-made places keep theirs. Ask `on_board`, never whether a table is there. Track: `track.gd` (plan), `trackwork.gd` (rails, levers), `turntables.gd`.
+  the pieces the grid grows by. `outline.gd` sweeps land on and cuts it away ("Add land", "Cut away"); ready-made places keep theirs. Ask `on_board`, never whether a table is there.
+  `brushes.gd` is what is swept over it in one go: rivers, lakes, sea, dry land, woods. Painted water has its own level at every point (`pool` in `terrain.gd`, drawn by
+  `_stream` in `boards.gd`), and painted ground its kind (`kind`); neither exists until something is painted. Ask `water_at` and `sea_at` (the tide), never a table. Track: `track.gd` (plan), `trackwork.gd` (rails, levers), `turntables.gd`.
 - Trains: `vehicle.gd` (every kind, and wheel slip), `train.gd`, `railway.gd` (coupling, crashes), `crew.gd` (crews: choosing work, driving), `dispatch.gd` (who goes where, and when).
 - Height: track edges have `up` (height of each point) and `span` (on a bridge). `bridges.gd` builds viaducts, trestles and girders.
 - `tunnels.gd` (span 2 in an edge; the land over them is `roof`, `crown` and `cut` in `terrain.gd`), `roads.gd` (lanes, kept in
@@ -113,11 +115,11 @@ before opening a game window on the player's own computer.
 
 # Checks
 
-GitHub runs all but three of the twenty-three parts on every push, and only publishes if they pass. The player asked that traffic and waiting (crews, traffic,
+GitHub runs all but three of the twenty-four parts on every push, and only publishes if they pass. The player asked that traffic and waiting (crews, traffic,
 junctions) should not hold up publishing: run those here when the crews or signals are changed. So before pushing, run once just the parts that cover what was
 changed, side by side, then push, see how GitHub gets on, and mend at once anything it finds.
 
-    MODELTRAIN_TEST=1 godot --headless --path . --fixed-fps 60 -s tests/check.gd -- first    (then second, third, crews, harbour, tools, outline, city, mountain, airfield, coast, works, water, signals, traffic, junctions, callout, busy, quarry, forest, fair, dock, downtown)
+    MODELTRAIN_TEST=1 godot --headless --path . --fixed-fps 60 -s tests/check.gd -- first    (then second, third, crews, harbour, tools, outline, brushes, city, mountain, airfield, coast, works, water, signals, traffic, junctions, callout, busy, quarry, forest, fair, dock, downtown)
 
 Look at pictures of anything visual before calling it done, in the browser renderer (`--rendering-method gl_compatibility`).
 

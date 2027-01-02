@@ -42,6 +42,15 @@ var tops := {}                        # table -> its meshes, for near by and for
 var out := PackedByteArray()          # squares that are not part of the railway: the land may have any outline
 var odd := {}                         # tables that are not whole
 var loops: Array = []                 # the outline: closed rings of points, with the land on the right
+const DRY := -99.0
+var painted := false                  # has any water or ground been painted? Until then none of this takes up room
+var pool := PackedFloat32Array()      # the level of painted water at every point, or DRY
+var kind := PackedByteArray()         # what the ground is there: mountain rock, granite, woodland, sand
+var pool_tex: ImageTexture
+var kind_tex: ImageTexture
+var wet_ink := false                  # these have changed since they were sent
+var told := false                     # what the shaders think
+var tide_mark := Vector2(DRY, DRY)    # the level that stands for the tide, and where it is now
 var nudge := {}                       # point of the outline -> how far it is moved to turn the squares' steps into a line
 var extent := Rect2()                 # what the land fills
 var out_tex: ImageTexture
@@ -81,11 +90,15 @@ func fit(m: ShaderMaterial) -> void:
 	m.set_shader_parameter("size", Vector2i(W, D))
 	var where := PackedVector4Array()
 	var level := PackedFloat32Array()
-	for b in deep:
-		if b in boards:
-			var r := rect(b)
-			where.append(Vector4(r.position.x, r.position.y, r.end.x, r.end.y))
-			level.append(sea(b))
+	for b in _pools():
+		var r := rect(b)
+		where.append(Vector4(r.position.x, r.position.y, r.end.x, r.end.y))
+		level.append(sea(b))
+	m.set_shader_parameter("painted", painted)
+	m.set_shader_parameter("tide_mark", tide_mark)
+	if painted and pool_tex:
+		m.set_shader_parameter("land_w", pool_tex)
+		m.set_shader_parameter("land_k", kind_tex)
 	var alp := Vector4.ZERO
 	for b in deep:
 		if b in boards and deep[b].size() > 2 and deep[b][2] == "alpine":
@@ -122,6 +135,72 @@ func fit(m: ShaderMaterial) -> void:
 	m.set_shader_parameter("pool_y", level)
 
 
+## The tables whose water is not at the usual level.
+func _pools() -> Array:
+	return deep.keys().filter(func(b): return b in boards and absf(water(b) - WATER) > 0.001)
+
+
+## Make room for painted water and ground.
+func ink() -> void:
+	wet_ink = true
+	if painted:
+		return
+	painted = true
+	pool.resize(W * D)
+	pool.fill(DRY)
+	kind.resize(W * D * 4)
+	kind.fill(0)
+
+
+func _blot() -> void:
+	painted = false
+	pool = PackedFloat32Array()
+	kind = PackedByteArray()
+	wet_ink = false
+	tide_mark = Vector2(DRY, DRY)
+
+
+## The land as it is now, for putting back. These are copies only once something changes.
+func keep() -> Dictionary:
+	return {"base": base.duplicate(), "mask": mask.duplicate(), "pool": pool.duplicate(), "kind": kind.duplicate(), "painted": painted, "deep": deep.duplicate(true)}
+
+
+func put_back(d: Dictionary) -> void:
+	base = d.base
+	mask = d.mask
+	pool = d.pool
+	kind = d.kind
+	painted = d.painted
+	wet_ink = painted
+	deep = d.deep
+
+
+func point(p: Vector2) -> int:
+	return clampi(roundi((p.y - Z0) / STEP), 0, D - 1) * W + clampi(roundi((p.x - X0) / STEP), 0, W - 1)
+
+
+## The level of the water at a place, whether or not any shows there: what has been painted, or the table's own.
+func water_at(p: Vector2) -> float:
+	if painted:
+		var y := pool[point(p)]
+		if y > DRY + 1.0:
+			return y
+	return water(table_at(p))
+
+
+## And where it stands just now, with the tide.
+func sea_at(p: Vector2) -> float:
+	if painted:
+		var y := pool[point(p)]
+		if y > DRY + 1.0:
+			return tide_mark.y if absf(y - tide_mark.x) < 0.01 else y
+	return sea(table_at(p))
+
+
+func is_wet(p: Vector2) -> bool:
+	return at(p.x, p.y) < water_at(p) - 0.05
+
+
 ## The land as it was shaped, before any track was pressed into it.
 func shaped(p: Vector2) -> float:
 	return base[clampi(roundi((p.y - Z0) / STEP), 0, D - 1) * W + clampi(roundi((p.x - X0) / STEP), 0, W - 1)]
@@ -135,6 +214,11 @@ func lowest(p: Vector2) -> float:
 		var o := table_at(p + d)
 		if o != b and o in boards and water(o) != water(b):
 			return maxf(water(b), water(o)) + 0.25
+	if painted:
+		var own := water_at(p)
+		for d in [Vector2(3, 0), Vector2(-3, 0), Vector2(0, 3), Vector2(0, -3)]:
+			if _has(p + d) and absf(water_at(p + d) - own) > 0.4:
+				return maxf(own, water_at(p + d)) + 0.25
 	return floor_of(b)
 
 
@@ -149,18 +233,21 @@ func water(b: Vector2i) -> float:
 
 ## Where the sea stands just now. It is only different where there is a tide, and there `water` is high water.
 func sea(b: Vector2i) -> float:
+	if tide_mark.x > DRY and absf(water(b) - tide_mark.x) < 0.01:      # new land beside the tidal coast
+		return tide_mark.y
 	return tides.get(b, water(b))
 
 
 func sea_level(b: Vector2i, y: float) -> void:
 	tides[b] = y
+	tide_mark = Vector2(water(b), y)
 	var level := PackedFloat32Array()
-	for o in deep:
-		if o in boards:
-			level.append(sea(o))
+	for o in _pools():
+		level.append(sea(o))
 	level.resize(16)
 	for m in fitted:
 		m.set_shader_parameter("pool_y", level)
+		m.set_shader_parameter("tide_mark", tide_mark)
 
 
 func _spread(all: Array) -> void:
@@ -279,6 +366,10 @@ func change(all: Array, fresh := Vector2i(99, 99), style := "") -> void:
 	base = _move(base, PackedFloat32Array(), w, d, off, W, D, 0.0)
 	mask = _move(mask, PackedByteArray(), w, d, off, W, D, 0, 4)
 	gone = _move(gone, PackedByteArray(), w - 1, d - 1, off, W - 1, D - 1, 1)
+	if painted:
+		pool = _move(pool, PackedFloat32Array(), w, d, off, W, D, DRY)
+		kind = _move(kind, PackedByteArray(), w, d, off, W, D, 0, 4)
+		wet_ink = true
 	out = _move(out, PackedByteArray(), w - 1, d - 1, off, W - 1, D - 1, 1)
 	for j in range(0, D - 1, DEEP):
 		for i in range(0, W - 1, ACROSS):
@@ -287,6 +378,8 @@ func change(all: Array, fresh := Vector2i(99, 99), style := "") -> void:
 				for y in range(j, j + DEEP):
 					for x in range(i, i + ACROSS):
 						gone[y * (W - 1) + x] = 0 if b == fresh else 1
+						if painted:
+							unpaint(y * W + x)
 						out[y * (W - 1) + x] = 0 if b == fresh else 1
 	for b in deep.keys():
 		if not b in boards:
@@ -314,6 +407,10 @@ func regrid(all: Array) -> void:
 	sunk = _move(sunk, PackedByteArray(), w, d, off, W, D, 0)
 	mask = _move(mask, PackedByteArray(), w, d, off, W, D, 255, 4)
 	gone = _move(gone, PackedByteArray(), w - 1, d - 1, off, W - 1, D - 1, 1)
+	if painted:
+		pool = _move(pool, PackedFloat32Array(), w, d, off, W, D, DRY)
+		kind = _move(kind, PackedByteArray(), w, d, off, W, D, 0, 4)
+		wet_ink = true
 	out = _move(out, PackedByteArray(), w - 1, d - 1, off, W - 1, D - 1, 1)
 	cut = _move(cut, PackedByteArray(), w - 1, d - 1, off, W - 1, D - 1, 0)
 	firm = _move(firm, PackedFloat32Array(), w, d, off, W, D, 0.0)
@@ -330,6 +427,11 @@ func regrid(all: Array) -> void:
 				tops.erase(b)
 	for m in fitted:
 		fit(m)
+
+
+func unpaint(k: int) -> void:
+	pool[k] = DRY
+	kind.encode_u32(k * 4, 0)
 
 
 ## New land, brought gently level with the tables it touches.
@@ -410,6 +512,7 @@ func _shape_table(b: Vector2i, style: String) -> void:
 
 func load_default() -> void:
 	deep = {}
+	_blot()
 	_spread([Vector2i.ZERO])
 	var f := FileAccess.open("res://assets/scatter/land.bin", FileAccess.READ)
 	base = f.get_buffer(W * D * 4).to_float32_array()
@@ -425,6 +528,7 @@ func load_bare() -> void:
 	n.seed = 7
 	n.frequency = 0.018
 	deep = {}
+	_blot()
 	_spread([Vector2i.ZERO])
 	base.resize(W * D)
 	mask.resize(W * D * 4)
@@ -445,6 +549,9 @@ func to_dict() -> Dictionary:
 	var d := {"base": base, "mask": mask, "gone": gone, "boards": boards.duplicate(), "deep": deep.duplicate(true)}
 	if not odd.is_empty():
 		d.out = out
+	if painted:
+		d.pool = pool
+		d.kind = kind
 	return d
 
 
@@ -454,6 +561,12 @@ func from_dict(d: Dictionary) -> void:
 	base = d.base.duplicate()
 	mask = d.mask.duplicate()
 	gone = d.gone.duplicate()
+	_blot()
+	if d.has("pool"):
+		pool = d.pool.duplicate()
+		kind = d.kind.duplicate()
+		painted = true
+		wet_ink = true
 	if d.has("out"):
 		out = d.out.duplicate()
 	else:
@@ -844,6 +957,26 @@ func push() -> void:
 	else:
 		height_tex = ImageTexture.create_from_image(h)
 		mask_tex = ImageTexture.create_from_image(m)
+	if painted and wet_ink:
+		wet_ink = false
+		var w := Image.create_from_data(W, D, false, Image.FORMAT_RF, pool.to_byte_array())
+		var c := Image.create_from_data(W, D, false, Image.FORMAT_RGBA8, kind)
+		if pool_tex == null:
+			pool_tex = ImageTexture.create_from_image(w)
+			kind_tex = ImageTexture.create_from_image(c)
+		elif pool_tex.get_size() != Vector2(W, D):
+			pool_tex.set_image(w)
+			kind_tex.set_image(c)
+		else:
+			pool_tex.update(w)
+			kind_tex.update(c)
+		for x in fitted:
+			x.set_shader_parameter("land_w", pool_tex)
+			x.set_shader_parameter("land_k", kind_tex)
+	if told != painted:
+		told = painted
+		for x in fitted:
+			x.set_shader_parameter("painted", painted)
 	stale = true
 
 
@@ -1005,6 +1138,30 @@ func relay(all: Array) -> void:
 		lay(e)
 
 
+## The same for one part of the land only, where nothing goes through a tunnel.
+func relay_in(area: Rect2, plan) -> void:
+	var c := _cells(area.get_center(), maxf(area.size.x, area.size.y) / 2.0)
+	c = c.intersection(Rect2i(Vector2i(((area.position - Vector2(X0, Z0)) / STEP).floor()), Vector2i((area.size / STEP).ceil()) + Vector2i.ONE))
+	var some: Array = plan.alive().filter(func(e): return plan.edges[e].laid and range(0, plan.edges[e].pts.size(), 12).any(func(n): return area.grow(21.0).has_point(plan.edges[e].pts[n])))
+	for j in range(c.position.y, c.end.y):
+		for i in range(c.position.x, c.end.x):
+			if roof[j * W + i] > -90.0:
+				relay(plan.alive().filter(func(e): return plan.edges[e].laid).map(func(e): return plan.edges[e]))
+				return
+	for j in range(c.position.y, c.end.y):
+		for i in range(c.position.x, c.end.x):
+			var k := j * W + i
+			near[k] = 99.0
+			bed[k] = 0.0
+			_settle(k)
+	for e in some:
+		if not 2 in plan.edges[e].span:
+			lay(plan.edges[e])
+		else:
+			relay(plan.alive().filter(func(o): return plan.edges[o].laid).map(func(o): return plan.edges[o]))
+			return
+
+
 ## Note where a turntable pit is, or is no longer.
 func mark(centre: Vector2, on: bool) -> void:
 	var c := _cells(centre, 10.2)
@@ -1083,18 +1240,32 @@ func sculpt(centre: Vector2, r: float, what: String, amount: float, level: float
 			_settle(k)
 
 
+const GROUNDS := {"grass": [255, 0, 0, -1], "earth": [0, 0, 0, -1], "gravel": [0, 0, 255, -1], "rock": [0, 255, 0, -1],
+	"mountain": [0, 255, 0, 0], "granite": [0, 255, 0, 1], "moss": [110, 0, 0, 2], "sand": [0, 0, 0, 3]}
+
+
+## Cover the ground with something: its place in the mask, and which kind it is, if it is more than that.
 func paint(centre: Vector2, r: float, what: String) -> void:
 	var c := _cells(centre, r)
+	var want: Array = GROUNDS[what]
+	if want[3] >= 0:
+		ink()
 	for j in range(c.position.y, c.end.y):
 		for i in range(c.position.x, c.end.x):
-			var k := (j * W + i) * 4
 			var d := centre.distance_to(Vector2(X0 + i * STEP, Z0 + j * STEP)) / r
-			if d >= 1.0:
-				continue
-			var w := smoothstep(1.0, 0.6, d)
-			var want: Array = {"grass": [255, 0, 0], "earth": [0, 0, 0], "gravel": [0, 0, 255], "rock": [0, 255, 0]}[what]
-			for n in 3:
-				mask[k + n] = int(lerpf(mask[k + n], want[n], w))
+			if d < 1.0:
+				cover(j * W + i, want, smoothstep(1.0, 0.6, d))
+	if painted:
+		wet_ink = true
+
+
+func cover(at_k: int, want: Array, w: float) -> void:
+	var k := at_k * 4
+	for n in 3:
+		mask[k + n] = int(lerpf(mask[k + n], want[n], w))
+	if painted:
+		for n in 4:
+			kind[k + n] = int(lerpf(kind[k + n], 255.0 if n == want[3] else 0.0, w))
 
 
 ## Make a level place for a building.

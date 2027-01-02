@@ -381,7 +381,7 @@ func chime() -> void:
 
 # How loud each of the interface's own sounds is, in decibels, and how many takes there are of it.
 const TOUCH := {"press": [-15.0, 3], "card": [-13.0, 4], "hammer": [-14.0, 3], "spade": [-12.0, 3], "drawer_open": [-13.0, 0], "drawer_shut": [-13.0, 0],
-	"grip": [-17.0, 0], "pry": [-13.0, 0], "offer": [-22.0, 0], "refuse": [-14.0, 0]}
+	"grip": [-17.0, 0], "pry": [-13.0, 0], "offer": [-22.0, 0], "refuse": [-14.0, 0], "splash": [-14.0, 0], "coal": [-16.0, 0]}
 var last_take := {}
 
 

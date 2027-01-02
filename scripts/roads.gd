@@ -73,7 +73,7 @@ static func fault(game, pts: PackedVector2Array) -> String:
 		if not game.land.on_board(p, 0.4):
 			return "That is off the table"
 		var y: float = game.land.at(p.x, p.y)
-		if y < game.land.water(game.land.table_at(p)) + 0.2:
+		if y < game.land.water_at(p) + 0.2:
 			return "There is water in the way. Raise the land first"
 		for t in game.tables.ids():
 			if game.tables.centre(t).distance_to(p) < 13.5:

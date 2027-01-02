@@ -124,7 +124,7 @@ func _blast(a: Dictionary, secs: float, pitch: float, db: float) -> void:
 
 func _water(a: Dictionary) -> float:
 	var p: Vector3 = a.node.global_position
-	return game.land.sea(game.land.table_at(Vector2(p.x, p.z)))
+	return game.land.sea_at(Vector2(p.x, p.z))
 
 
 func _rope(into: Node3D, thick := 0.03) -> MeshInstance3D:

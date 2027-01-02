@@ -384,7 +384,7 @@ func clear_trees() -> int:
 		var to := Vector2.INF
 		for k in range(1, 150):
 			var p := Vector2(i.x, i.z) + Vector2.from_angle(k * 2.4) * sqrt(k) * 1.2
-			if game.land.on_board(p, 2.0) and game.plan.nearest(p, 3.4).is_empty() and not game.hidden(p) and game.land.at(p.x, p.y) > game.land.water(game.land.table_at(p)) + 0.2 \
+			if game.land.on_board(p, 2.0) and game.plan.nearest(p, 3.4).is_empty() and not game.hidden(p) and game.land.at(p.x, p.y) > game.land.water_at(p) + 0.2 \
 					and grown_into(i.kind, i.scale, p) < 0 and items.values().all(func(o): return o.id == i.id or Vector2(o.x, o.z).distance_to(p) > (2.6 if KINDS[o.kind].get("many", false) else 1.5 + KINDS[o.kind].box[0])) \
 					and lanes().all(func(l): return Array(l).all(func(q): return q.distance_to(p) > 4.0)):
 				to = p
@@ -453,10 +453,10 @@ func ground(i: Dictionary) -> float:
 	if KINDS[i.kind].has("snap"):
 		return i.y
 	if KINDS[i.kind].has("above"):         # measured from the water
-		var b: Vector2i = game.land.table_at(Vector2(i.x, i.z))
+		var b := Vector2(i.x, i.z)
 		if KINDS[i.kind].has("float"):       # when the tide goes out, boats are left on the sand
-			return maxf(game.land.sea(b) + KINDS[i.kind].above, game.land.at(i.x, i.z) + KEEL.get(i.kind, 0.15))
-		return game.land.water(b) + KINDS[i.kind].above
+			return maxf(game.land.sea_at(b) + KINDS[i.kind].above, game.land.at(i.x, i.z) + KEEL.get(i.kind, 0.15))
+		return game.land.water_at(b) + KINDS[i.kind].above
 	if Downtown.PLACE in game.land.boards:
 		var paved := Downtown.level(Vector2(i.x, i.z))
 		if paved < INF:
@@ -846,7 +846,7 @@ func fits(kind: String, at: Vector2, turn: float) -> String:
 		return "That is off the board"
 	if KINDS[kind].has("round") and (game.has_hill() and game._first_depth(Vector3(at.x, 1, at.y), 24.0, 24.0) > 0.0 or not game.land.on_board(at, 12.9)):
 		return "There is no room for it there"
-	if KINDS[kind].has("float") and game.land.at(at.x, at.y) > game.land.water(game.land.table_at(at)) - 0.5:
+	if KINDS[kind].has("float") and game.land.at(at.x, at.y) > game.land.water_at(at) - 0.5:
 		return "It needs deeper water"
 	if KINDS[kind].has("over"):
 		return ""

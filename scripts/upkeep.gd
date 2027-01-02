@@ -169,7 +169,7 @@ func _place(p: Vector2, level: float) -> Dictionary:
 				var q: Vector2 = hit[3] + h * along + out * off
 				if not game.land.on_board(q, 2.0) or not game.plan.nearest(q, 2.5).is_empty() or game.scenery.under(q, 0.4) >= 0 or absf(game.land.at(q.x, q.y) - up) > 1.1:
 					good = false
-				elif game.land.at(q.x, q.y) < game.land.water(game.land.table_at(q)) + 0.2 or not Roads.nearest(game, q, 2.6).is_empty():
+				elif game.land.at(q.x, q.y) < game.land.water_at(q) + 0.2 or not Roads.nearest(game, q, 2.6).is_empty():
 					good = false
 		if good:
 			return {"at": Vector3(hit[3].x, up, hit[3].y), "way": h, "out": out}

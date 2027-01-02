@@ -10,6 +10,7 @@ const Roads = preload("res://scripts/roads.gd")
 const Signals = preload("res://scripts/signals.gd")
 const Tunnels = preload("res://scripts/tunnels.gd")
 const Outline = preload("res://scripts/outline.gd")
+const Brushes = preload("res://scripts/brushes.gd")
 const MIN_RADIUS := 30.0
 const BESIDE := 5.2             # spacing of parallel tracks
 const HELP := {
@@ -20,7 +21,24 @@ const HELP := {
 	"remove": "Click anything to take it away, wagons and engines too. Track must be empty.",
 	"table": "Choose the kind of land, then click where the next table should go.",
 }
-const LAND := [["add", "Add land"], ["cut", "Cut away"], ["raise", "Raise"], ["lower", "Dig"], ["level", "Level"], ["smooth", "Smooth"], ["grass", "Grass"], ["earth", "Earth"], ["gravel", "Gravel"], ["rock", "Rock"]]
+const LAND := {
+	"Edge": [["add", "Add land"], ["cut", "Cut away"]],
+	"Shape": [["raise", "Raise"], ["lower", "Dig"], ["level", "Level"], ["smooth", "Smooth"]],
+	"Water": [["river", "River"], ["lake", "Lake"], ["sea", "Sea"], ["dry", "Fill in"]],
+	"Ground": [["grass", "Grass"], ["earth", "Earth"], ["gravel", "Gravel"], ["sand", "Sand"], ["rock", "Rock"], ["mountain", "Mountain"], ["granite", "Granite"]],
+	"Trees": [["woods", "Woods"], ["pines", "Pines"], ["clear", "Clear"]],
+}
+const BRUSHES := {
+	"add": "Begin at the edge of the land and sweep outwards. More land is joined on when you let go.",
+	"cut": "Sweep along the edge. That land comes off when you let go, but track, roads and buildings keep theirs.",
+	"river": "Sweep the way it should run. It finds its own level, joins any water it meets, and the track gets a bridge.",
+	"lake": "Sweep out its shape. Joined to other water, it takes the same level.",
+	"sea": "Sweep out a bay with a sandy beach. Beside the sea it joins on, tide and all.",
+	"dry": "Sweep over water to turn it back into land.",
+	"woods": "Sweep where oak, ash and birch should grow. They keep clear of track, roads and buildings.",
+	"pines": "Sweep where spruce and fir should grow. They keep clear of track, roads and buildings.",
+	"clear": "Sweep over trees and bushes to take them away.",
+}
 
 var game
 var open := false
@@ -28,6 +46,8 @@ var tool := "track"
 var kind := "tree0"
 var brush := "raise"
 var brush_size := 8.0
+var group := "Shape"             # the kind of brush being chosen from
+var brush_plates := {}           # brush or group -> its button
 var turn := 0.0
 var start := {}                 # where the next piece of track begins
 var ghost: Node3D
@@ -151,14 +171,30 @@ func pick(what: String, drawer := "") -> void:
 		_name_hill()
 		_climb(0.0)
 	elif what == "land":
-		for row in LAND:
-			game._plate(shelf, row[1], func(): _choose_brush(row[0]), 98)
+		var both := VBoxContainer.new()
+		both.add_theme_constant_override("separation", 6)
+		shelf.add_child(both)
+		var kinds := HBoxContainer.new()
+		var brushes := HBoxContainer.new()
+		for box in [kinds, brushes]:
+			box.alignment = BoxContainer.ALIGNMENT_CENTER
+			box.add_theme_constant_override("separation", 6)
+			both.add_child(box)
+		brush_plates.clear()
+		for name in LAND:
+			brush_plates[name] = game._plate(kinds, name, func():
+				group = name
+				brush = LAND[name][0][0]
+				pick("land"), 124)
+		for row in LAND[group]:
+			brush_plates[row[0]] = game._plate(brushes, row[1], func(): _choose_brush(row[0]), 124)
 		var s := HSlider.new()
 		s.min_value = 2.5
 		s.max_value = 24.0
 		s.value = brush_size
 		s.custom_minimum_size = Vector2(170, 40)
 		s.focus_mode = Control.FOCUS_NONE
+		s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		s.value_changed.connect(func(v): brush_size = v)
 		shelf.add_child(s)
 	elif what == "table":
@@ -169,6 +205,8 @@ func pick(what: String, drawer := "") -> void:
 		game.distance = maxf(game.distance, 330.0 + 90.0 * game.land.boards.size())
 		game.pitch = maxf(game.pitch, 0.8)
 	hint.text = HELP[what]
+	if what == "land":
+		_choose_brush(brush)
 	_show_shelf(what != "place")
 	_show_places()
 	_drop_ghost()
@@ -184,12 +222,25 @@ func _show_shelf(on: bool) -> void:
 
 func _choose_brush(what: String) -> void:
 	brush = what
-	hint.text = {"add": "Begin at the edge of the land and sweep outwards. More land is joined on when you let go.",
-		"cut": "Sweep along the edge. That land comes off when you let go, but track, roads and buildings keep theirs."}.get(what, HELP.land)
+	hint.text = BRUSHES.get(what, HELP.land)
+	for name in brush_plates:                # marked, as well as lit
+		var on: bool = name == group or name == what
+		var label: String = name
+		for row in LAND[group]:
+			if row[0] == name:
+				label = row[1]
+		brush_plates[name].text = "› " + label if on else label
+		brush_plates[name].self_modulate = Color(1.18, 1.18, 1.1) if on else Color(0.82, 0.82, 0.82)
+
 
 
 func _edging() -> bool:
 	return tool == "land" and brush in ["add", "cut"]
+
+
+## Or is the whole sweep done at once, when the button is let go?
+func _sweeping() -> bool:
+	return _edging() or tool == "land" and brush in Brushes.SWEEPS
 
 
 ## Show what the sweep will join on or take off.
@@ -211,7 +262,7 @@ func _show_sweep() -> void:
 			var p: Vector2 = shape[k]
 			mesh.surface_add_vertex(Vector3(p.x, maxf(game.land.at(p.x, p.y), 0.0) + 0.5 if game.land.on_board(p) else 0.5, p.y))
 	mesh.surface_end()
-	var paint: StandardMaterial3D = (bad if brush == "cut" else good).duplicate()
+	var paint: StandardMaterial3D = (bad if brush in ["cut", "dry", "clear"] else good).duplicate()
 	paint.no_depth_test = true
 	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
 	paint.albedo_color.a = 0.45
@@ -219,6 +270,9 @@ func _show_sweep() -> void:
 
 
 func _finish_sweep() -> void:
+	if brush in Brushes.SWEEPS:
+		_finish_brush()
+		return
 	var op := {"what": "outline", "items": [], "ids": [], "grew": false}
 	var way := sweep.duplicate()
 	sweep.clear()
@@ -236,6 +290,28 @@ func _finish_sweep() -> void:
 	undos.append(op)
 	_trim()
 	game.sounds.touch("hammer" if brush == "add" else "pry")
+	game.changed()
+
+
+func _finish_brush() -> void:
+	var op := {"what": "brush"}
+	var way := sweep.duplicate()
+	sweep.clear()
+	_show_sweep()
+	if way.is_empty():
+		return
+	var said: String = Brushes.stroke(game, brush, way, brush_size, op)
+	if said != "":
+		game.say(said)
+	if said != "" and not said.begins_with("Some of it"):
+		game.sounds.touch("refuse")
+		return
+	undos.append(op)
+	_trim()
+	if brush in ["river", "lake", "sea"]:
+		game.sounds.touch("splash")
+	else:
+		game.sounds.touch("pry" if brush == "clear" else "coal")
 	game.changed()
 
 
@@ -412,7 +488,7 @@ func on_land(at: Vector2) -> Vector2:
 		t += clampf(over * 0.45, 0.05, 25.0)
 		if t > 900.0:
 			break
-	return Vector2.INF
+	return _level_point(at) if held and _sweeping() else Vector2.INF       # a river can run off the edge
 
 
 func input(e: InputEvent) -> bool:
@@ -467,7 +543,7 @@ func _process(delta: float) -> void:
 	if ring.visible:
 		ring.position = Vector3(under.x, game.land.at(under.x, under.y) + 0.3 if game.land.on_board(under) else 0.3, under.y)
 		ring.scale = Vector3(brush_size, 1.0, brush_size)
-	if held and tool == "land" and under != Vector2.INF and not _edging():
+	if held and tool == "land" and under != Vector2.INF and not _sweeping():
 		_shape(delta)
 	ribbon.visible = tool == "track" and under != Vector2.INF
 	if ribbon.visible:
@@ -494,17 +570,17 @@ func _press() -> void:
 				_place()
 		"remove": _remove()
 		"land":
-			if _edging():
+			if _sweeping():
 				sweep = PackedVector2Array([under])
 				_show_sweep()
 				return
 			level_at = game.land.at(under.x, under.y)
-			undos.append({"what": "land", "base": game.land.base.duplicate(), "mask": game.land.mask.duplicate()})
+			undos.append({"what": "land", "land": game.land.keep()})
 			_trim()
 
 
 func _drag() -> void:
-	if _edging():
+	if _sweeping():
 		if not sweep.is_empty() and under.distance_to(sweep[-1]) > maxf(brush_size / 6.0, 1.0):
 			sweep.append(under)
 			_show_sweep()
@@ -517,7 +593,7 @@ func _drag() -> void:
 
 
 func _release() -> void:
-	if held and _edging():
+	if held and _sweeping():
 		held = false
 		_finish_sweep()
 		return
@@ -612,7 +688,7 @@ func _show_ghost() -> void:
 	ghost.visible = not s.is_empty()
 	if s.is_empty():
 		return
-	var y: float = s[2] if Scenery.KINDS[kind].has("snap") else game.land.water(game.land.table_at(s[0])) + Scenery.KINDS[kind].above if Scenery.KINDS[kind].has("above") else 0.0 if Scenery.KINDS[kind].has("level") else game.land.at(s[0].x, s[0].y)
+	var y: float = s[2] if Scenery.KINDS[kind].has("snap") else game.land.water_at(s[0]) + Scenery.KINDS[kind].above if Scenery.KINDS[kind].has("above") else 0.0 if Scenery.KINDS[kind].has("level") else game.land.at(s[0].x, s[0].y)
 	ghost.transform = Transform3D(Basis(Vector3.UP, s[1]), Vector3(s[0].x, y, s[0].y))
 	var why: String = game.scenery.fits(kind, s[0], s[1])
 	if why == "" and s.size() > 2:
@@ -819,9 +895,11 @@ func undo() -> void:
 			game.table_cut()
 			_show_places()
 		"land":
-			game.land.base = op.base
-			game.land.mask = op.mask
+			game.land.put_back(op.land)
 			_press_land_all()
+			game.boards.reflow(game.land.boards)
+		"brush":
+			Brushes.undo(game, op)
 		"add":
 			if game.scenery.items.has(op.id):
 				if game.scenery.items[op.id].kind == "turntable":
@@ -1010,6 +1088,12 @@ func _propose() -> Dictionary:
 				marks = [[0.0, from], [40.0, from + fall * 40.0], marks[1]]
 		best.ups = TrackPlan.climb(best.pts, marks)
 		best.span = Bridges.needed(best.pts, best.ups, game.land)
+	elif game.land.painted:                  # level track needs one only over a river
+		var flat := PackedFloat32Array()
+		flat.resize(best.pts.size())
+		best.span = Bridges.needed(best.pts, flat, game.land)
+		if not best.span.is_empty():
+			best.ups = flat
 	if tunnelling:
 		best.span = Tunnels.mark(best.span, best.pts, best.ups, game.land)
 	best.why = _fault(best.pts, a, b, best.ups, best.span)
@@ -1088,7 +1172,7 @@ func _tunnel_fault(pts: PackedVector2Array, ups: PackedFloat32Array, span: Packe
 			var hit: Array = game.plan.nearest(p, 9.0 if in_by < 5.0 else 5.5, 1 << 30, -1, high, 8.0)
 			if not hit.is_empty() and (in_by > 9.0 or (hit[3] - p).dot(way) > -2.0):
 				return "Other track is too close to the tunnel"
-			if game.land.at(p.x, p.y) < game.land.water(game.land.table_at(p)):
+			if game.land.at(p.x, p.y) < game.land.water_at(p):
 				return "There is water over the tunnel"
 			if in_by < 3.0:
 				if not game.land.on_board(p, 8.5):
