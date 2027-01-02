@@ -54,6 +54,8 @@ before opening a game window on the player's own computer.
   recordings, cut by `tools/gardens.py` to fit what is seen; the tunes are our own, in `tools/clatter.py`; the bandmaster's beat must match its `BAR`. A trace of gravel in the land's mask (30) is a mown lawn: see `grass.gdshader`.
 - Where passenger trains go: `_bound` in `crew.gd` picks the station longest without a train; `roads_to` finds the way. `_ways` must see
   every line within reach, or the crews never leave the first table. Measure with the whole of `_props` running.
+- Dead ends: crews keep out of track that leads only to buffers or a turntable (`nowhere` and `idle`, from `_dead_ends` in `crew.gd`) unless they are to call
+  there, or there is water or a wagon. They used to go in because it was clear, or to turn round, with their tails across the station points.
 - Clouds: `clouds.gd` (shells of fibre over the lumps in `cloud0` to `cloud2`); every out-of-doors shader reads their shadows from
   `shaders/clouds.gdshaderinc`.
 - The room the tables stand in (attic, shed, spare room; `room` in `settings.gd`): `room.gd`, `shaders/room.gdshader`, `shaders/window.gdshader`. It is
@@ -104,7 +106,8 @@ before opening a game window on the player's own computer.
 
 # Checks
 
-GitHub runs all twenty parts on every push, and only publishes if they pass. So before pushing, run once just the parts that cover what was
+GitHub runs all but three of the twenty parts on every push, and only publishes if they pass. The player asked that traffic and waiting (crews, traffic,
+junctions) should not hold up publishing: run those here when the crews or signals are changed. So before pushing, run once just the parts that cover what was
 changed, side by side, then push, see how GitHub gets on, and mend at once anything it finds.
 
     MODELTRAIN_TEST=1 godot --headless --path . --fixed-fps 60 -s tests/check.gd -- first    (then second, third, crews, harbour, tools, city, mountain, airfield, coast, works, water, signals, traffic, junctions, callout, busy, quarry, forest, fair)

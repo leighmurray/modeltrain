@@ -1287,13 +1287,15 @@ func _initialize() -> void:
 		await _signals(m)
 	if half.is_empty() or half.has("traffic"):
 		await _traffic(m)
+		_outings(m)
+		m.start_again("port")
+		_busy(m)
 	if half.is_empty() or half.has("junctions"):
 		await _junctions(m)
 	if half.is_empty() or half.has("callout"):
 		await _callout(m)
 	if half.is_empty() or half.has("busy"):
 		m.start_again("port")
-		_busy(m)
 		_by_hand(m)
 		_handling(m)
 	print("%d failed" % fails)
@@ -2531,25 +2533,6 @@ func _fair(m) -> void:
 		m.gait.run(1.0 / 15.0)
 	ok(seen[0][0] > 0.3 and seen[0][1] > 0.3 and seen[1][0] < -0.3 and seen[1][1] == 0.0 and absf(legs.get_instance_shader_parameter("gait").y) < 0.01, "people swing their arms and legs as they walk, keep a laden arm still, and stand when they stop %s" % [seen])
 	walker.free()
-	# and trains go there
-	m.start_again("harbour")
-	for e in m.engines:
-		e.crew = e.duty == ""
-	var there := {}
-	for i in 60 * 900:
-		m.crew.run(DT)
-		m.railway.step(DT)
-		m._pose_all()
-		if i % 4 == 0:
-			m._props(DT * 4)
-		if i % 60 == 0:
-			for t in m.railway.trains:
-				var p: Vector3 = t.place(t.length / 2)
-				if m.land.table_at(Vector2(p.x, p.z)) == F.PLACE and absf(t.speed) < 0.05 and absf(p.x + 250.0) < 25.0 and p.z > 40.0:
-					there[t] = i / 60
-			if not there.is_empty():
-				break
-	ok(not there.is_empty() and not m.railway.is_wrecked(), "a train calls at the gardens %s" % [there.values()])
 	# by itself, on to the first table
 	m.start_again("bare")
 	var boards: int = m.land.boards.size()
@@ -2563,6 +2546,7 @@ func _fair(m) -> void:
 	m.stories.run(DT)
 	m.fairfolk.run(DT)
 	ok(m.scenery.of("gallopers").size() == 1 and m.fairfolk.folk.size() > 60, "and is there again when the layout is loaded")
+
 
 
 ## The great station: four platforms that are all one place, and five trains that can find their way to it.
@@ -3196,6 +3180,10 @@ func _traffic(m) -> void:
 		e.crew = true
 	var gone := {}
 	var seen := {}
+	var astray := {}
+	var spurs := []
+	for id in m.tables.ids():
+		spurs += m.tables.approaches(id).map(func(end): return end.x)
 	for i in 60 * 110:
 		m.crew.run(DT)
 		m.railway.step(DT)
@@ -3203,17 +3191,49 @@ func _traffic(m) -> void:
 		m._props(DT)
 		for e in m.engines:
 			gone[e] = gone.get(e, 0.0) + absf(e.speed) * DT
+			if e.train.segs.any(func(s): return s[0] in spurs):
+				astray[e.number] = true
 			if e.body.global_position.x > 380.0:
 				seen[e] = true
 	ok(not m.railway.is_wrecked() and m.railway.trains.size() == TRAINS and gone.values().max() > 400.0 and gone.values().filter(func(x): return x > 60.0).size() >= 3, "every crew shares the whole line (%s cm)" % [gone.values().map(func(x): return int(x))])
 	ok(not seen.is_empty(), "with %d of them in the city at one time or another" % seen.size())
+	# they have no business in a dead end that there is nothing in
+	var c = m.crew
+	ok(spurs.size() > 0 and astray.is_empty() and spurs.all(func(k): return c.idle.has(Vector2i(k, 1)) or c.idle.has(Vector2i(k, -1))), "nobody wanders on to the road to the turntable %s" % [astray.keys()])
+	var wrong: Array = c.stops.values().filter(func(h): return c.idle.has(Vector2i(h[1], 1)) or c.idle.has(Vector2i(h[1], -1)))
+	ok(wrong.is_empty() and c.nowhere.size() > c.idle.size(), "and passenger trains may still go to a platform at the end of the line")
 	var kept: Dictionary = bytes_to_var(var_to_bytes(m.to_dict()))
 	m.start_again("bare")
 	m.from_dict(kept)
 	ok(m.land.boards.size() == TABLES and m.railway.trains.size() == TRAINS and m.scenery.of("terminus").size() == 1, "and all of it is saved")
 
 
+## Trains find their way to the gardens.
+func _outings(m) -> void:
+	m.start_again("harbour")
+	var F = m.Fair
+	for e in m.engines:
+		e.crew = e.duty == ""
+	var there := {}
+	for i in 60 * 900:
+		m.crew.run(DT)
+		m.railway.step(DT)
+		m._pose_all()
+		if i % 4 == 0:
+			m._props(DT * 4)
+		if i % 60 == 0:
+			for t in m.railway.trains:
+				var p: Vector3 = t.place(t.length / 2)
+				if m.land.table_at(Vector2(p.x, p.z)) == F.PLACE and absf(t.speed) < 0.05 and absf(p.x + 250.0) < 25.0 and p.z > 40.0:
+					there[t] = i / 60
+			if not there.is_empty():
+				break
+	ok(not there.is_empty() and not m.railway.is_wrecked(), "a train calls at the gardens %s" % [there.values()])
+
+
 ## Never two trains on one junction.
+
+
 func _junctions(m) -> void:
 	var g = m.crew.signals
 	m.start_again("harbour")

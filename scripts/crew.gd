@@ -360,7 +360,9 @@ func _choose(t, front: bool, s: Dictionary) -> Dictionary:
 					var to: Vector2i = m[0]
 					var l: float = game.plan.edges[to.x].len
 					var tail := _spot(w, m[2] + 5.0)
-					after.append([[tail[0], tail[1], -tail[2]], not st[1], st[2] + clear + 45.0, st[3] + [_spot(w, clear) + [m[0]]]])      # and the points it will set back through
+					var back: Array = _spot(w, clear)
+					var far: float = clear + (900.0 if nowhere.has(Vector2i(back[0], back[2])) else 0.0)       # only if there is nowhere else to set back from
+					after.append([[tail[0], tail[1], -tail[2]], not st[1], st[2] + far + 45.0, st[3] + [_spot(w, clear) + [m[0]]]])      # and the points it will set back through
 		starts = after
 	return best
 
@@ -597,6 +599,50 @@ func _measure() -> void:
 		var hit: Array = game.plan.nearest(Vector2(i.x, i.z) + Vector2(0, Scenery.KINDS[i.kind].snap).rotated(-i.turn), 1.5, 1 << 30, -1, i.y)
 		if not hit.is_empty():
 			stops[i.id] = hit
+	_find_nowhere()
+
+
+## Track that leads to buffers, or a turntable, and to nothing else. Crews have no business there unless there is a platform to call at, or
+## water or a wagon to be had: a train standing on it usually has its tail across the points of a station. Every [edge, direction] from
+## which there is no other way on. `nowhere` is for a goods train, or one that is bound for somewhere else; `idle` leaves out the platforms.
+func _find_nowhere() -> void:
+	nowhere = {}
+	idle = {}
+	maps.clear()
+	if shun:
+		nowhere = _dead_ends([])
+		idle = _dead_ends(stops.values().map(func(h): return h[1]))
+
+
+func _dead_ends(but: Array) -> Dictionary:
+	var plan = game.plan
+	var dead := {}
+	for e in plan.alive():
+		if plan.edges[e].has("bridge"):
+			dead[Vector2i(e, 1)] = true
+			dead[Vector2i(e, -1)] = true
+	var more := true
+	while more:
+		more = false
+		for end in plan.links:
+			var way := Vector2i(end.x, 1 if end.y == 1 else -1)
+			if not dead.has(way) and not way.x in but and plan.links[end].all(func(to): return dead.has(Vector2i(to.x, 1 if to.y == 0 else -1))):
+				dead[way] = true
+				more = true
+	return dead
+
+
+## Does this way turn off into such a place?
+func _strays(way: Dictionary, dead: Dictionary) -> bool:
+	return not dead.is_empty() and way.hops.any(func(h): return dead.has(Vector2i(h[0], h[2])))
+
+
+## Is there room in there for the whole of this train?
+func _fits_in(way: Dictionary, dead: Dictionary, t) -> bool:
+	for h in way.hops:
+		if dead.has(Vector2i(h[0], h[2])):
+			return way.dead - h[3] > t.length + 14.0 and not way.hops.any(func(q): return game.plan.edges[q[0]].has("bridge"))      # and never on a turntable
+	return true
 
 
 ## Every way on from here, through either side of each set of points, for about one lap:
@@ -747,6 +793,10 @@ func _plan(e, t, s: Dictionary, front: bool) -> Array:
 			score -= 260.0
 		if not signals.keeps(t, w):
 			score -= 50000.0
+		# into a dead end, however clear it is, only for a platform that it is to call at, for water, or for a wagon
+		var calls: bool = coaches and (bound.is_empty() or _along(w, bound[1], bound[2]) < INF)
+		var strays: bool = _strays(w, idle if calls else nowhere) and not (dry != null and game.supply.places(dry).any(func(g): return _along(w, g[0], g[1]) < reach))
+		var shut: bool = signals.road(t, w, false)[0] < INF or met.keys().any(func(o): return o == null or met[o][1] or _driver(o) == null)
 		if not s.trip.is_empty() and not s.trip[0].is_empty():
 			var d := _leg(w, s.trip[0])
 			if d < INF:
@@ -789,8 +839,12 @@ func _plan(e, t, s: Dictionary, front: bool) -> Array:
 			left = nearest
 		elif not roads.is_empty():
 			left = _by_road(w, bound, roads)
-		could.append([score, w, met, left])
+		could.append([score, w, met, left, strays, strays and _fits_in(w, idle if calls else nowhere, t), shut])
 	could.sort_custom(func(a, b): return a[0] > b[0])
+	# if every other way is shut it may step aside into one, to let somebody by, so long as all of it goes in and its tail is clear of the points
+	if goals.is_empty() and s.trip.is_empty() and could.any(func(c): return not c[4]):
+		var aside: bool = could.all(func(c): return c[4] or c[6])
+		could = could.filter(func(c): return not c[4] or aside and c[5])
 	var cut := INF
 	if not s.trip.is_empty() and not s.trip[0].is_empty():
 		cut = _leg(could[0][1], s.trip[0])
@@ -974,6 +1028,9 @@ var called := {}              # station -> when a train last stood at it
 var clock := 0.0
 var spread := true
 var pull := 2.0               # how hard a train makes for where it is bound, against taking whatever road is clear
+var shun := true              # keep out of dead ends (false: as they once did, to measure by)
+var nowhere := {}             # track that leads to nothing else: [edge, direction]
+var idle := {}                # the same, without what leads to a platform
 var maps := {}                # edge and place -> how far it is from everywhere, as the track lies now
 
 
@@ -1048,8 +1105,8 @@ func roads_to(goal: Array) -> Dictionary:
 			var from := Vector2i(b.x, 1 if b.y == 1 else -1)
 			if not far.has(from):
 				open.append([now[0] + plan.edges[b.x].len, from])
-		if plan.links[start].is_empty() and not far.has(Vector2i(q.x, -q.y)):
-			open.append([now[0] + plan.edges[q.x].len + 300.0, Vector2i(q.x, -q.y)])
+		if plan.links[start].is_empty() and not far.has(Vector2i(q.x, -q.y)):      # at a platform for choice: elsewhere only if it must
+			open.append([now[0] + plan.edges[q.x].len + (3000.0 if idle.has(Vector2i(q.x, -q.y)) else 300.0), Vector2i(q.x, -q.y)])
 	maps[key] = far
 	return far
 
